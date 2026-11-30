@@ -583,6 +583,11 @@ contains
         if (ios /= 0) call line_error(level, nline, nrec, code, line)
         call need_integers(level, nline, nrec, code, nchi, [character(len=7) :: 'nchi_g1', 'nchi_g2'])
         nskip = sum(nchi)
+      case (105, 106)
+        !> Cut-overlap faces: this version does not read them. Stopped at the header, before
+        !  their payload would be read as headers
+        write(*,'(A)') '[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version'
+        error stop 1
       end select
 
       do s = 1, nskip

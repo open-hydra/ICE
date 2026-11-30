@@ -8,6 +8,9 @@ change an input or a build.
 
 ### Added
 
+- Boundary codes `105` and `106` (cut-overlap) stop the setup with
+  `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`, at the record's header, instead
+  of a parse error of its payload; two rows of the `Refusals` test.
 - Inlet codes `411` and `413`: a `401` and a `403` whose field 2 is an acceleration length `delta` [m] instead of `kV`.
   The speed ratio is the one a particle released at rest reaches over `delta` under the run's drag law in the gas of
   the cell, computed at every ghost fill (`ICE_Lib_Injection`); the `411` density divides by it, so the mass flux is

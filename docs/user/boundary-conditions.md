@@ -16,6 +16,7 @@ the same reconstruction and Riemann solver as an interior face.
 | `101` | Connection | The ghost cells come from the neighbouring block; the flux through the face is computed once, for both blocks |
 | `201` | Periodic | As `101` |
 | `102` | Chimera | Each ghost layer is a weighted blend of donor cells of an overlapping block ([below](#chimera)) |
+| `105`, `106` | Cut-overlap | Not supported by this version: ICE stops at setup with `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version` |
 | `200` | Axisymmetry | The side faces of an axisymmetric wedge ([below](#axisymmetry-200)) |
 | `300` | Symmetry | Reflects the cloud, or lets it leave ([below](#symmetry-and-walls-300-301)) |
 | `301` | Wall | As `300` |
