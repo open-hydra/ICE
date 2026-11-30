@@ -123,6 +123,18 @@ The three codes differ in what is absolute and what is a ratio to the local gas:
   effectively monokinetic stream.
 - **A reversed inlet.** Where the particles at the face are already leaving, the inlet
   acts as an extrapolation, so it never injects against an outflow.
+- **Known limitation: an injection slower than the first cell.** With the Saurel flux
+  (`riemann-solver`, the MK default) the inlet face, as any face, carries the injected
+  density at the mean of the injected normal speed $v_{gh}$ and the first cell's $u_1$.
+  Where the drag has made the first cell faster than the injection, as with a speed ratio
+  below 1 (`kV` < 1, or a `411` / `413` whose ratio is below 1), the particle mass flux
+  that enters exceeds the record's by about $(1 + u_1/v_{gh})/2$. How much depends on how
+  far the particle relaxes inside the first cell: little when that cell is short against
+  $U\tau$. On a 1-D duct (Stokes drag, $U\tau$ = 3.1 mm, 10 mm cells) the steady flux
+  over the record's is 1.640 with first-order reconstruction and 1.387 with MUSCL at a
+  speed ratio of 0.3786, 1.165 and 1.105 at 0.7, and 1.000 at 1. A `402` whose speed is
+  below the first cell's is affected the same way (not measured), and the Rusanov and HLLE
+  fluxes (IG, AG) were not measured. Not corrected yet.
 - **A zero mass flux.** The face acts as a symmetry: this is how a partly active inlet
   face is written.
 - **Without gas.** `401` and `403` take values from the gas, so an uncoupled run
@@ -174,7 +186,8 @@ parcel.
   bits as computing it again: a gas frozen over ICE's iterations costs one ratio per record.
 - **Mass flux.** The `411` density divides by $K$ as the speed multiplies by it, so the
   mass flux is that of the `401` record; a `413` divides its `gp` by the injected speed,
-  as `403` does.
+  as `403` does. That is the mass flux of the injected state: with $K < 1$ the face lets
+  in more (the known limitation under [Inlets](#inlets)).
 - **Gas not entering.** Where the gas does not move into the domain ($U \le 0$), $K = 1$.
   The first fill where this happens prints one line.
 - **Refused.** A `delta` that is zero, negative or not finite, and a `411` or `413` with a
