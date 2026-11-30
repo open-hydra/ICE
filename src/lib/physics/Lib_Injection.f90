@@ -12,8 +12,10 @@
 !>
 !> integrated by composite Simpson on panels of width H = 0.05 in W. In the panel where x first reaches delta, 60
 !> bisection steps on its end Ws, each comparing x + a three-point Simpson from the panel's start to Ws with delta, give
-!> W*, and the ratio 1 - exp(-W*). Past W = 40 without reaching delta, the ratio is 1. IGLOO computes it with the same
-!> algorithm, per parcel. Pure: no state, no I/O, safe in any thread.
+!> W*, and the ratio 1 - exp(-W*). Past W = 40 without reaching delta, the ratio is 1. A step of the march (a panel, or a
+!> part of the panel of the crossing) that is not a finite number >= 0 ends it with -1: a gas or particle state that is
+!> not finite, or a correlation without drag (Cd = 0: tau infinite, 0 times infinity at W = 0), as IGLOO's march does.
+!> IGLOO computes it with the same algorithm, per parcel. Pure: no state, no I/O, safe in any thread.
 module ICE_Lib_Injection
   use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64
   use, intrinsic :: ieee_arithmetic,  only : ieee_value, ieee_positive_inf
@@ -32,7 +34,8 @@ contains
   !> The speed ratio reached over delta [m] by a particle of radius Rp [m] and density rho_p, released at rest in a gas of
   !> speed U [m/s], density rho_g, viscosity mu_g, sound speed a_g and heat-capacity ratio gam, at the temperature ratio
   !> Tr = Tp/Tg, under the drag correlation dragSelect (ICE_Lib_Drag). -1 when delta or U is not positive, or U is not
-  !> finite: nothing is computed (the caller, Lib_Ghost's speed_ratio, tests U first and takes the ratio 1 there).
+  !> finite: nothing is computed (the caller, Lib_Ghost's speed_ratio, tests U first and takes the ratio 1 there). -1
+  !> also when a step of the march is not a finite number >= 0 (the caller, having tested U, stops the run on it).
   pure function injection_ratio(U, delta, Rp, rho_p, rho_g, mu_g, a_g, gam, Tr, dragSelect) result(ratio)
     implicit none
     real(R8),    intent(in) :: U, delta, Rp, rho_p, rho_g, mu_g, a_g, gam, Tr
@@ -52,12 +55,14 @@ contains
       fm = g(W + 0.5_R8*H)
       fb = g(W + H)
       dx = H/6._R8*(fa + 4._R8*fm + fb)
+      if (.not. (dx >= 0._R8 .and. dx <= huge(dx))) return
       if (x + dx >= delta) then
         lo = W
         hi = W + H
         do k = 1, NBISECT
           Ws   = 0.5_R8*(lo + hi)
           part = (Ws - W)/6._R8*(fa + 4._R8*g(0.5_R8*(W + Ws)) + g(Ws))
+          if (.not. (part >= 0._R8 .and. part <= huge(part))) return
           if (x + part < delta) then
             lo = Ws
           else

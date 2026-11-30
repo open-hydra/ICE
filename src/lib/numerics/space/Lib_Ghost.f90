@@ -446,8 +446,10 @@ contains
   !> normal, 403: the gas speed) and Tp the injection temperature: the one reader of the slot of kV for these codes. A
   !> record with an acceleration length (a 411 or 413, delta > 0, a NaN in that slot) takes the ratio a particle released
   !> at rest reaches over delta under the run's drag law in the gas of its cell (ICE_Lib_Injection), with its radius
-  !> and the material density at Tp; where the gas does not enter (U <= 0 or not finite) it takes 1, counted. A ratio
-  !> that is not a positive finite number with U > 0 stops the run, naming the face and the family.
+  !> and the material density at Tp; where the gas does not enter (U <= 0 or not finite) it takes 1, counted. With U > 0
+  !> and finite, a ratio that is not a positive finite number stops the run, naming the face and the family: -1 from
+  !> injection_ratio, whose march met a step that is not a finite number >= 0 (a gas or particle state of the cell that
+  !> is not finite, a correlation without drag).
   !> The record keeps its last ratio with the bits of every input (memo_key): while the gas of the cell keeps its bits
   !> (a coupler's gas is frozen over ICE's iterations of a cycle) the ratio is reused, bit for bit what the march would
   !> give again. Each record is filled by one thread per fill (compute_ghost), so the record's memo is its own.

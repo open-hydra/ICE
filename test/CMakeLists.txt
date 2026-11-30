@@ -440,6 +440,14 @@ ice_add_unit_test(InletDeltaReadUnit unit/test_inlet_delta_read.f90 "fast;unit;i
 # the 401 / 403 (G and angles included), the ratio 1 where the gas leaves
 ice_add_unit_test(InjectionGhostUnit unit/test_injection_ghost.f90 "fast;unit;implementation")
 
+# A 413 face whose march is not finite (the gas viscosity NaN, the rest finite and entering) stops the run at the fill,
+# naming the face and the family, instead of injecting at the ratio 1. Passes on the message alone: the program writes a
+# FAIL line if the fill returns
+ice_add_unit_test(InjectionStopUnit unit/test_injection_stop.f90 "fast;unit;implementation")
+set_tests_properties(InjectionStopUnit PROPERTIES
+    PASS_REGULAR_EXPRESSION "speed ratio over the acceleration length is not a positive finite number at block, cell 1 1 1 1, face 1, family 1"
+    FAIL_REGULAR_EXPRESSION "test_injection_stop: FAIL")
+
 # The speed ratio over an acceleration length (Lib_Injection) through the drag correlations: the Stokes closed form (drag
 # = Stokes to 1e-8; Schiller-Naumann and Clift-Gauvin at Re, Ma < 1e-3 to 1e-3), 1 um over 1 mm above 0.999, decreasing
 # with the diameter, to 0 with delta, an integration in time (Clift-Gauvin, Henderson) to 1e-6, Henderson against an

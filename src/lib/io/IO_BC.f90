@@ -195,7 +195,7 @@ contains
           call check_cell(grid, level, nline, nrec, code, 'its cell', hb, hi, hj, hk, hf)
 
           alpha = 0._R8; beta = 0._R8
-          massflux = 0._R8; velocity = 0._R8; temperature = 0._R8; radius = 0._R8
+          massflux = 0._R8; velocity = 0._R8; temperature = 0._R8; radius = 0._R8; delta = 0._R8
           cs = 0
 
           !> Payload dispatch. Count_BC_Records walks the same rules to work out how
@@ -289,8 +289,9 @@ contains
               !  dispersed phase (ATLAS's mixture rule; read_inlet_g)
               if (ios == 0 .and. (code == 401 .or. code == 411)) &
                 call read_inlet_g(level, nline, nrec, code, line, massflux, gfix)
-              !> The speed ratio over delta comes from the drag law: without one, a particle released at rest never
-              !  moves, its ratio is 0 and the density of a 411 divides by it
+              !> The speed ratio over delta comes from the drag law: without one (Cd = 0, the relaxation time
+              !  infinite) a particle released at rest never moves and the march has no finite step, which would stop
+              !  the run at its first fill (Lib_Ghost, speed_ratio): refused here, at set-up, naming the record
               if (ios == 0 .and. delta > 0._R8 .and. massflux /= 0._R8 .and. trim(obj_time_scheme%drag) == 'NoDrag') &
                 call field_error(level, nline, nrec, code, 'an acceleration length needs a drag law: with drag = '// &
                   'NoDrag a particle released at rest never moves (use 401 or 403 with kV, or a drag law)')

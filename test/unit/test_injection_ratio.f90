@@ -10,6 +10,8 @@
 !>   J6 Clift-Gauvin and Henderson against an independent integration of dv/dt = (U - v)/tau(U - v), dx/dt = v in time
 !>      (RK4, the crossing of delta found by bisection of the last step), to 1e-6
 !>   J7 delta <= 0, U <= 0, U infinite or NaN: -1 (nothing computed)
+!>   J9 a march that meets a step that is not a finite number >= 0 ends with -1: a_g, rho_p, mu_g or rho_g NaN, drag =
+!>      NoDrag (Cd = 0, tau infinite) -- with U > 0 and delta > 0 (Lib_Ghost's speed_ratio then stops the run)
 !>   J8 Henderson in a motor gas where Re, Ma and the temperature ratio all count (U 3.87 m/s, rho_g 3.06, mu 1e-4,
 !>      Tg 3388 K, gamma 1.2, R 410.4, Tr 1, rho_p 2700; d 1-750 um; delta 5e-3 and 2.3e-2 m): the values of an
 !>      independent Python port of the correlation and of the march (henderson_reference.py), to 1e-9 relative
@@ -76,7 +78,8 @@ program test_injection_ratio
   use injection_ratio_in_time, only: in_time
   implicit none
   integer  :: nfail = 0
-  integer  :: stokes, sn, cg, hend, i, j, m, laws(3)
+  integer  :: stokes, sn, cg, hend, nodrag, i, j, m, laws(3)
+  real(R8) :: qnan
   real(R8) :: frac(4), lens(2), dbig(3)
   ! J8: d [um], then the reference ratios at delta 5e-3 m and 2.3e-2 m (henderson_reference.txt)
   real(R8), parameter :: HD(6)   = [1._R8, 10._R8, 30._R8, 100._R8, 300._R8, 750._R8]
@@ -95,6 +98,8 @@ program test_injection_ratio
   call assign_drag('Schiller-Naumann', sn)
   call assign_drag('Clift-Gauvin', cg)
   call assign_drag('Henderson', hend)
+  call assign_drag('NoDrag', nodrag)
+  qnan = ieee_value(1._R8, ieee_quiet_nan)
 
   ! J1: the oracle's grid, drag = Stokes
   U = 3.87_R8 ; mu = 1.e-4_R8 ; rhop = 2700._R8 ; rhog = 1.2_R8 ; a = 347._R8 ; gam = 1.4_R8
@@ -208,6 +213,20 @@ program test_injection_ratio
   write(*,'(A,ES10.3)') '  J8 Henderson, worst relative difference to the reference (12 values): ', worst
   call check(worst <= 1.e-9_R8, 'J8 Henderson against the independent reference, to 1e-9 relative')
   a = sqrt(GG*RGAS*TG)
+
+  ! J9: a march that is not finite
+  call check(injection_ratio(UG, 1.e-3_R8, 5.e-6_R8, RHOD, RG, MUG, qnan, GG, 1._R8, hend) == -1._R8, &
+             'J9 a_g NaN: -1')
+  call check(injection_ratio(UG, 1.e-3_R8, 5.e-6_R8, qnan, RG, MUG, a, GG, 1._R8, hend) == -1._R8, &
+             'J9 rho_p NaN: -1')
+  call check(injection_ratio(UG, 1.e-3_R8, 5.e-6_R8, RHOD, RG, qnan, a, GG, 1._R8, cg) == -1._R8, &
+             'J9 mu_g NaN: -1')
+  call check(injection_ratio(UG, 1.e-3_R8, 5.e-6_R8, RHOD, qnan, MUG, a, GG, 1._R8, cg) == -1._R8, &
+             'J9 rho_g NaN: -1')
+  call check(injection_ratio(UG, 1.e-3_R8, 5.e-6_R8, RHOD, RG, MUG, a, GG, 1._R8, nodrag) == -1._R8, &
+             'J9 drag = NoDrag (tau infinite): -1')
+  call check(injection_ratio(UG, 1.e-3_R8, 5.e-6_R8, RHOD, RG, MUG, a, GG, 1._R8, hend) > 0._R8, &
+             'J9 the same inputs, finite: a ratio')
 
   ! the cost of one call
   call cost(200._R8, 2.3e-2_R8, hend, 'Henderson, 400 um, delta 2.3e-2 m')
