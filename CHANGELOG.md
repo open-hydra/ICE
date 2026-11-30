@@ -89,6 +89,9 @@ change an input or a build.
 
 - MUSCL face values stay between the two cells of the face on cells of different lengths (as in MOSE): before, a
   longer cell could overshoot its neighbour.
+- The `tau-factor` ceiling acts from the first step of a run and of each grid level: there the drops' relaxation
+  time is evaluated at the initial state (one a coupler restored from a restart is kept). Before, that step was
+  bounded by `dt-max` and the CFL condition alone, and could overshoot the relaxation.
 - Probes accept the pressure names of the solution files, and as many names as the key holds.
 - A build without TecIO refuses `tecplot binary` at set-up, not at the first read or write.
 - Warnings: forward Euler with MUSCL above its limiter's CFL bound, and a ZGR step that removes over half a cell's

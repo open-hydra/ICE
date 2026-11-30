@@ -77,23 +77,22 @@ the cloud is still $1.8\times10^3$ m/s off the gas velocity.
 
 **What `tau-factor` does.** It bounds the step of every populated cell by
 $\mathrm{tau\text{-}factor}\times\tau_p$ (default 1). Then $R(-1) = 1/3$ and the slip falls by
-3 per step. The first step is the exception: $\tau_p$ is not known before the first source
-evaluation, so that step is `dt-max` alone and overshoots to $u_p = 95.6$ m/s. Every step after
-it is exactly $\tau_p$, and the end time shows it: $(t - \mathrm{dt\text{-}max})/\tau_p$ is an
-integer.
+3 per step. The first step is no exception: its $\tau_p$ is evaluated at the initial state
+before the step is taken, so every step is exactly $\tau_p$, and the end time shows it:
+$t/\tau_p$ is an integer.
 
 | Leg | Setting | Check | Tolerance | Measured |
 |---|---|---|---|---|
-| J1 | time accurate, to $20\tau_p$ | $\max\lvert u_p/u_g - 1\rvert$ | $10^{-3}$ | $1.99\times10^{-7}$ ($= 85.6\cdot3^{-16}/u_g$) |
-| | | $(t - \mathrm{dt\text{-}max})/\tau_p$ an integer | $10^{-6}$ | 16.000000 |
+| J1 | time accurate, to $20\tau_p$ | $\max\lvert u_p/u_g - 1\rvert$ | $10^{-3}$ | $2.87\times10^{-10}$ ($= 3^{-20}$) |
+| | | $t/\tau_p$ an integer | $10^{-6}$ | 20.000000 |
 | J1a | `tau-factor` 0.2, `dt-max` $5\times10^{-6}$, to $2\tau_p$ | $\lvert u_p - u_g(1 - e^{-t/\tau_p})\rvert/u_g$ at the time reached | $5\times10^{-3}$ | $1.1\times10^{-4}$ |
-| | | $(t - 5\times10^{-6})/(0.2\tau_p)$ an integer | $10^{-6}$ | 9.000000 |
-| J2 | two clouds, $d_p$ = 2 and 20 µm, time accurate | small: $\max\lvert u_p/u_g - 1\rvert$ | $10^{-3}$ | $1.99\times10^{-7}$ |
-| | | large: $\lvert u_p - u_g(1 - e^{-t/\tau_L})\rvert/u_g$ | $10^{-4}$ | $1.5\times10^{-7}$ |
-| | | $(t - \mathrm{dt\text{-}max})/\tau_S$ an integer | $10^{-6}$ | 16.000000 |
-| J2l | the same, local steps, 20 iterations | small: $\max\lvert u_p/u_g - 1\rvert$ | $10^{-6}$ | $7.4\times10^{-9}$ ($= 85.6\cdot3^{-19}/u_g$) |
+| | | $t/(0.2\tau_p)$ an integer | $10^{-6}$ | 10.000000 |
+| J2 | two clouds, $d_p$ = 2 and 20 µm, time accurate | small: $\max\lvert u_p/u_g - 1\rvert$ | $10^{-3}$ | $2.87\times10^{-10}$ |
+| | | large: $\lvert u_p - u_g(1 - e^{-t/\tau_L})\rvert/u_g$ | $10^{-4}$ | $6.9\times10^{-9}$ |
+| | | $t/\tau_S$ an integer | $10^{-6}$ | 20.000000 |
+| J2l | the same, local steps, 20 iterations | small: $\max\lvert u_p/u_g - 1\rvert$ | $10^{-6}$ | $2.87\times10^{-10}$ ($= 3^{-20}$) |
 | | | large: on its exponential at $20\,\mathrm{dt\text{-}max}$ | $10^{-4}$ | $1.4\times10^{-6}$ |
-| J3 | dilute half, $\rho_p = 10^{-7}$, $\tau_p = 0.611\tau_S$ | $(t - \mathrm{dt\text{-}max})/\tau_S$ an integer | $10^{-6}$ | 16.000000 |
+| J3 | dilute half, $\rho_p = 10^{-7}$, $\tau_p = 0.611\tau_S$ | $t/\tau_S$ an integer | $10^{-6}$ | 20.000000 |
 | | | dilute $\rho_p$ and $n$ unchanged | bit for bit | unchanged |
 
 What each leg shows:
@@ -101,13 +100,13 @@ What each leg shows:
 - **J1** is the limit itself.
 - **J1a** shows that `tau-factor` buys accuracy as well as stability: at $0.2\tau_p$ the RK3
   error per step is $8\times10^{-5}$ of the slip. The comparison is made at the time the run
-  reached ($2.025\tau_p$), not at the requested end time.
+  reached, here the requested $2\tau_p$ after ten steps.
 - **J2** puts two clouds side by side, one per row of a two-row slab, so that no particle
   crosses from one to the other. (Split in $x$, the small particles would flow into the large
   ones' cells and change their number density, hence their $\tau_p$.)
     - In time-accurate mode the global step is the smallest limit in the domain, $\tau_S$. The
       large particles ($\tau_L = 100\,\tau_S$) simply take small steps, $\Delta t/\tau_L = 0.01$,
-      which RK3 integrates to $10^{-7}$.
+      which RK3 integrates to $7\times10^{-9}$.
     - In local mode every cell keeps its own limit. The small particles take $\tau_S$-sized
       steps; the large ones keep `dt-max`, since $\tau_L > \mathrm{dt\text{-}max}$, so after 20
       iterations they sit on their exponential at $t = 20\,\mathrm{dt\text{-}max}$, not at
@@ -116,8 +115,8 @@ What each leg shows:
   empty, and its $\tau_p$, the ratio of two state variables that mean nothing there, must not
   set the step.
     - The dilute half has $\rho_p = 10^{-7}$ and $n = 2.5\times10^7$: a radius of 0.78 µm and a
-      $\tau_p$ of $0.611\tau_S$. Were it counted, the steps would be $0.611\tau_S$ and the end
-      time would read 15.883 (26 such steps), which is what a build without the floor gives.
+      $\tau_p$ of $0.611\tau_S$. Were it counted, the steps would be $0.611\tau_S$ and
+      $t/\tau_S$ would not be an integer.
     - That $\tau_p$ is kept close to $\tau_S$ on purpose. A cell whose $\tau_p$ is orders of
       magnitude below the step is unstable under the explicit source whatever the step, so it
       cannot show which cells set the step. At $\Delta t/\tau_p = 1.64$ the dilute half relaxes
