@@ -10,6 +10,9 @@
 !>   J6 Clift-Gauvin and Henderson against an independent integration of dv/dt = (U - v)/tau(U - v), dx/dt = v in time
 !>      (RK4, the crossing of delta found by bisection of the last step), to 1e-6
 !>   J7 delta <= 0, U <= 0, U infinite or NaN: -1 (nothing computed)
+!>   J8 Henderson in a motor gas where Re, Ma and the temperature ratio all count (U 3.87 m/s, rho_g 3.06, mu 1e-4,
+!>      Tg 3388 K, gamma 1.2, R 410.4, Tr 1, rho_p 2700; d 1-750 um; delta 5e-3 and 2.3e-2 m): the values of an
+!>      independent Python port of the correlation and of the march (henderson_reference.py), to 1e-9 relative
 !> and prints the cost of one call (not asserted). Exits non-zero if any assertion failed.
 module injection_ratio_in_time
   use, intrinsic :: iso_fortran_env, only: R8 => real64
@@ -75,6 +78,12 @@ program test_injection_ratio
   integer  :: nfail = 0
   integer  :: stokes, sn, cg, hend, i, j, m, laws(3)
   real(R8) :: frac(4), lens(2), dbig(3)
+  ! J8: d [um], then the reference ratios at delta 5e-3 m and 2.3e-2 m (henderson_reference.txt)
+  real(R8), parameter :: HD(6)   = [1._R8, 10._R8, 30._R8, 100._R8, 300._R8, 750._R8]
+  real(R8), parameter :: HK05(6) = [1.000000000000_R8, 0.999934001054_R8, 0.857640302351_R8, 0.443917585515_R8, &
+                                    0.207810804361_R8, 0.108020823941_R8]
+  real(R8), parameter :: HK23(6) = [1.000000000000_R8, 1.000000000000_R8, 0.996272999836_R8, 0.732150117241_R8, &
+                                    0.395486979788_R8, 0.217422067197_R8]
   real(R8) :: worst, K, Kc, U, mu, rhop, rhog, a, gam, Rp, delta, tau, Remax, Mamax, prev, Kt
   real(R8), parameter :: dum(7)    = [1._R8, 3._R8, 10._R8, 30._R8, 100._R8, 300._R8, 750._R8]
   real(R8), parameter :: deltas(5) = [1.e-6_R8, 1.e-4_R8, 5.e-4_R8, 2.e-3_R8, 2.3e-2_R8]
@@ -186,6 +195,19 @@ program test_injection_ratio
                == -1._R8 .and. &
              injection_ratio(ieee_value(UG, ieee_quiet_nan), 1.e-3_R8, 1.e-5_R8, RHOD, RG, MUG, a, GG, 1._R8, cg) &
                == -1._R8, 'J7 delta <= 0, U <= 0, U infinite or NaN: -1')
+
+  ! J8: Henderson against the independent reference
+  worst = 0._R8
+  a = (1.2_R8*410.4_R8*3388._R8)**0.5_R8
+  do i = 1, 6
+    K  = injection_ratio(3.87_R8, 5.e-3_R8, 0.5e-6_R8*HD(i), 2700._R8, 3.06_R8, 1.e-4_R8, a, 1.2_R8, 1._R8, hend)
+    worst = max(worst, abs(K - HK05(i))/HK05(i))
+    K  = injection_ratio(3.87_R8, 2.3e-2_R8, 0.5e-6_R8*HD(i), 2700._R8, 3.06_R8, 1.e-4_R8, a, 1.2_R8, 1._R8, hend)
+    worst = max(worst, abs(K - HK23(i))/HK23(i))
+  enddo
+  write(*,'(A,ES10.3)') '  J8 Henderson, worst relative difference to the reference (12 values): ', worst
+  call check(worst <= 1.e-9_R8, 'J8 Henderson against the independent reference, to 1e-9 relative')
+  a = sqrt(GG*RGAS*TG)
 
   ! the cost of one call
   call cost(200._R8, 2.3e-2_R8, hend, 'Henderson, 400 um, delta 2.3e-2 m')
