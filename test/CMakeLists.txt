@@ -427,6 +427,11 @@ ice_add_unit_test(ExchangeUnit unit/test_exchange.f90 "fast;unit;implementation"
 # a source, compute_dt's steps, bit for bit
 ice_add_unit_test(EmptyDtUnit unit/test_empty_dt.f90 "fast;unit;implementation")
 
+# The speed ratio over an acceleration length (Lib_Injection) through the drag correlations: the Stokes closed form (drag
+# = Stokes to 1e-8; Schiller-Naumann and Clift-Gauvin at Re, Ma < 1e-3 to 1e-3), 1 um over 1 mm above 0.999, decreasing
+# with the diameter, to 0 with delta, an integration in time (Clift-Gauvin, Henderson) to 1e-6; the cost of a call
+ice_add_unit_test(InjectionRatioUnit unit/test_injection_ratio.f90 "fast;unit;implementation")
+
 # Rank count must not change the answer either. Needs an MPI build, so it is
 # registered only when there is one.
 if(USE_MPI)
