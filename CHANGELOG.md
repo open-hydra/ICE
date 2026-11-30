@@ -8,6 +8,10 @@ change an input or a build.
 
 ### Added
 
+- Inlet codes `411` and `413`: a `401` and a `403` whose field 2 is an acceleration length `delta` [m] instead of `kV`.
+  The speed ratio is the one a particle released at rest reaches over `delta` under the run's drag law in the gas of
+  the cell, computed at every ghost fill (`ICE_Lib_Injection`); the `411` density divides by it, so the mass flux is
+  that of the `401`. A `delta` that is not positive and finite, or `drag = NoDrag` with a mass flux, stops the setup.
 - Drop internal heating and boiling, as in IGLOO: `liquid-conduction = P2T` (parabolic temperature profile) and
   `boiling = ZGR` (Zuo-Gomes-Rutland), with `k-liq` and `mu-liq`.
 - `boiling-pressure`: the pressure at which `boiling-temperature` is given (default one atmosphere).
