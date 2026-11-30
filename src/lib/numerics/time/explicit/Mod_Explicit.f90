@@ -45,6 +45,8 @@ contains
 
     call timer_region_begin(TR_DT)
     do p = 1, ngroups
+      !> the first step of a run or of a grid level: the tau cap from the relaxation times of the step's state
+      if (obj_sim_param%iter_from_call == 1) call prime_tau(grid, p, obj_time_scheme%tau_factor)
       call assign_wavespeed_make(p)
       !$omp parallel
       call compute_dt(p, obj_time_scheme%cfl, obj_time_scheme%cfl_rampa_iter, &
