@@ -14,7 +14,8 @@
 #  a model needs and that neither input.ini nor the phase file gives, a constant
 #  left in [ICE-Physics], a key given together with its alias, a phase file whose
 #  materials, models or constants ICE cannot honour, a models file, a
-#  mesh with flat cells, a probe variable no solution file names);
+#  mesh with flat cells, a cut-overlap boundary code (105, 106) this version
+#  does not read, a probe variable no solution file names);
 #  the last one diverges at run time (a NaN source in one cell) and must be
 #  caught after the update. A solver that reports success on
 #  any of these would let a harness read a broken run as a pass.
@@ -114,6 +115,12 @@ refuse Doisneau/MK "inlet 401 without a gas"     "sed -i 's/ 402\$/ 401/' INPUT/
        "takes its speed from the gas"
 refuse Doisneau/MK "inlet 403 without a gas"     "sed -i 's/ 402\$/ 403/' INPUT/bc.txt" \
        "takes its speed from the gas"
+# A cut-overlap face (105, 106), which this version does not read: the first chimera record of Doisneau/IG-chimera
+# recoded, its payload (the lines of a 102) left as it is; stopped at its header, not read as more headers
+refuse Doisneau/IG-chimera "cut-overlap code 105" "sed -i '0,/ 102\$/s// 105/' INPUT/bc.txt" \
+       "[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
+refuse Doisneau/IG-chimera "cut-overlap code 106" "sed -i '0,/ 102\$/s// 106/' INPUT/bc.txt" \
+       "[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
 # A probe variable no solution file names: stopped at set-up, the names accepted listed with the pressures per closure
 # (an MK family has no P)
 refuse Doisneau/MK "probes: an unknown variable" \
