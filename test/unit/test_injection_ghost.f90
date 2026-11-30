@@ -8,6 +8,10 @@
 !>   I3 the same along explicit angles (alpha 0.3 rad): the mass flux the same to 1e-13
 !>   I4 403 with kV = 0.9 against 413: the mass flux gp for both, to 1e-13; the 413 speed the ratio times |u_g|
 !>   I5 411 with the gas leaving through the face: the state of a 401 with kV = 1, bit for bit, no NaN
+!>   I6 the memo of the ratio (drag = Henderson in a gas of 4e-3 kg/m^3, where every input counts, T_p through the
+!>      rarefaction term of the temperature ratio): after a fill with the base state, a change of
+!>      any one of its 11 inputs (U, rho_g, mu_g, T_g, gamma, R, T_p, rho_p, radius, delta, drag law) gives the state of
+!>      a record without a memo, bit for bit, and a different speed; a fill with nothing changed reuses the ratio
 !> Prints every assertion and exits non-zero if any failed.
 program test_injection_ghost
   use, intrinsic :: iso_fortran_env, only: R8 => real64
@@ -22,8 +26,12 @@ program test_injection_ghost
   type(ICE_domain_type) :: grid
   integer  :: nfail = 0
   real(R8), parameter :: RG = 4._R8, TG = 3300._R8, RGAS = 300._R8, GG = 1.2_R8, MUG = 9.e-5_R8, RHOD = 2700._R8
-  real(R8), parameter :: UG = 12._R8, RP = 50.e-6_R8, DELTA = 2.3e-2_R8, K1 = 0.1_R8
-  real(R8) :: q0(6), q1(6), f0, f1, K, nan, n(3)
+  real(R8), parameter :: UG = 12._R8, RP = 50.e-6_R8, DELTA = 2.3e-2_R8, K1 = 0.1_R8, RG6 = 4.e-3_R8
+  real(R8) :: q0(6), q1(6), q2(6), f0, f1, K, nan, n(3)
+  real(R8) :: rp_now = RP, kt_now = 1._R8
+  integer  :: m, hend, cg
+  character(len=8), parameter :: INPUT(11) = [character(len=8) :: 'U', 'rho_g', 'mu_g', 'T_g', 'gamma', 'R', 'T_p', &
+                                               'rho_p', 'radius', 'delta', 'drag']
 
   nan = ieee_value(1._R8, ieee_quiet_nan)
   ngroups = 1
@@ -97,6 +105,25 @@ program test_injection_ghost
   q1 = inject(401, nan, DELTA, 0._R8, .true.)
   call check(all(q1 == q0) .and. all(ieee_is_finite(q1)), 'I5 411, gas leaving: the state of a 401 with kV = 1, bit for bit')
 
+  ! I6: the memo
+  call assign_drag('Henderson', hend)
+  cg = obj_time_scheme%dragSelect
+  do m = 1, 11
+    call memo_base()
+    q0 = inject(401, nan, DELTA, 0._R8, .true.)
+    call check(grid%bc(1)%memo_set .and. grid%bc(1)%memo_ratio*UG == q0(2), 'I6 the memo holds the ratio of the fill')
+    q1 = inject(401, nan, DELTA, 0._R8, .true.)
+    call check(all(q1 == q0) .and. grid%bc(1)%memo_ratio*UG == q0(2), 'I6 nothing changed: the same state')
+    call memo_perturb(m)
+    q1 = inject(401, nan, merge(1.5_R8*DELTA, DELTA, m == 10), 0._R8, .true.)
+    grid%bc(1)%memo_set = .false.
+    q2 = inject(401, nan, merge(1.5_R8*DELTA, DELTA, m == 10), 0._R8, .true.)
+    call check(all(q1 == q2) .and. q1(2)/norm2(grid%blk(1)%gas_phase%prim(2:4,1,1,1)) /= q0(2)/UG, &
+               'I6 '//trim(INPUT(m))//' changed: the ratio of a record without a memo, bit for bit, and a new one')
+  enddo
+  obj_time_scheme%dragSelect = cg
+  call memo_base()
+
   if (nfail > 0) then
     write(*,'(A,I0,A)') 'test_injection_ghost: ', nfail, ' FAILED'
     error stop 1
@@ -104,6 +131,36 @@ program test_injection_ghost
   write(*,'(A)') 'test_injection_ghost: PASS'
 
 contains
+
+  !> I6: the base state, drag = Henderson, a gas of 4e-3 kg/m^3
+  subroutine memo_base()
+    call gas([UG, 0._R8, 0._R8])
+    grid%blk(1)%gas_phase%prim(1,1,1,1) = RG6
+    grid%blk(1)%gas_phase%R   = RGAS
+    grid%blk(1)%gas_phase%gam = GG
+    grid%blk(1)%gas_phase%mu  = MUG
+    obj_condensed(1)%rho_al    = RHOD
+    obj_time_scheme%dragSelect = hend
+    rp_now = RP
+    kt_now = 1._R8
+  end subroutine memo_base
+
+  !> I6: one input changed (delta through the call of inject)
+  subroutine memo_perturb(m)
+    integer, intent(in) :: m
+    select case (m)
+    case (1) ; call gas([1.1_R8*UG, 0._R8, 0._R8]) ; grid%blk(1)%gas_phase%prim(1,1,1,1) = RG6
+    case (2) ; grid%blk(1)%gas_phase%prim(1,1,1,1) = 1.1_R8*RG6
+    case (3) ; grid%blk(1)%gas_phase%mu = 1.1_R8*MUG
+    case (4) ; grid%blk(1)%gas_phase%prim(5,1,1,1) = 1.1_R8*TG
+    case (5) ; grid%blk(1)%gas_phase%gam = 1.3_R8
+    case (6) ; grid%blk(1)%gas_phase%R = 1.1_R8*RGAS
+    case (7) ; kt_now = 0.9_R8
+    case (8) ; obj_condensed(1)%rho_al = 1.1_R8*RHOD
+    case (9) ; rp_now = 1.1_R8*RP
+    case (11) ; obj_time_scheme%dragSelect = cg
+    end select
+  end subroutine memo_perturb
 
   !> The gas of the cell: 4 kg/m^3, velocity u, 3300 K
   subroutine gas(u)
@@ -126,13 +183,13 @@ contains
     grid%bc(1)%velocity    = kv
     grid%bc(1)%delta       = dl
     grid%bc(1)%gfixed      = g
-    grid%bc(1)%radius      = RP
+    grid%bc(1)%radius      = rp_now
     grid%bc(1)%normal_dir  = along_normal
     grid%bc(1)%alpha       = 0.3_R8
     grid%bc(1)%beta        = 0._R8
     if (code == 401) then
       grid%bc(1)%massflux    = K1
-      grid%bc(1)%temperature = 1._R8
+      grid%bc(1)%temperature = kt_now
     else
       grid%bc(1)%massflux    = 2._R8
       grid%bc(1)%temperature = 3000._R8

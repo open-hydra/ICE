@@ -32,7 +32,7 @@ contains
   !> The speed ratio reached over delta [m] by a particle of radius Rp [m] and density rho_p, released at rest in a gas of
   !> speed U [m/s], density rho_g, viscosity mu_g, sound speed a_g and heat-capacity ratio gam, at the temperature ratio
   !> Tr = Tp/Tg, under the drag correlation dragSelect (ICE_Lib_Drag). -1 when delta or U is not positive, or U is not
-  !> finite: nothing is computed, and the caller keeps the deck's kV.
+  !> finite: nothing is computed (the caller, Lib_Ghost's speed_ratio, tests U first and takes the ratio 1 there).
   pure function injection_ratio(U, delta, Rp, rho_p, rho_g, mu_g, a_g, gam, Tr, dragSelect) result(ratio)
     implicit none
     real(R8),    intent(in) :: U, delta, Rp, rho_p, rho_g, mu_g, a_g, gam, Tr

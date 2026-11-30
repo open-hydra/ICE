@@ -1,5 +1,5 @@
 module ICE_Lib_Ghost
-  use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64, output_unit
+  use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64, I8 => int64, output_unit
   use ICE_Global_m
   use ICE_Advanced_Types_m
   use ICE_Config_Types_m, only: obj_time_scheme, obj_condensed, condensed_phase_t
@@ -448,14 +448,18 @@ contains
   !> at rest reaches over delta under the run's drag law in the gas of its cell (ICE_Lib_Injection), with its radius
   !> and the material density at Tp; where the gas does not enter (U <= 0 or not finite) it takes 1, counted. A ratio
   !> that is not a positive finite number with U > 0 stops the run, naming the face and the family.
+  !> The record keeps its last ratio with the bits of every input (memo_key): while the gas of the cell keeps its bits
+  !> (a coupler's gas is frozen over ICE's iterations of a cycle) the ratio is reused, bit for bit what the march would
+  !> give again. Each record is filled by one thread per fill (compute_ghost), so the record's memo is its own.
   function speed_ratio(grid, i, U, Tp) result(kv)
     use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
     implicit none
-    type(ICE_domain_type), intent(in) :: grid
-    integer(kind=I4),      intent(in) :: i
-    real(kind=R8),         intent(in) :: U, Tp
-    real(kind=R8)    :: kv, Tg
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: i
+    real(kind=R8),         intent(in)    :: U, Tp
+    real(kind=R8)    :: kv, Tg, rho_p
     integer(kind=I4) :: b, ic, jc, kc
+    integer(kind=I8) :: key(11)
 
     if (.not. (grid%bc(i)%delta > 0._R8)) then
       kv = grid%bc(i)%velocity
@@ -470,8 +474,19 @@ contains
 
     b = grid%bc(i)%b ; ic = grid%bc(i)%i ; jc = grid%bc(i)%j ; kc = grid%bc(i)%k
     associate (gas => grid%blk(b)%gas_phase, bc => grid%bc(i))
-      Tg = gas%prim(5,ic,jc,kc)
-      kv = injection_ratio(U, bc%delta, bc%radius, mat_rho(obj_condensed(mat_of(bc%p)), Tp), gas%prim(1,ic,jc,kc), &
+      Tg    = gas%prim(5,ic,jc,kc)
+      rho_p = mat_rho(obj_condensed(mat_of(bc%p)), Tp)
+      key   = [transfer(U, 0_I8), transfer(gas%prim(1,ic,jc,kc), 0_I8), transfer(gas%mu(ic,jc,kc), 0_I8), &
+               transfer(Tg, 0_I8), transfer(gas%gam(ic,jc,kc), 0_I8), transfer(gas%R(ic,jc,kc), 0_I8), &
+               transfer(Tp, 0_I8), transfer(rho_p, 0_I8), transfer(bc%radius, 0_I8), transfer(bc%delta, 0_I8), &
+               int(obj_time_scheme%dragSelect, I8)]
+      if (bc%memo_set) then
+        if (all(key == bc%memo_key)) then
+          kv = bc%memo_ratio
+          return
+        endif
+      endif
+      kv = injection_ratio(U, bc%delta, bc%radius, rho_p, gas%prim(1,ic,jc,kc), &
                            gas%mu(ic,jc,kc), (gas%gam(ic,jc,kc)*gas%R(ic,jc,kc)*Tg)**0.5_R8, gas%gam(ic,jc,kc), Tp/Tg, &
                            obj_time_scheme%dragSelect)
       if (.not. (kv > 0._R8 .and. ieee_is_finite(kv))) then
@@ -481,6 +496,9 @@ contains
         flush(output_unit)
         error stop 1
       endif
+      bc%memo_key   = key
+      bc%memo_ratio = kv
+      bc%memo_set   = .true.
     end associate
 
   end function speed_ratio
