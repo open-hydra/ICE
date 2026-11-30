@@ -6,6 +6,12 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Added
+
+- Boundary codes `105` and `106` (cut-overlap) stop the setup with
+  `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`, at the record's header, instead
+  of a parse error of its payload; two rows of the `Refusals` test.
+
 ## [3.0.0] - 2026-12-14
 
 Boundary codes `300` and `200` change meaning: check the faces of existing decks.
