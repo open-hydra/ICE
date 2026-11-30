@@ -231,6 +231,11 @@ ice_add_fast_script(IniError fast/ini-error "fast;implementation")
 # inward normal, a 401's speed signed by the gas entering, one `normal` with one number refused
 ice_add_fast_script(InletDirection fast/inlet-direction "fast;implementation;bc")
 
+# The inlet records with an acceleration length, 411 and 413 (a 401 and a 403 whose field 2 is delta): a delta no
+# particle covers runs byte for byte as kV = 1; the set-up line; a gas at rest reported once; delta zero, negative or not
+# finite, a 411 without G and drag = NoDrag refused at set-up
+ice_add_fast_script(InletDelta fast/inlet-delta "fast;implementation;bc")
+
 # Particles entering through extrapolation faces (400) are reported: a line at the first such stage of a face
 # of a block, with the level, and its stages at the end of the run; no line where nothing enters, where the
 # cells at the face are empty (below rho_empty) or where the inflow is round-off (MK, IG, AG, 2 threads, 2 levels)
@@ -426,6 +431,14 @@ ice_add_unit_test(ExchangeUnit unit/test_exchange.f90 "fast;unit;implementation"
 # family's occupied cells and the cell's own width allow; time-accurate, the global step at most the source's; without
 # a source, compute_dt's steps, bit for bit
 ice_add_unit_test(EmptyDtUnit unit/test_empty_dt.f90 "fast;unit;implementation")
+
+# The inlet codes 411 and 413 (Setup_BC): stored as a 401 and a 403 with delta = field 2 and a NaN for kV, G read on
+# 411; 401, 402 and 403 with delta 0
+ice_add_unit_test(InletDeltaReadUnit unit/test_inlet_delta_read.f90 "fast;unit;implementation")
+
+# The injected state of a 411 / 413 (compute_ghost): the speed the drag law's ratio times the gas's, the mass flux that of
+# the 401 / 403 (G and angles included), the ratio 1 where the gas leaves
+ice_add_unit_test(InjectionGhostUnit unit/test_injection_ghost.f90 "fast;unit;implementation")
 
 # The speed ratio over an acceleration length (Lib_Injection) through the drag correlations: the Stokes closed form (drag
 # = Stokes to 1e-8; Schiller-Naumann and Clift-Gauvin at Re, Ma < 1e-3 to 1e-3), 1 um over 1 mm above 0.999, decreasing

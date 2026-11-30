@@ -1,15 +1,18 @@
 module ICE_IO_BC
   use iso_fortran_env, only: I4 => int32, R8 => real64
-  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+  use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
   use ICE_Global_m,         only: ICE_phase_prefix
   use ICE_Advanced_Types_m, only: ICE_domain_type, ICE_bc_type
-  use ICE_Config_Types_m,   only: obj_sim_param
+  use ICE_Config_Types_m,   only: obj_sim_param, obj_time_scheme
   implicit none
   private
 
   public :: Setup_BC, Print_BC_Summary
 
   integer :: nconn = 0, nsym = 0, nio = 0, next = 0, nchim = 0, naxi = 0
+  !> The 411 and 413 records of the file and the range of their delta [m]
+  integer  :: n411 = 0, n413 = 0
+  real(R8) :: delta_lo = 0._R8, delta_hi = 0._R8
 
   !> A payload field still holding its sentinel after the read of its line was left empty:
   !  a null value (`,,`) leaves a list-directed item unchanged.
@@ -62,6 +65,7 @@ contains
   !                                      particles moving toward the face and mirrors receding ones
   !      400      extrapolation
   !      401-403  inlet (see Read payload below)
+  !      411, 413 inlet: a 401, a 403 whose field 2 is the acceleration length delta [m] instead of kV
   subroutine Setup_BC(grid, level)
     use ICE_Global_m, only: ngroups
     use ICE_Mod_MPI, only: mpi_is_root
@@ -77,7 +81,7 @@ contains
     integer(I4), allocatable :: key(:,:)   !< (i,j,k,f) of copy 1, to check the others against
     integer(I4) :: cs(9)
     real(R8)    :: massflux, velocity, temperature, radius, alpha, beta
-    real(R8)    :: gfix
+    real(R8)    :: gfix, delta
     character(len=32) :: alpha_tok, beta_tok
     logical     :: normal_dir
     integer(I4) :: nchi(2), s, nzero_chim
@@ -90,6 +94,7 @@ contains
     nbc => grid%n_bf
 
     nconn = 0; nsym = 0; nio = 0; next = 0; nchim = 0; naxi = 0
+    n411 = 0; n413 = 0; delta_lo = huge(1._R8); delta_hi = 0._R8
 
     if (ngroups <= 0) error stop 'Setup_BC: ngroups not set'
     if (mod(size(bc), ngroups) /= 0) error stop 'Setup_BC: bc array is not a multiple of ngroups'
@@ -243,7 +248,7 @@ contains
             case (400)               ! extrapolation, no payload
               next = next + 1
 
-            case (401:403)           ! inlet
+            case (401:403, 411, 413) ! inlet
               !> Payload, 9 fields (401: 10, G last); ICE consumes the first six, and G. Column meanings
               !  per code, as in ATLAS builder_400dp.f90 and IGLOO's obj_particles.f90:
               !
@@ -256,11 +261,22 @@ contains
               !    403  gp,   kV,  alpha, beta, Tp, radius    as 402, but speed is a ratio of |v_gas|
               !
               !  [ sigmap, distribution law, per-cell ds ] follow and are IGLOO-only; then, on 401, G.
+              !
+              !    411  k, delta, alpha, beta, kT, radius     a 401 (G last) whose field 2 is the acceleration
+              !    413  gp, delta, alpha, beta, Tp, radius    length delta [m] instead of kV; a 403 likewise
+              !
+              !  A 411 or 413 record is stored as the 401 or 403 it is, with its delta (> 0) and a quiet NaN in the
+              !  slot of kV, so that a use of kV that misses it fails: every later use treats it as that inlet, and
+              !  the ghost takes the speed ratio from speed_ratio (Lib_Ghost), the one reader of that slot for 401 and
+              !  403. The messages of the reading name the code of the file.
               nio = nio + 1
               massflux = EMPTY ; velocity = EMPTY ; temperature = EMPTY ; radius = EMPTY ; gfix = 0._R8
+              delta = 0._R8
               alpha_tok = ' ' ; beta_tok = ' ' ; normal_dir = .false.
               call next_line(unitfile, line, ios, nline)
               if (ios == 0) read(line,*,iostat=ios) massflux, velocity, alpha_tok, beta_tok, temperature, radius
+              if (ios == 0 .and. (code == 411 .or. code == 413)) &
+                call take_inlet_delta(level, nline, nrec, code, velocity, delta)
               if (ios == 0) call check_inlet(level, nline, nrec, code, massflux, velocity, alpha_tok, beta_tok, &
                                              temperature, radius, alpha, beta, normal_dir)
               !> 401 and 403 take the speed of what they inject from the gas (401 also its density and
@@ -271,7 +287,21 @@ contains
                   'has no gas phase: use 402, which takes the speed in m/s')
               !> 401: field 1 is krho/(1 - krho_tot) and the 10th field G, krho_tot and G of the cell over every
               !  dispersed phase (ATLAS's mixture rule; read_inlet_g)
-              if (ios == 0 .and. code == 401) call read_inlet_g(level, nline, nrec, code, line, massflux, gfix)
+              if (ios == 0 .and. (code == 401 .or. code == 411)) &
+                call read_inlet_g(level, nline, nrec, code, line, massflux, gfix)
+              !> The speed ratio over delta comes from the drag law: without one, a particle released at rest never
+              !  moves, its ratio is 0 and the density of a 411 divides by it
+              if (ios == 0 .and. delta > 0._R8 .and. massflux /= 0._R8 .and. trim(obj_time_scheme%drag) == 'NoDrag') &
+                call field_error(level, nline, nrec, code, 'an acceleration length needs a drag law: with drag = '// &
+                  'NoDrag a particle released at rest never moves (use 401 or 403 with kV, or a drag law)')
+              if (ios == 0 .and. code == 411) n411 = n411 + 1
+              if (ios == 0 .and. code == 413) n413 = n413 + 1
+              if (ios == 0 .and. delta > 0._R8) then
+                delta_lo = min(delta_lo, delta) ; delta_hi = max(delta_hi, delta)
+                velocity = ieee_value(1._R8, ieee_quiet_nan)
+              endif
+              if (ios == 0 .and. code == 411) code = 401
+              if (ios == 0 .and. code == 413) code = 403
 
             case (0)
               continue
@@ -308,6 +338,7 @@ contains
             bc(idx)%temperature = temperature
             bc(idx)%radius      = radius
             bc(idx)%gfixed      = gfix
+            bc(idx)%delta       = delta
             if (code == 101 .or. code == 201) then
               bc(idx)%bs = cs(1); bc(idx)%is = cs(2); bc(idx)%js = cs(3)
               bc(idx)%ks = cs(4); bc(idx)%fs = cs(5)
@@ -339,6 +370,9 @@ contains
     if (mpi_is_root) then
       call Print_BC_Summary()
       call Check_Phase_Groups(ngroups)
+      if (n411 + n413 > 0) write(*,'(A,I0,A,I0,A,ES10.3,A,ES10.3,A)') '  [ICE::Setup_BC] inlets with an acceleration '// &
+        'length: ', n411, ' records 411 and ', n413, ' records 413, delta from ', delta_lo, ' to ', delta_hi, &
+        ' m: their speed ratio is that of a particle released at rest over delta, by the drag law, in the gas of the cell'
     endif
 
   end subroutine Setup_BC
@@ -539,7 +573,7 @@ contains
       nskip = 0
 
       select case (code)
-      case (101, 201, 401:403)
+      case (101, 201, 401:403, 411, 413)
         nskip = 1
       case (102)
         nchi = IEMPTY
@@ -704,6 +738,24 @@ contains
     if (k1 < 0._R8) call field_error(level, nline, nrec, code, 'field 1, krho/(1 - krho_tot), is negative')
 
   end subroutine read_inlet_g
+
+
+  !> Field 2 of a 411 or 413 line, the acceleration length delta [m], read in the place of kV: given, finite and positive,
+  !  or the setup stops. delta takes it.
+  subroutine take_inlet_delta(level, nline, nrec, code, field2, delta)
+    implicit none
+    integer(I4), intent(in)  :: level, nline, nrec, code
+    real(R8),    intent(in)  :: field2
+    real(R8),    intent(out) :: delta
+
+    if (.not. ieee_is_finite(field2)) call field_error(level, nline, nrec, code, &
+      'field 2, the acceleration length delta, is not finite (NaN or infinity)')
+    if (field2 == EMPTY) call field_error(level, nline, nrec, code, 'field 2, the acceleration length delta, is empty')
+    if (.not. (field2 > 0._R8)) call field_error(level, nline, nrec, code, &
+      'field 2, the acceleration length delta, is not positive: 411 and 413 need delta > 0 (401 and 403 take kV)')
+    delta = field2
+
+  end subroutine take_inlet_delta
 
 
   !> The reals v of a payload line, in the order of names: each one finite, then given (not

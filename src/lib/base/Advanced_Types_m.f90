@@ -114,6 +114,9 @@ module ICE_Advanced_Types_m
     real(R8) :: alpha, beta, radius
     logical  :: normal_dir = .false.                    ! Inlet direction `normal`: the inward face normal
     real(R8) :: gfixed = 0._R8                          ! 401: G, the fixed mass flux of the cell over every dispersed phase
+    real(R8) :: delta = 0._R8                           ! Acceleration length [m] of a 411 / 413 record (stored as
+                                                        !  401 / 403), > 0: the speed ratio of the drag law over it
+                                                        !  replaces kV (Lib_Ghost, Lib_Injection); 0 otherwise
     type(time_series_type) :: BCtime
   end type ICE_bc_type
 

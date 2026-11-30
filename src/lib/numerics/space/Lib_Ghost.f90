@@ -1,5 +1,5 @@
 module ICE_Lib_Ghost
-  use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64
+  use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64, output_unit
   use ICE_Global_m
   use ICE_Advanced_Types_m
   use ICE_Config_Types_m, only: obj_time_scheme, obj_condensed, condensed_phase_t
@@ -12,6 +12,7 @@ module ICE_Lib_Ghost
   use ICE_Mod_Timers,        only : timer_comm_begin, timer_comm_end
   use ICE_Lib_Solidification, only : solidPhaseAtInjection
   use ICE_Mod_ThreadGroups, only : n_tgroups, thread_group, split_range
+  use ICE_Lib_Injection, only : injection_ratio
   !$ use omp_lib, only : omp_get_thread_num
 
   implicit none
@@ -20,6 +21,11 @@ module ICE_Lib_Ghost
 
   !> How the ghosts of a symmetry, wall or inlet record are filled (ghost_rule)
   integer, parameter :: GHOST_COPY = 0, GHOST_MIRROR = 1, GHOST_INJECT = 2
+
+  !> Records with an acceleration length that found the gas not entering the domain in a fill, and took the speed
+  !> ratio 1 (speed_ratio); reported once per rank, by the fill where it first happens (report_no_entry)
+  integer(kind=I4) :: n_no_entry = 0
+  logical          :: no_entry_reported = .false.
 
 contains
 
@@ -57,6 +63,7 @@ contains
         end do
       end do
       !$OMP END PARALLEL
+      call report_no_entry()
       return
     end if
 
@@ -68,8 +75,26 @@ contains
     enddo
     !$OMP END DO
     !$OMP END PARALLEL
+    call report_no_entry()
 
   end subroutine compute_ghost
+
+
+  !> The records with an acceleration length that took the speed ratio 1 in this fill, the gas not entering the domain
+  !> at their face (speed_ratio): one line, at the first fill where it happens on this rank. Serial code.
+  subroutine report_no_entry()
+    implicit none
+
+    if (n_no_entry == 0) return
+    if (.not. no_entry_reported) then
+      write(*,'(A,I0,A)') '  [ICE::Lib_Ghost] ', n_no_entry, ' inlet record(s) with an acceleration length: the gas '// &
+        'does not enter the domain at their face (U <= 0 or not finite), speed ratio 1 there (reported once)'
+      flush(output_unit)
+      no_entry_reported = .true.
+    endif
+    n_no_entry = 0
+
+  end subroutine report_no_entry
 
 
   !> The first ghost cell of record i (one face cell of one family): the body of compute_ghost's loop.
@@ -81,7 +106,7 @@ contains
     integer(kind=I4) :: ig, jg, kg
     integer(kind=I4) :: bs, is, js, ks, fs
     integer(kind=I4) :: ic, jc, kc, ph, rule
-    real(kind=R8)    :: area, normal(1:3), velocity(1:3), veln, inward(1:3)
+    real(kind=R8)    :: area, normal(1:3), velocity(1:3), veln, inward(1:3), kv
 
 
       !> Preliminary assignments
@@ -190,14 +215,17 @@ contains
             !> Assigned gaseous carrier phase: the speed is a ratio of the gas velocity into the domain
             if (grid%bc(i)%type == 401) then
               veln = dot_product(grid%blk(bm)%gas_phase%prim(2:4,im,jm,km),inward)
+              !> The speed ratio: kV, or over an acceleration length the drag law's (speed_ratio)
+              kv = speed_ratio(grid, i, veln, grid%bc(i)%temperature * grid%blk(bm)%gas_phase%prim(5,im,jm,km))
               !> Velocity
-              prim(2:4,ig,jg,kg) = injected_velocity(grid%bc(i)%velocity * veln, grid%bc(i), inward)
+              prim(2:4,ig,jg,kg) = injected_velocity(kv * veln, grid%bc(i), inward)
               !> Density: field 1 is krho/(1 - krho_tot) over every dispersed phase of the cell (ATLAS's mixture rule):
               !  that fraction of the gas density over the speed ratio, and of G, the fixed mass flux of the cell, over the
               !  normal speed of the injection (as 403 divides its mass flux), with G > 0 only (G = 0: the former
               !  density to the bit). At a zero normal speed (a gas at rest at the face) nothing enters and no density
-              !  carries G: its term is left out, not G/0
-              prim(1,ig,jg,kg) = grid%bc(i)%massflux * grid%blk(bm)%gas_phase%prim(1,im,jm,km) / grid%bc(i)%velocity
+              !  carries G: its term is left out, not G/0. The ratio divides the density as it multiplies the speed:
+              !  the mass flux does not depend on it
+              prim(1,ig,jg,kg) = grid%bc(i)%massflux * grid%blk(bm)%gas_phase%prim(1,im,jm,km) / kv
               veln = abs(dot_product(prim(2:4,ig,jg,kg),normal))
               if (grid%bc(i)%gfixed > 0._R8 .and. veln > 0._R8) prim(1,ig,jg,kg) = prim(1,ig,jg,kg) + &
                 grid%bc(i)%massflux * grid%bc(i)%gfixed / veln
@@ -216,9 +244,10 @@ contains
 
             !> Direct assignement of massflux and temperature. Velocity is computed from the gas phase
             elseif (grid%bc(i)%type == 403) then
-              !> Velocity
+              !> Velocity: the speed ratio (speed_ratio) times the gas speed
               veln = norm2(grid%blk(bm)%gas_phase%prim(2:4,im,jm,km))
-              prim(2:4,ig,jg,kg) = injected_velocity(grid%bc(i)%velocity * veln, grid%bc(i), inward)
+              kv   = speed_ratio(grid, i, veln, grid%bc(i)%temperature)
+              prim(2:4,ig,jg,kg) = injected_velocity(kv * veln, grid%bc(i), inward)
               !> Density
               veln = dot_product(prim(2:4,ig,jg,kg),normal)
               prim(1,ig,jg,kg) = grid%bc(i)%massflux / abs(veln)
@@ -411,6 +440,50 @@ contains
     end select
 
   end function ghost_rule
+
+
+  !> The speed ratio of inlet record i (401, 403), U the gas speed it multiplies (401: the gas velocity along the inward
+  !> normal, 403: the gas speed) and Tp the injection temperature: the one reader of the slot of kV for these codes. A
+  !> record with an acceleration length (a 411 or 413, delta > 0, a NaN in that slot) takes the ratio a particle released
+  !> at rest reaches over delta under the run's drag law in the gas of its cell (ICE_Lib_Injection), with its radius
+  !> and the material density at Tp; where the gas does not enter (U <= 0 or not finite) it takes 1, counted. A ratio
+  !> that is not a positive finite number with U > 0 stops the run, naming the face and the family.
+  function speed_ratio(grid, i, U, Tp) result(kv)
+    use, intrinsic :: ieee_arithmetic, only : ieee_is_finite
+    implicit none
+    type(ICE_domain_type), intent(in) :: grid
+    integer(kind=I4),      intent(in) :: i
+    real(kind=R8),         intent(in) :: U, Tp
+    real(kind=R8)    :: kv, Tg
+    integer(kind=I4) :: b, ic, jc, kc
+
+    if (.not. (grid%bc(i)%delta > 0._R8)) then
+      kv = grid%bc(i)%velocity
+      return
+    endif
+    if (.not. (U > 0._R8 .and. ieee_is_finite(U))) then
+      kv = 1._R8
+      !$OMP ATOMIC UPDATE
+      n_no_entry = n_no_entry + 1
+      return
+    endif
+
+    b = grid%bc(i)%b ; ic = grid%bc(i)%i ; jc = grid%bc(i)%j ; kc = grid%bc(i)%k
+    associate (gas => grid%blk(b)%gas_phase, bc => grid%bc(i))
+      Tg = gas%prim(5,ic,jc,kc)
+      kv = injection_ratio(U, bc%delta, bc%radius, mat_rho(obj_condensed(mat_of(bc%p)), Tp), gas%prim(1,ic,jc,kc), &
+                           gas%mu(ic,jc,kc), (gas%gam(ic,jc,kc)*gas%R(ic,jc,kc)*Tg)**0.5_R8, gas%gam(ic,jc,kc), Tp/Tg, &
+                           obj_time_scheme%dragSelect)
+      if (.not. (kv > 0._R8 .and. ieee_is_finite(kv))) then
+        write(*,'(A,4(1X,I0),A,I0,A,I0,A,ES12.5,A,ES12.5,A,ES12.5,A,ES12.5)') '  [ICE::Lib_Ghost] the speed ratio over '// &
+          'the acceleration length is not a positive finite number at block, cell', b, ic, jc, kc, ', face ', bc%f, &
+          ', family ', bc%p, ': ', kv, ' (diameter ', 2._R8*bc%radius, ' m, delta ', bc%delta, ' m, U ', U
+        flush(output_unit)
+        error stop 1
+      endif
+    end associate
+
+  end function speed_ratio
 
 
   !> The velocity of particles injected at `speed`: along the inward face normal for a direction given as
