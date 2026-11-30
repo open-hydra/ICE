@@ -121,8 +121,9 @@ The explicit relaxation is stable for:
 The default `tau-factor = 1` respects the first row; a coupled IG or AG run with RK2 wants `tau-factor = 0.5`.
 
 `tau-factor` acts only in coupled runs, in cells that carry drops ($\rho_p > 10^{-6}$) with a finite $\tau_p$, and
-`tau-factor = 0` switches it off. $\tau_p$ is the value of the previous step, so the first step of a run is bounded by
-`dt-max` alone.
+`tau-factor = 0` switches it off. $\tau_p$ is the value of the previous step. At the first step of a run or of a grid
+level no step has set it yet, so it is evaluated at the initial state, the value the step's first stage computes; a
+$\tau_p$ a coupler restored from a restart is kept.
 
 ### Directions the mesh does not resolve
 

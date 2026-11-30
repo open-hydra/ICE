@@ -5,7 +5,7 @@ module ICE_Mod_Sources
 
   implicit none
   private
-  public :: compute_source, burnout_switch, gen_accumulate, gen_birth, bound_burn_dt
+  public :: compute_source, burnout_switch, gen_accumulate, gen_birth, bound_burn_dt, prime_tau
   !> compute_source_ for the unit test; cell_surface for the unit test and the probes
   public :: compute_source_, cell_surface
 
@@ -182,6 +182,51 @@ contains
     !$OMP END PARALLEL
 
   end subroutine bound_burn_dt
+
+
+  !> The relaxation times of compute_dt's tau cap at the first step of a run or of a grid level, which no source has
+  !> set yet: an occupied cell whose tau is not finite takes the tau compute_source_ gives at its state, the value the
+  !> step's first stage computes. A tau already set (a restart's hand-off) is kept. Before compute_dt.
+  subroutine prime_tau (grid, p, tau_factor)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    use ICE_Config_Types_m, only: obj_condensed, obj_sim_param
+    use ICE_Lib_Model,      only: assign_all
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    real(kind=R8),         intent(in)    :: tau_factor
+    integer(kind=I4) :: b, i, j, k
+    real(kind=R8)    :: gh, bt, s(ncond(p))
+
+    if (.not. ((obj_sim_param%owcoupled .or. obj_sim_param%twcoupled) .and. tau_factor > 0._R8)) return
+    ! compute_source_ takes the closure's procedures: this family's
+    call assign_all(p)
+    !$OMP PARALLEL PRIVATE(b, i, j, k, gh, bt, s)
+    do b = 1, grid%nb
+      if (.not. is_local_block(b)) cycle
+      !$OMP DO COLLAPSE(3) schedule(runtime)
+      do k = 1, grid%blk(b)%dim(3)
+      do j = 1, grid%blk(b)%dim(2)
+      do i = 1, grid%blk(b)%dim(1)
+        if (.not. grid%blk(b)%cond_phase(p)%prim(1,i,j,k) > rho_empty) cycle
+        if (ieee_is_finite(grid%blk(b)%cond_phase(p)%tau(i,j,k))) cycle
+        s = 0._R8
+        call compute_source_ (grid%blk(b)%cond_phase(p)%prim(:,i,j,k),   &
+                              grid%blk(b)%cond_phase(p)%tau(i,j,k),      &
+                              grid%blk(b)%gas_phase%prim(:,i,j,k),       &
+                              grid%blk(b)%gas_phase%R(i,j,k),            &
+                              grid%blk(b)%gas_phase%gam(i,j,k),          &
+                              grid%blk(b)%gas_phase%k(i,j,k),            &
+                              grid%blk(b)%gas_phase%mu(i,j,k),           &
+                              s, obj_condensed(mat_of(p)), nbase(p), gas_heat=gh, burnt=bt)
+      enddo ; enddo ; enddo
+      !$OMP END DO nowait
+    enddo
+    !$OMP END PARALLEL
+
+  end subroutine prime_tau
 
 
   !> The fraction of a cell's bulk density its mass source removes in one step, dt |S_1|/rho_p (0 in an empty cell)
