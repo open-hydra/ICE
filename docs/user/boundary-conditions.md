@@ -167,8 +167,11 @@ bisects the step where $x$ reaches `delta`; past $W = 40$, $K = 1$. In the Stoke
 $K$ solves $-\ln(1 - K) - K = \delta / (U\tau)$. IGLOO computes the same ratio for each
 parcel.
 
-- **Where it is computed.** At every ghost fill, for each face cell and family: the gas
-  state of the cell changes from one iteration to the next.
+- **Where it is computed.** At a ghost fill, for each face cell and family. Each record
+  keeps its last ratio with the exact bits of its inputs (gas speed, density, viscosity,
+  temperature, $\gamma$, $R$, the inlet temperature, the material density, the radius,
+  `delta`, the drag law) and reuses it while none of them changes, which gives the same
+  bits as computing it again: a gas frozen over ICE's iterations costs one ratio per record.
 - **Mass flux.** The `411` density divides by $K$ as the speed multiplies by it, so the
   mass flux is that of the `401` record; a `413` divides its `gp` by the injected speed,
   as `403` does.
@@ -179,7 +182,9 @@ parcel.
   the setup. A ratio that is not a positive finite number stops the run, naming the face
   and the family.
 - **Cost.** One ratio costs about 7 µs for a 400 µm family and 70 µs for a 1 µm one
-  (the march runs to $W = 40$), per face cell, family and stage.
+  (the march runs to $W = 40$). With the ratio reused, 400 face cells of a 1 µm family cost
+  11.1 ms per iteration on one thread against 10.3 ms for the same `401` face (66.6 ms
+  when every fill computed it).
 
 The setup prints the number of `411` and `413` records and the range of `delta`.
 
