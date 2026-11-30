@@ -49,13 +49,13 @@ def write_bc(case, code, payload):
     (case.dir / 'INPUT' / 'part-bc.txt').write_text('\n'.join(rows) + '\n')
 
 
-def duct(name, code, payload, iters=200, drag='Stokes', ug=UG):
+def duct(name, code, payload, iters=200, drag='Stokes', ug=UG, reconstruction='MUSCL'):
     case = Case(WORK / name, nx=NX, Lx=LX)
     case.particles(RHO0, 0.0, 0.0, 0.0, TINJ, RHO0 / MASS)
     ph = Physics(ug=ug)
     case.gas(rho=ph.rho_g, u=ph.ug, v=0.0, w=0.0, T=ph.Tg, R=ph.R, gam=ph.gam, k=ph.kg, mu=ph.mu)
     write_bc(case, code, payload)
-    case.ini(iters=iters, cfl=0.5, rk='RK2', drag=drag, heat='NoHeat', rho_al=RHO_AL)
+    case.ini(iters=iters, cfl=0.5, rk='RK2', drag=drag, heat='NoHeat', rho_al=RHO_AL, reconstruction=reconstruction)
     return case
 
 

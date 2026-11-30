@@ -236,6 +236,10 @@ ice_add_fast_script(InletDirection fast/inlet-direction "fast;implementation;bc"
 # finite, a 411 without G and drag = NoDrag refused at set-up
 ice_add_fast_script(InletDelta fast/inlet-delta "fast;implementation;bc")
 
+# End to end: a 411 (413) run against the 401 (403) whose kV is the speed ratio of the Stokes closed form, every field
+# of the solution to 1e-7 (the march's error, ~2e-9); the mass flux of the injected state read back from the steady state
+ice_add_fast_script(InletDeltaE2E fast/inlet-delta-e2e "fast;implementation;bc")
+
 # Particles entering through extrapolation faces (400) are reported: a line at the first such stage of a face
 # of a block, with the level, and its stages at the end of the run; no line where nothing enters, where the
 # cells at the face are empty (below rho_empty) or where the inflow is round-off (MK, IG, AG, 2 threads, 2 levels)
