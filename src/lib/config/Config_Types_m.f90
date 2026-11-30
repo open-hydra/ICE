@@ -132,17 +132,15 @@ module ICE_Config_Types_m
     character(len=llen) :: heat          ! Heat transfer model (global, same for all families)
     character(len=llen) :: riemann       ! Riemann solver; empty = chosen from the closure
     integer  :: heatSelect     ! Heat model as the selector Lib_Heat dispatches on
-    character(len=llen) :: evaporation   ! Evaporation model (global, same for all families)
-    integer  :: evapSelect = 0 ! Evaporation model as the selector Lib_Evaporation dispatches on
+    ! The models given one word per material, or one for all of them (Setup_Materials reads the words)
+    character(len=llen) :: evaporation   ! Evaporation model
     character(len=llen) :: interface_model ! Vapour-liquid interface: 'VLE' or 'LK'
-    integer  :: intfSelect = 0 ! Interface treatment as the Lib_Evaporation selector
     character(len=llen) :: blowing       ! Stefan-blowing correction of the Nusselt heat
     integer  :: blowSelect = 0 ! Blowing correction as the Lib_Evaporation selector
     character(len=llen) :: liquid_conduction ! Conduction inside the drop: 'ITC' or 'P2T'
-    integer  :: liqSelect = 0  ! Liquid conduction as the Lib_Evaporation selector
     character(len=llen) :: boiling       ! Surface above the boiling temperature: 'clamp' or 'ZGR'
-    integer  :: boilSelect = 0 ! Boiling branch as the Lib_Evaporation selector
-    character(len=llen) :: combustion    ! Combustion model of every material: '' (not given), 'none' or 'direct'
+    character(len=llen) :: combustion    ! Combustion model: 'none', 'direct' or 'Beckstead'
+    character(len=llen) :: solidification ! 'on' or 'off'
     ! Per-family (only model type differs across families)
     character(len=llen), allocatable :: model(:)
   end type time_scheme_t
@@ -225,48 +223,48 @@ module ICE_Config_Types_m
     character(len=llen) :: error_message
     character(len=llen) :: description
     character(len=64)   :: name = 'A'   ! Material name, from the phase file
-    ! Evaporation model and interface of this material: the [ICE-Physics] default or its tokens
+    ! Models of this material, from [ICE-Physics]
     character(len=16)   :: evapWord = 'none', intfWord = 'VLE', liqWord = 'ITC', boilWord = 'clamp'
     integer             :: evapSelect = 0, intfSelect = 0, liqSelect = 0, boilSelect = 0
-    ! USER-DEFINED INPUTS
-    real(R8) :: rho_al = 2700._R8    ! Particle density            [kg/m^3]
-    real(R8) :: cs_al  = 1598._R8    ! Particle specific heat      [J/(kg K)]
-    real(R8) :: lv_al  = 10.8e6_R8   ! Particle latent heat        [J/kg]
+    integer             :: combSelect = 0      ! COMB_BECKSTEAD, COMB_DIRECT or 0
+    logical             :: solid = .false.     ! solidification = on
+    ! Constants, from input.ini or the phase file (ICE_Material_Constants). 0 = not given, unless a value stands for
+    ! it; Setup_Materials refuses a constant that a model of the material needs and that is not given.
+    ! [ICE-Phase]
+    real(R8) :: rho_al = 0._R8       ! Density                     [kg/m^3]
+    real(R8) :: cs_al  = 0._R8       ! Specific heat               [J/(kg K)]
     real(R8) :: emiss  = 0._R8       ! Surface emissivity          [-]
-    ! Vapour properties: only consulted when an evaporation model is selected
-    real(R8) :: Mv     = 26.98_R8    ! Vapour molar mass           [kg/kmol]
+    real(R8) :: lv_al  = 0._R8       ! Latent heat of vaporisation [J/kg]
+    real(R8) :: kLiq   = 0._R8       ! Liquid conductivity         [W/(m K)]
+    real(R8) :: muLiq  = 0._R8       ! Liquid viscosity            [Pa s]
+    ! [ICE-Evaporation]
+    real(R8) :: Mv     = 0._R8       ! Vapour molar mass           [kg/kmol]
     real(R8) :: cpv    = 0._R8       ! Vapour specific heat        [J/(kg K)]; 0 = use the gas cp
-    real(R8) :: Le     = 1._R8       ! Lewis number                [-]
-    real(R8) :: Yinf   = 0._R8       ! Far-field vapour mass fraction [-]
-    real(R8) :: Tboil  = 2792._R8    ! Boiling temperature at boiling-pressure [K]
+    real(R8) :: Tboil  = 0._R8       ! Boiling temperature at boiling-pressure [K]; T-burn of a direct-burning material
     real(R8) :: pBoil  = 101325._R8  ! Pressure at which Tboil is given [Pa]
-    real(R8) :: alphaE = 1._R8       ! Evaporation (accommodation) coefficient [-]
-    real(R8) :: kLiq = 0._R8, muLiq = 0._R8 ! P2T's liquid conductivity [W/(m K)] and viscosity [Pa s], from the material line
-    ! Solidification, from the phase-file tokens (IGLOO's defaults); T-nuc <= 0 means 0.8 T-melt
-    integer  :: solidSelect = 0
-    logical  :: solid = .false.
-    real(R8) :: Tmelt = 2327._R8     ! Melting temperature         [K]
-    real(R8) :: hFus  = 0._R8        ! Heat of fusion              [J/kg]
-    real(R8) :: Tnuc  = 0._R8        ! Nucleation temperature      [K]
-    real(R8) :: cpSol = 0._R8        ! Solid specific heat         [J/(kg K)]
-    ! Combustion: COMB_BECKSTEAD, COMB_DIRECT or 0; the constants from the material's row of the models file
-    integer  :: combSelect = 0
+    real(R8) :: Le     = 0._R8       ! Lewis number                [-]
+    real(R8) :: Yinf   = 0._R8       ! Far-field vapour mass fraction [-]
+    real(R8) :: alphaE = 0._R8       ! Evaporation (accommodation) coefficient [-]
+    ! [ICE-Combustion]
     real(R8) :: qComb = 0._R8        ! The model's heat of reaction per unit burnt mass [J/kg]: direct's Q, Beckstead's base of beta-part
-    logical  :: qcomb_set = .false.  ! q-comb was given in the row (0 included)
+    real(R8) :: Tburn = 0._R8        ! direct's burning temperature [K]
+    real(R8) :: Kburn = 0._R8        ! Burn-rate coefficient at X-eff = 1 [m^n-burn/s]
+    real(R8) :: nBurn = 0._R8        ! Diameter exponent [-]
+    real(R8) :: Xeff  = 0._R8        ! Effective oxidiser mole fraction [-]
+    real(R8) :: betaPart = 0._R8     ! Share of the heat of reaction kept by the drop [-]
+    real(R8) :: Tign  = 0._R8        ! Ignition temperature [K]
     real(R8) :: dRes  = 0._R8        ! d-stop: diameter of the inert residue, where the burning stops [m]; 0 = the drop burns out
     real(R8) :: dBurn = 0._R8        ! d-burnout: a burning drop this small is removed, handed whole to the gas [m]; 0 = built-in
-    ! The mass a burning material generates: the family it is born in (0 = none) and the kg generated per kg burnt,
-    ! which a coupler declares (set_generation), and the diameter each generated drop is born with (d-gen)
+    real(R8) :: dGen  = 0._R8        ! d-gen: the diameter each generated drop is born with [m]
+    ! [ICE-Solidification]
+    real(R8) :: Tmelt = 0._R8        ! Melting temperature         [K]
+    real(R8) :: hFus  = 0._R8        ! Heat of fusion              [J/kg]
+    real(R8) :: cpSol = 0._R8        ! Solid specific heat         [J/(kg K)]
+    real(R8) :: Tnuc  = 0._R8        ! Nucleation temperature      [K]; 0 = 0.8 T-melt
+    ! The mass a burning material generates, which a coupler declares (set_generation): the family it is born in
+    ! (0 = none) and the kg generated per kg burnt
     integer  :: genFam = 0
-    real(R8) :: nuGen  = 0._R8     ! [-]
-    real(R8) :: dGen   = 0._R8     ! [m]
-    logical  :: tburn_set = .false.  ! direct's burning temperature was given (T-burn of the models file)
-    ! Beckstead's d^n law (combustion = Beckstead): burning at and above T-ign, beta-part of q-comb kept by the drop
-    real(R8) :: Kburn = 0._R8        ! Burn-rate coefficient at X-eff = 1 [m^n-burn/s]
-    real(R8) :: nBurn = 1.8_R8       ! Diameter exponent [-]
-    real(R8) :: Xeff  = 1._R8        ! Effective oxidiser mole fraction [-]
-    real(R8) :: betaPart = 0._R8     ! Share of the heat of reaction kept by the drop [-]
-    real(R8) :: Tign  = 2350._R8     ! Ignition temperature [K]
+    real(R8) :: nuGen  = 0._R8       ! [-]
     ! Packed form of the above, built by Setup_Materials and handed to Lib_Evaporation
     real(R8) :: ep(nep) = 0._R8
     ! Table-based properties rho(T) and cs(T) (optional, loaded by Load_Table)
@@ -307,7 +305,6 @@ module ICE_Config_Types_m
   type(irs_t),                     public :: obj_irs
   type(space_scheme_t),            public :: obj_space_scheme
   type(multigrid_t),               public :: obj_multigrid
-  type(condensed_phase_t),         public :: ini_condensed        ! the [ICE-Physics] values
   type(condensed_phase_t), allocatable, public :: obj_condensed(:)  ! one per material
 
 end module ICE_Config_Types_m

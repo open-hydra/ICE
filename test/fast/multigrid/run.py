@@ -123,11 +123,11 @@ def build(work, levels):
         xc = [0.5 * (xn[i] + xn[i + 1]) for i in range(NXB)]
         zones.append(('B%d' % (b + 1), xn, yn, [0.0, Ly / NY],
                       [[f(x) for _ in range(NY) for x in xc] for f in fields]))
-    write_tec_multi(work / 'INPUT/part-ic.tec', names, zones)
+    write_tec_multi(work / 'INPUT/ic.tec', names, zones)
 
     for m in range(1, levels + 1):
         r = 2 ** (m - 1)
-        name = 'part-bc.txt' if m == 1 else 'part-bc%d.txt' % m
+        name = 'bc.txt' if m == 1 else 'bc%d.txt' % m
         write_bc_chain(work / 'INPUT' / name, NB, NXB // r, NY // r, 1)
 
     sections = {
@@ -136,8 +136,8 @@ def build(work, levels):
         'ICE-Numerics': {'time-scheme': 'RK2', 'cfl': 0.8, 'time-accurate': False,
                          'space-reconstruction': 'MUSCL', 'flux-limiter': 'vanleer'},
         'ICE-Family1': {'closure': 'MK'},
-        'ICE-Physics': {'drag': 'Stokes', 'heat-transfer': 'Stokes',
-                        'density': 1000.0, 'specific-heat': 900.0, 'emissivity': 0.0},
+        'ICE-Physics': {'drag': 'Stokes', 'heat-transfer': 'Stokes'},
+        'ICE-Phase': {'density': 1000.0, 'specific-heat': 900.0},
         'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': 'tecplot ascii',
                    'shell-diter': 1000000000, 'sol-diter': 1000000000,
                    'res-diter': 1000000000},
@@ -173,17 +173,17 @@ def build_groups(work, nx, ny, levels, iters, coarse_iters):
                       [0.0, 0.125 / NY],
                       [rho, [10.0] * len(rho), [0.0] * len(rho), [0.0] * len(rho), [300.0] * len(rho),
                        [1.0e6 * x for x in rho]]))
-    write_tec_multi(work / 'INPUT/part-ic.tec', ['rp1', 'up1', 'vp1', 'wp1', 'Tp1', 'np1'], zones)
+    write_tec_multi(work / 'INPUT/ic.tec', ['rp1', 'up1', 'vp1', 'wp1', 'Tp1', 'np1'], zones)
     for m in range(1, levels + 1):
         r = 2 ** (m - 1)
-        write_bc_chain(work / 'INPUT' / ('part-bc.txt' if m == 1 else 'part-bc%d.txt' % m), NB, nx // r, ny // r, 1)
+        write_bc_chain(work / 'INPUT' / ('bc.txt' if m == 1 else 'bc%d.txt' % m), NB, nx // r, ny // r, 1)
     sections = {
         'ICE-Parameters': {'iter-threshold': iters, 'time-threshold': 1e30, 'res-threshold': 0.0},
         'ICE-Numerics': {'time-scheme': 'RK2', 'cfl': 0.8, 'time-accurate': False,
                          'space-reconstruction': 'MUSCL', 'flux-limiter': 'vanleer'},
         'ICE-Family1': {'closure': 'MK'},
-        'ICE-Physics': {'drag': 'Stokes', 'heat-transfer': 'Stokes',
-                        'density': 1000.0, 'specific-heat': 900.0, 'emissivity': 0.0},
+        'ICE-Physics': {'drag': 'Stokes', 'heat-transfer': 'Stokes'},
+        'ICE-Phase': {'density': 1000.0, 'specific-heat': 900.0},
         'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': 'tecplot ascii',
                    'shell-diter': 1000000000, 'sol-diter': coarse_iters, 'res-diter': 1000000000},
     }
@@ -200,10 +200,10 @@ def level_files(r, ranks, tol=1.0e-12):
     cg = build_groups(WORK / ('groups-coarse-r%d' % ranks), NXB // 2, NY // 2, 1, n, n)
     run(mg, ranks=ranks)
     run(cg, ranks=ranks)
-    for level_file, alone in (('field-level2.tec', 'part-field.tec'), ('residuals-level2.tec', 'part-residuals.tec')):
+    for level_file, alone in (('field-level2.tec', 'field.tec'), ('residuals-level2.tec', 'residuals.tec')):
         diffs, worst = [], 0.0
         for z in range(NB):
-            a = read_solution(mg / 'OUTPUT' / ('part-' + level_file), zone=z)
+            a = read_solution(mg / 'OUTPUT' / level_file, zone=z)
             b = read_solution(cg / 'OUTPUT' / alone, zone=z)
             if (a['nx'], a['ny']) != (b['nx'], b['ny']):
                 diffs.append('block %d has %d x %d cells, the coarse grid %d x %d'
@@ -213,16 +213,16 @@ def level_files(r, ranks, tol=1.0e-12):
             worst = max(worst, d)
             if d > tol:
                 diffs.append('block %d differs by %.3g of the field range' % (z + 1, d))
-        r.check(not diffs, '%d rank(s): part-%s holds the coarse grid and its fields, those of %d iterations on the '
+        r.check(not diffs, '%d rank(s): %s holds the coarse grid and its fields, those of %d iterations on the '
                 'coarse grid alone (%s)' % (ranks, level_file, n, '; '.join(diffs) if diffs else
                                             'largest difference %.3g of the field range' % worst))
-    text = (mg / 'OUTPUT' / 'part-field-level2.tec').read_text()
+    text = (mg / 'OUTPUT' / 'field-level2.tec').read_text()
     aux = dict((k, float(v)) for k, v in re.findall(r'DATASETAUXDATA (\w+) = "([^"]*)"', text))
     time = re.search(r'SOLUTIONTIME\s*=\s*([-+0-9.EDed]+)', text)
     got = (aux.get('ICE_GRID_LEVEL'), aux.get('ICE_ITERATION'), aux.get('CYCLE'),
            float(time.group(1)) if time else None)
     r.check(got == (2.0, float(n), float(n), -float(n)),
-            '%d rank(s): part-field-level2.tec carries ICE_GRID_LEVEL, ICE_ITERATION, CYCLE, SOLUTIONTIME = %s '
+            '%d rank(s): field-level2.tec carries ICE_GRID_LEVEL, ICE_ITERATION, CYCLE, SOLUTIONTIME = %s '
             '(want 2, %d, %d, -%d)' % (ranks, got, n, n, n))
 
 
@@ -236,7 +236,7 @@ def run(work, ranks=1, threads=1):
         rc = subprocess.call(cmd, cwd=str(work), stdout=out, stderr=err, env=env)
     if rc != 0:
         raise RuntimeError('ICE failed (exit %d) in %s -- see log and err there' % (rc, work))
-    return read_solution(work / 'OUTPUT/part-field.tec')
+    return read_solution(work / 'OUTPUT/field.tec')
 
 
 def finite(sol):

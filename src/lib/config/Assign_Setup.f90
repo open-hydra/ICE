@@ -14,8 +14,7 @@ contains
     use ICE_Lib_Drag,      only: assign_drag
     use ICE_Lib_Heat,      only: assign_heat
     use ICE_IO_Solution,   only: io_extension
-    use ICE_Lib_Evaporation, only: assign_evaporation, assign_interface, assign_blowing, &
-                                   assign_liquid, assign_boiling
+    use ICE_Lib_Evaporation, only: assign_blowing
     use ICE_Mod_MPI,       only: mpi_is_root
     implicit none
     integer :: p
@@ -85,15 +84,11 @@ contains
     ! --- Forward Euler with MUSCL above the limiter's step bound: a warning, after the refusals ---
     call Check_Euler_Bound()
 
-    ! --- Assign the global exchange models (only consulted when coupled) ---
+    ! --- Assign the global exchange models (only consulted when coupled); Setup_Materials assigns each material's ---
     if (obj_sim_param%owcoupled .or. obj_sim_param%twcoupled) then
       call assign_drag(obj_time_scheme%drag, obj_time_scheme%dragSelect)
       call assign_heat(obj_time_scheme%heat, obj_time_scheme%heatSelect)
-      call assign_evaporation(obj_time_scheme%evaporation, obj_time_scheme%evapSelect)
-      call assign_interface(obj_time_scheme%interface_model, obj_time_scheme%intfSelect)
       call assign_blowing(obj_time_scheme%blowing, obj_time_scheme%blowSelect)
-      call assign_liquid(obj_time_scheme%liquid_conduction, obj_time_scheme%liqSelect)
-      call assign_boiling(obj_time_scheme%boiling, obj_time_scheme%boilSelect)
     end if
 
     ! --- Validate models and compute ncond/npop ---

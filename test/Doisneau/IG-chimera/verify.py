@@ -21,8 +21,8 @@ def read_density(path):
     return rho, npart
 
 
-out_rho, out_n = read_density('OUTPUT/part-field.tec')
-ref_rho, ref_n = read_density('reference/part-field.tec')
+out_rho, out_n = read_density('OUTPUT/field.tec')
+ref_rho, ref_n = read_density('reference/field.tec')
 
 n  = len(out_rho)
 l2 = math.sqrt(sum((a - b)**2 for a, b in zip(out_rho, ref_rho)) / n) if n == len(ref_rho) else math.inf

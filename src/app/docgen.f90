@@ -14,6 +14,6 @@ program ICE_docgen
     call Register_Physics()
     call Register_Families(1)
 
-    call reg%generate_markdown('docs/user/registry.md')
+    call reg%generate_markdown('docs/user/reference/registry.md')
 
 end program ICE_docgen

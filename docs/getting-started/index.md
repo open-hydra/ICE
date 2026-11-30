@@ -37,7 +37,7 @@ solidification are switched on per material.
 1. **Installation** — prerequisites, the build script and the CMake options, standalone or as a hydra submodule.
 2. **Quick Start** — run one shipped case end to end and check its result.
 
-Then the [User Guide](../user/index.md) explains how to set up a case, and [Input Files](../user/input.md) where each
+Then the [User Guide](../user/index.md) explains how to set up a case, and [Configure](../user/configure/index.md) where each
 mode and model is switched on.
 
 ---
@@ -79,8 +79,8 @@ flowchart LR
     ice -. "in memory, both ways" .- mi2
 ```
 
-1. **ATLAS** writes `INPUT/part-ic.tec`, `INPUT/part-bc.txt`, `INPUT/part-phase.txt`, `INPUT/part-models.txt` and
-   `INPUT/part-properties.dat`.
+1. **ATLAS** writes `INPUT/ic.tec`, `INPUT/bc.txt`, `INPUT/phase.txt` and
+   `INPUT/properties.dat`.
 2. **MOSE** (or another gas solver) computes the gas field and writes it as `INPUT/gas.tec`.
 3. **ICE** reads that field as a frozen background and advances the cloud on it: one-way coupling. Without the gas
    file the cloud moves with no exchange at all.
@@ -90,8 +90,9 @@ exchange is described in [Coupling Interface](../development/coupling.md).
 
 !!! info "Using ICE without ATLAS"
     ATLAS is the standard way to write the boundary, initial and material files. Without it, every file can be
-    written by hand; the formats are in [Initial Conditions](../user/initial-conditions.md) and
-    [Boundary Conditions](../user/boundary-conditions.md).
+    written by hand; the formats are in [Initial-Condition Format](../user/reference/initial-conditions.md),
+    [Boundary-Condition Records](../user/reference/boundary-conditions.md) and
+    [Phase & Property Files](../user/reference/phase-format.md).
 
 ---
 
@@ -99,7 +100,7 @@ exchange is described in [Coupling Interface](../development/coupling.md).
 
 | Feature | Details |
 |---------|---------|
-| **Closures** | MK, monokinetic (6 variables); IG, isotropic Gaussian (7); AG, anisotropic Gaussian (12), which lets crossing jets cross ([Families & Closures](../user/families.md)) |
+| **Closures** | MK, monokinetic (6 variables); IG, isotropic Gaussian (7); AG, anisotropic Gaussian (12), which lets crossing jets cross ([Families & Closures](../user/configure/families.md)) |
 | **Families** | Several at once, each with its own closure and material; a polydisperse cloud is one family per size |
 | **Drag** | 12 correlations: Newton, Stokes, Schlichting, Schiller–Naumann, Wen–Yu, Putnam, Clift–Gauvin, Morsi–Alexander (incompressible); Carlson–Hoglund, Henderson, Crowe, Hermsen (compressible) |
 | **Heat transfer** | Seven Nusselt correlations: Stokes, Ranz–Marshall, Kavanau–Drake, JAXA1–JAXA4; grey-body radiation with the gas temperature (emissivity per material) |

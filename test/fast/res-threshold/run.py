@@ -39,7 +39,7 @@ def set_keys(case, **keys):
 def history(case):
     """[(iteration, density residual)] of the run, one row per iteration (res-diter = 1)."""
     rows = []
-    for line in (case.dir / 'OUTPUT' / 'part-residual-history.dat').read_text().split('\n'):
+    for line in (case.dir / 'OUTPUT' / 'residual-history.dat').read_text().split('\n'):
         f = line.split()
         if len(f) >= 3:
             rows.append((int(f[0]), float(f[2])))

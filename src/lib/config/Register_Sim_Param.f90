@@ -20,12 +20,12 @@ contains
     section = trim(codename)//'-Parameters'
 
     call reg%add(section, 'phase',          obj_sim_param%phase,           &
-                 '',          'ATLAS name of the condensed phase to read: INPUT/<phase>-{bc.txt,ic,'// &
-                 'properties.dat}. Absent = keep the prefix in force (standalone default part-)', &
+                 '',          'ATLAS name of the condensed phase: its files are <phase>-phase.txt, <phase>-bc.txt, '// &
+                 '<phase>-field.tec and so on. Absent: names without a prefix (a coupler sets its own)', &
                  '',           .false.)
     call reg%add(section, 'gas-phase',      obj_sim_param%gas_phase,       &
                  '',          'ATLAS name of the gas phase: combustion = direct reads INPUT/<gas-phase>-phase.txt '// &
-                 '(INPUT/phase.txt when absent) and requires it to declare one species', &
+                 '(INPUT/phase.txt when absent, which then needs phase set) and requires it to declare one species', &
                  '',           .false.)
     call reg%add(section, 'newrun',         obj_sim_param%newrun,          &
                  'true',      'Start a new simulation (false = restart)',   &

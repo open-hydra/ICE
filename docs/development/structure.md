@@ -13,7 +13,7 @@ ICE/
 ├── src/
 │   ├── app/
 │   │   ├── main.f90            # The solver executable
-│   │   └── docgen.f90          # Regenerates docs/user/registry.md
+│   │   └── docgen.f90          # Regenerates docs/user/reference/registry.md
 │   └── lib/                    # Everything else, built into libICEL.a
 ├── test/                       # Cases, wired into CTest
 ├── .githooks/pre-push          # Runs CTest before a push
@@ -31,6 +31,7 @@ src/lib/
 │   ├── Base_Types_m.f90        # Vectors, faces, metric containers
 │   ├── Advanced_Types_m.f90    # Block, domain, BC and simulation types
 │   ├── Global_m.f90            # ngroups, ncond, ghost-layer count, phase prefix
+│   ├── Fields_m.f90            # The blank-separated fields of a line, the strict reading of a real
 │   └── Series_Data_m.f90
 ├── config/
 │   ├── Registry.f90            # The input registry: add, validate, emit markdown
@@ -38,7 +39,8 @@ src/lib/
 │   ├── Backend_INI.f90         # FiNeR wrapper; scans for families, probes, MG levels
 │   ├── Read_Ini.f90            # Scan, register, load, validate
 │   ├── Assign_Setup.f90        # Post-read derivations: closures, ncond, coupling
-│   ├── Setup_Materials.f90     # Materials of the phase file, their models, the property table
+│   ├── Material_Constants.f90  # The constants of the materials: the list, and input.ini over the phase file
+│   ├── Setup_Materials.f90     # Materials of the phase file, their models, what each model needs
 │   └── Config_Types_m.f90      # The obj_* configuration objects
 ├── driver/
 │   ├── Procedures_m.f90        # The ICE_type facade: setup / solve / postprocess

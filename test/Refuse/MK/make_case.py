@@ -30,7 +30,7 @@ def cc(X, Y, Z):                              # cell centres from the 8 nodes
     m = lambda A: 0.125*(A[:-1,:-1,:-1]+A[1:,:-1,:-1]+A[:-1,1:,:-1]+A[1:,1:,:-1]+A[:-1,:-1,1:]+A[1:,:-1,1:]+A[:-1,1:,1:]+A[1:,1:,1:])
     return m(X), m(Y), m(Z)
 def read_field(path):
-    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE part-field.tec; its data set
+    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE field.tec; its data set
     auxiliary data records (DATASETAUXDATA, the counters of a restart) hold no field value and are skipped"""
     import re
     L = open(path).read().split('\n'); zi = next(i for i, l in enumerate(L) if 'ZONE' in l)
@@ -51,12 +51,12 @@ if __name__ == '__main__':
     one = np.ones(shp)
     rho_p, Rp, rho_m = 1e-3, 1e-6, 2000.0
     n = rho_p / (4.0/3.0*math.pi*Rp**3*rho_m)            # consistent with Rp: the solver recomputes Rp from rho_p and n
-    write_tec('INPUT/part-ic.tec', ['x','y','z','rho','u','v','w','T','n'], X, Y, Z,
+    write_tec('INPUT/ic.tec', ['x','y','z','rho','u','v','w','T','n'], X, Y, Z,
               [rho_p*one, 0*one, 0*one, 0*one, 300*one, n*one])
     gas = [v*one for v in (1.0, 10.0, 0.0, 0.0, 300.0, 287.0, 1.4, 0.025, 2e-5, 0.0)]
     gas[0][0, 0, 0] = -1.0                                 # negative gas density in cell (1,1,1)
     write_tec('INPUT/gas.tec', ['x','y','z','rho','u','v','w','T','R','gamma','k','mu','dt'], X, Y, Z, gas)
-    write_bc('INPUT/part-bc.txt', shp[0], shp[1], shp[2], {1: 400, 2: 400, 3: 400, 4: 400, 5: 0, 6: 0})
-    with open('INPUT/part-phase.txt', 'w') as f:
+    write_bc('INPUT/bc.txt', shp[0], shp[1], shp[2], {1: 400, 2: 400, 3: 400, 4: 400, 5: 0, 6: 0})
+    with open('INPUT/phase.txt', 'w') as f:
         f.write('condensed-dispersed phase\nA 1\n')
     write_tec('MESH/mesh.tec', ['x','y','z'], X, Y, Z, [])

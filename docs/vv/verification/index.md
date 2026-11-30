@@ -19,7 +19,7 @@ The problems are of two kinds:
 - **A uniform cloud** (A, B, D to F, J, K, M, N, P): nothing varies in space, so the exact answer
   is the same in every cell and the mesh only exercises the flux loops. These cases measure
   the source terms.
-- **A cloud carried by a flow** (C, G to I, O): a localized cloud crosses a frozen gas field,
+- **A cloud carried by a flow** (C, G to I, O, Q): a localized cloud crosses a frozen gas field,
   or a stream reaches a steady state, so the answer varies from cell to cell and the mesh
   resolution is part of what is measured.
 
@@ -48,6 +48,7 @@ Sorted by letter; each page groups its cases by what they check.
 | N | `SolidCooling` | Supercooling, nucleation, the plateau, the solid, melting | [Solidification](solidification.md#n-a-closed-cell) |
 | O | `SolidAdvection` | The nucleation front and the plateau in a steady stream | [Solidification](solidification.md#o-a-steady-stream) |
 | P | `DirectCombustion` | Drops burning on the $d^2$ law down to their residue, ignition | [Combustion](combustion.md#p-a-closed-cell) |
+| Q | `WaterColumn` | Water drops in a column of air: the wet-bulb drop, a spray with slip, freezing, evaporation then freezing, two materials | [Water in a Column](water-column.md) |
 
 The letters are the directory names under `test/verification/`, given in the order the cases
 were written.

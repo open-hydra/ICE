@@ -8,6 +8,8 @@ change an input or a build.
 
 ### Added
 
+- `solidification` is a key of `[ICE-Physics]`. The set-up prints each constant with the file it comes from.
+- Verification case Q, [water drops in a column](docs/vv/verification/water-column.md): evaporation, freezing, both.
 - Drop internal heating and boiling, as in IGLOO: `liquid-conduction = P2T` (parabolic temperature profile) and
   `boiling = ZGR` (Zuo-Gomes-Rutland), with `k-liq` and `mu-liq`.
 - `boiling-pressure`: the pressure at which `boiling-temperature` is given (default one atmosphere).
@@ -55,6 +57,20 @@ change an input or a build.
 
 ### Changed
 
+- **Breaking.** ICE's files have no `part-` prefix by default (`ic.tec`, `field.tec`). To keep files named `part-...`,
+  set `phase = part`. Combustion with ICE alone must name one of the two phases (`phase` or `gas-phase`).
+- The User Guide follows MOSE's: prepare a case, configure, run, restart, advanced setup, reference.
+- A material's model holds for all its groups: words beyond the number of materials are ignored, with a warning.
+- **Breaking.** `[ICE-Physics]` holds the models only, one word for all materials or one each. Move the constants to
+  `[ICE-Phase]`, `[ICE-Evaporation]`, `[ICE-Combustion]`, `[ICE-Solidification]`; a key left behind stops, naming its section.
+- **Breaking.** The phase file holds constants only (0: not given), and `models.txt` is no longer read: both a model
+  word on the line and that file stop the run. See [Material Constants](docs/user/configure/constants.md).
+- **Breaking.** `input.ini` wins over the phase file and warns when both give a constant. `-`, no longer 0, leaves a
+  value to the phase file or the property table.
+- **Breaking.** The constants have no default: one that an active model needs and neither file gives stops the run.
+  `T-burn` is required by `combustion = direct`; `evaporation-coefficient` is now `alpha-e`.
+- **Breaking.** `emissivity`, `k-liq`, `mu-liq` and `vapour-specific-heat` of `input.ini` replace their columns, with a
+  warning. See [Material Constants](docs/user/configure/constants.md#columns-and-constants-together).
 - **Breaking.** `d-res` is renamed `d-stop`. A models-file row with `d-res` stops naming `d-stop`; in
   `[ICE-Physics]` it is a key ICE does not know, which stops the run.
 - **Breaking.** The constants of the burning models leave the material line for the models file: a constant on the

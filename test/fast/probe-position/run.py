@@ -133,7 +133,7 @@ def names_leg(name, closure, lists):
     if rc != 0:
         print('  %-11s %s  ICE failed (exit %d), see %s/log' % (name, RED + 'FAIL' + RESET, rc, d))
         return 1
-    sol = read_solution(d / 'OUTPUT/part-field.tec')
+    sol = read_solution(d / 'OUTPUT/field.tec')
     ok, notes = True, []
     for m, names in enumerate(lists):
         got = rows(d / ('OUTPUT/names%d.txt' % (m + 1)), len(names))
@@ -158,7 +158,7 @@ def leg(name, make, zone, cell):
         print('  %-7s %s  ICE failed (exit %d), see %s/log' % (name, RED + 'FAIL' + RESET, rc, d))
         return 1
     pos, idx = rows(d / 'OUTPUT/bypos.txt'), rows(d / 'OUTPUT/byidx.txt')
-    sol = read_solution(d / 'OUTPUT/part-field.tec', zone=zone)
+    sol = read_solution(d / 'OUTPUT/field.tec', zone=zone)
     want = [sol['var'][sol['names'].index(v)][cell] for v in VARS]
     finite = bool(pos) and all(math.isfinite(v) for r in pos for v in r)
     same = pos == idx

@@ -47,7 +47,7 @@ inputs: it holds the default, the validation rule and the description. After cha
 ./bin/DocGen
 ```
 
-and commit `docs/user/registry.md` with the change.
+and commit `docs/user/reference/registry.md` with the change.
 
 ## Changing a physical model
 

@@ -1,52 +1,32 @@
-# Material Properties
+# Phase & Property Files
 
-A material's density, specific heat and vapour properties come from two places: constants of `[ICE-Physics]`, one
-value per material, or the columns of the property table, against temperature.
+How these files are used is in [Phase & Material Data](../phase.md).
 
-```mermaid
-flowchart LR
-    keys["[ICE-Physics]<br/>one constant per material"]
-    table["part-properties.dat<br/>one zone per material,<br/>columns against T"]
-    mat(("a material's<br/>properties"))
-    keys -- "where the table has no column" --> mat
-    table -- "a column wins (give the key 0)" --> mat
+## The phase file
+
+```text
+condensed-dispersed phase
+<name> <groups> [key=value ...]
 ```
 
-| Material | Property table |
-|---|---|
-| one | optional: without it, the constants of `[ICE-Physics]` |
-| several | required, one zone per material |
+One line per material; the keys are the constants of [`input.ini`](registry.md), but for `density` and
+`specific-heat`.
 
----
+### What ICE checks in the phase file
 
-## Properties given per material
+The run stops on:
 
-These keys of `[ICE-Physics]` take one value per material, in the order of the
-[phase file](models.md#the-phase-file) (`emissivity = 0 0` for two materials); another count stops the run.
+- a word that selects a model (`evaporation=CEM`): the models are in `[ICE-Physics]`;
+- an unknown key, a key given twice, or a value that is not a number or is out of its range;
+- a material of 0 groups, or the word `carry`: a material a burning drop carries, which IGLOO models and ICE does not;
+- a file `INPUT/models.txt`, which ICE no longer reads;
+- the phase file of a gas (`ideal-gas phase`, `real-fluid phase`).
 
-| Key | Unit | Default | Used by | Or the column |
-|---|---|---|---|---|
-| `density` | kg/m³ | 2700 | every material | `Density` |
-| `specific-heat` | J/(kg K) | 1598 | every material | `Cp` |
-| `emissivity` | – | 0 | [radiation](models.md#radiation) | `Emissivity` |
-| `latent-heat` | J/kg | 1.08e7 | [evaporation](models.md#evaporation), `combustion = direct` | `Lv` |
-| `vapour-molar-mass` | kg/kmol | 26.98 | evaporation | `Mv` |
-| `vapour-specific-heat` | J/(kg K) | 0: the gas cp | evaporation | `Cpv` |
-| `boiling-temperature` (or `Tboil`) | K | 2792 | evaporation, `combustion = direct` | |
-| `boiling-pressure` | Pa | 101325 | evaporation | |
-| `lewis-number` | – | 1 | evaporation | |
-| `vapour-mass-fraction` | – | 0 | evaporation | |
-| `evaporation-coefficient` | – | 1 | `interface = LK` | |
-
-When the property table has a column for a quantity (`Lv`, `Mv`, `Cpv` or `Emissivity`), give the key 0 for that
-material: the table sets it. The liquid conductivity and viscosity of `liquid-conduction = P2T` are words of the
-material line, `k-liq` and `mu-liq` ([Conduction and boiling](models.md#conduction-and-boiling)).
-
----
+`breakup` is ignored with a warning: ICE has no breakup model.
 
 ## The property table
 
-`INPUT/part-properties.dat` gives the properties of the materials as functions of
+`INPUT/properties.dat` gives the properties of the materials as functions of
 temperature. It is optional with one material, and required with several. ATLAS writes
 it; this is its layout:
 
@@ -60,7 +40,7 @@ I=5000, F=POINT
    ...
 ```
 
-- **One zone per material**, in the order of the [phase file](models.md#the-phase-file),
+- **One zone per material**, in the order of the [phase file](../phase.md#the-phase-file),
   all on the same temperatures.
 - **The rows sit on consecutive integer kelvins**, at least two of them, from any
   first temperature. Between the rows the values are linear in $T$; outside the table
@@ -89,29 +69,12 @@ I=5000, F=POINT
 Other columns are ignored. `Enthalpy` is relative ($c_p T$ for a constant $c_p$);
 `Enthalpy_abs` is absolute, and its offset is kept as the material's datum. When $c_p$
 varies, the particle energy is the enthalpy column itself, so its datum does not matter
-([Energy and temperature](../theory/governing-equations.md#energy-and-temperature)).
+([Energy and temperature](../../theory/governing-equations.md#energy-and-temperature)).
 
 The optional columns are read only where they apply: `Psat`, `Lv`, `Mv` and `Cpv` for
 a material that evaporates, `Conductivity` and `Viscosity` for one that runs
 `liquid-conduction = P2T`, `Emissivity` for every material. A column of zeros counts
 as absent. Emissivities above 1 are cut to 1, with a warning.
-
-### Columns and INI keys together
-
-- **`density` and `specific-heat`** may be left out with a table. If given, a value
-  must equal the material's constant column; against a column that varies it stops the
-  run. Without a table, the one material takes these two constants. ICE prints which
-  of the two it uses.
-- **`latent-heat`, `vapour-molar-mass`, `vapour-specific-heat` and `emissivity`** must
-  be 0 for a material whose table has the same quantity as a column, even if the two
-  agree. With two materials, `latent-heat = 0 2.26e6` lets the table set A's and gives
-  B, which has no column, its value.
-- **`k-liq` and `mu-liq`** on the material line must be absent (or 0) when the table
-  has the `Conductivity` and `Viscosity` columns.
-
-At setup ICE prints the tabulated vapour values of each evaporating material: $L_v$ at
-298.15 K, which becomes its scalar latent heat, and $L_v$, $M_v$ and $c_{p,v}$ at the
-boiling temperature.
 
 ### What ICE checks in the table
 

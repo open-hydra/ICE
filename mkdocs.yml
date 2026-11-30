@@ -106,17 +106,49 @@ nav:
 
   - User Guide:
     - user/index.md
-    - Using ICE: user/using.md
-    - Parallel Execution: user/parallel.md
-    - Input Files: user/input.md
-    - Run Settings: user/general.md
-    - Families & Closures: user/families.md
-    - Materials & Models: user/models.md
-    - Material Properties: user/properties.md
-    - Numerics: user/numerics.md
-    - Initial Conditions: user/initial-conditions.md
-    - Boundary Conditions: user/boundary-conditions.md
-    - Parameter Registry: user/registry.md
+    - Prepare a Case:
+      - Case Directory: user/case-directory.md
+      - Phase & Material Data: user/phase.md
+      - Initial Conditions: user/initial-conditions.md
+      - Gas Field & Coupling: user/gas-field.md
+      - Boundary Conditions:
+        - Overview: user/boundary-conditions.md
+        - Connections & Chimera: user/boundaries/connections.md
+        - Symmetry, Walls & Axisymmetry: user/boundaries/symmetry-walls.md
+        - Inlets & Extrapolation: user/boundaries/inlets-extrapolation.md
+    - Configure:
+      - user/configure/index.md
+      - Input File Basics: user/input.md
+      - Run Control: user/configure/run-control.md
+      - Families & Closures: user/configure/families.md
+      - Physical Models:
+        - Overview: user/configure/models.md
+        - Drag, Heat & Radiation: user/configure/drag-heat.md
+        - Evaporation & Boiling: user/configure/evaporation.md
+        - Solidification: user/configure/solidification.md
+        - Combustion: user/configure/combustion.md
+      - Material Constants: user/configure/constants.md
+      - Numerics: user/configure/numerics.md
+      - Output & Probes: user/configure/output.md
+      - Runtime Changes: user/configure/runtime-changes.md
+    - Run:
+      - Run a Case: user/run-a-case.md
+      - Parallel Execution: user/parallel.md
+      - Log & Timing: user/log.md
+    - Restart:
+      - user/restart.md
+      - Details & Limits: user/restart-details.md
+    - Advanced Setup:
+      - user/advanced/index.md
+      - Time Step: user/advanced/time-step.md
+      - Residual Smoothing: user/advanced/residual-smoothing.md
+      - Grid Levels: user/advanced/grid-levels.md
+    - Reference:
+      - Parameter Registry: user/reference/registry.md
+      - Initial-Condition Format: user/reference/initial-conditions.md
+      - Boundary-Condition Records: user/reference/boundary-conditions.md
+      - Phase & Property Files: user/reference/phase-format.md
+      - Parallel Scaling & Memory: user/reference/parallel.md
 
   - Theoretical Guide:
     - theory/index.md
@@ -136,6 +168,7 @@ nav:
       - Evaporation and Boiling: vv/verification/phase-change.md
       - Solidification: vv/verification/solidification.md
       - Combustion: vv/verification/combustion.md
+      - Water in a Column: vv/verification/water-column.md
       - Material Properties: vv/verification/materials.md
       - Transport: vv/verification/transport.md
     - Closures and Waves:

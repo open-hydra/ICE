@@ -111,11 +111,11 @@ contains
   !  integer written with a period or an exponent (gfortran refuses 2.7, ifx reads it as 2)
   !  and a number or logical written with several values, of which FiNeR takes the first.
   subroutine Load_Ini(fini)
-    use ICE_Input_Registry, only: reg
+    use ICE_Input_Registry, only: reg, TYPE_MATERIAL
+    use ICE_Fields_m,       only: count_fields
     use Finer,              only: file_ini, err_option_vals
     implicit none
     type(file_ini), intent(in) :: fini
-    character(len=1024) :: buf
     character(len=:), allocatable :: text
     integer :: i, error, error_text
 
@@ -125,14 +125,7 @@ contains
       if (associated(reg%params(i)%value%i)) then
         call fini%get(reg%params(i)%section, reg%params(i)%name, val=reg%params(i)%value%i, error=error)
       else if (associated(reg%params(i)%value%r)) then
-        reg%params(i)%multi = .false.
-        if (reg%params(i)%per_material) then
-          buf = ''
-          call fini%get(reg%params(i)%section, reg%params(i)%name, val=buf, error=error)
-          reg%params(i)%multi = error == 0 .and. count_fields(buf) > 1
-        endif
-        if (.not. reg%params(i)%multi) &
-          call fini%get(reg%params(i)%section, reg%params(i)%name, val=reg%params(i)%value%r, error=error)
+        call fini%get(reg%params(i)%section, reg%params(i)%name, val=reg%params(i)%value%r, error=error)
       else if (associated(reg%params(i)%value%l)) then
         call fini%get(reg%params(i)%section, reg%params(i)%name, val=reg%params(i)%value%l, error=error)
       else if (associated(reg%params(i)%value%s)) then
@@ -141,6 +134,12 @@ contains
         call fini%get(reg%params(i)%section, reg%params(i)%name, val=reg%params(i)%value%iarr, error=error)
       else if (associated(reg%params(i)%value%rarr)) then
         call fini%get(reg%params(i)%section, reg%params(i)%name, val=reg%params(i)%value%rarr, error=error)
+      else if (reg%params(i)%type_id == TYPE_MATERIAL) then
+        ! No target: its text is the value (Validate_Registry checks it, ICE_Material_Constants reads it at set-up)
+        call fini%get_string(reg%params(i)%section, reg%params(i)%name, val=text, error=error)
+        if (error == 0) then
+          if (len_trim(text) == 0) error = err_option_vals
+        end if
       end if
 
       if (error == 0) reg%params(i)%is_set = .true.
@@ -154,31 +153,13 @@ contains
           if (scan(text, '.eEdDqQ') > 0) reg%params(i)%unread = .true.
         end if
         if (associated(reg%params(i)%value%i) .or. associated(reg%params(i)%value%l) .or. &
-            (associated(reg%params(i)%value%r) .and. .not. reg%params(i)%multi)) then
+            associated(reg%params(i)%value%r)) then
           if (count_fields(text) > 1) reg%params(i)%unread = .true.
         end if
       end if
     end do
 
   end subroutine Load_Ini
-
-
-  !> Blank-separated fields of a value.
-  pure integer function count_fields(line)
-    character(len=*), intent(in) :: line
-    integer :: k
-    logical :: inside
-    count_fields = 0
-    inside = .false.
-    do k = 1, len_trim(line)
-      if (line(k:k) == ' ') then
-        inside = .false.
-      elseif (.not. inside) then
-        inside = .true.
-        count_fields = count_fields + 1
-      endif
-    enddo
-  end function count_fields
 
 
   !> Report keys ICE does not know, inside sections it does, and the sections it would skip.
@@ -194,7 +175,7 @@ contains
   !  hands out the first: both are reported too. An [ICE-*] section without keys
   !  changes nothing and is left alone.
   subroutine Check_Unknown_Keys(fini)
-    use ICE_Input_Registry, only: reg
+    use ICE_Input_Registry, only: reg, TYPE_MATERIAL
     use ICE_Parameters_m,   only: codename
     use Finer,              only: file_ini
     implicit none
@@ -246,31 +227,35 @@ contains
         if (.not. known) then
           if (nbad == 0) write(*,'(A)') '  [ERROR] input.ini has keys ICE does not know:'
           nbad = nbad + 1
-          write(*,'(A)') '    ['//trim(sections(s))//'] '//trim(pairs(1))//retired(sections(s), pairs(1))
+          write(*,'(A)') '    ['//trim(sections(s))//'] '//trim(pairs(1))//moved(pairs(1))
         end if
       end do
     end do
 
     if (nbad > 0 .or. nsec > 0) then
       write(*,'(A)') '  They would be ignored and their parameters left at the default.'
-      write(*,'(A)') '  See docs/user/registry.md for the current names.'
+      write(*,'(A)') '  See docs/user/reference/registry.md for the current names.'
       error stop 1
     end if
 
   contains
 
-    !> What a key ICE no longer reads in a section has become, '' for any other key.
-    function retired(section, key) result(hint)
-      character(len=*), intent(in)  :: section, key
+    !> Where a material constant given in another section goes, '' for any other key.
+    function moved(key) result(hint)
+      character(len=*), intent(in)  :: key
       character(len=:), allocatable :: hint
+      integer :: k
       hint = ''
-      if (trim(section) /= trim(codename)//'-Physics') return
-      select case (trim(key))
-      case ('q-comb', 'd-stop', 'd-burnout')
-        hint = ': a constant of the burning model, in the material''s row of the models file ('// &
-               '<material> combustion <model> '//trim(key)//'=...)'
-      end select
-    end function retired
+      if (trim(key) == 'evaporation-coefficient') then
+        hint = ': it is now alpha-e, in ['//trim(codename)//'-Evaporation]'
+        return
+      end if
+      do k = 1, reg%size
+        if (reg%params(k)%type_id /= TYPE_MATERIAL .or. trim(reg%params(k)%name) /= trim(key)) cycle
+        hint = ': it goes in ['//trim(reg%params(k)%section)//']'
+        return
+      end do
+    end function moved
 
     !> A section the registry holds keys of.
     logical function registered(name)
@@ -290,6 +275,7 @@ contains
   subroutine Scan_Ini(fini, nprobes, probe_sections, nmgl, ngroups)
     use Finer,            only: file_ini, err_option
     use ICE_Parameters_m, only: codename, clen
+    use ICE_Fields_m,     only: count_fields
     use IR_Precision,     only: str
     implicit none
     type(file_ini),                          intent(in)  :: fini

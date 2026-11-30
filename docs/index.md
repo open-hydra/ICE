@@ -46,7 +46,7 @@ cloud is a continuum, transported on its own or through a frozen gas field.</p>
 [:material-grid: <b>Multi-block grids</b> <i>1-D, 2-D, axisymmetric or 3-D, joined by connections, periodic faces or overlapping chimera blocks.</i>](user/boundary-conditions.md){ .ice-tool }
 [:material-chart-bell-curve: <b>Robust numerics</b> <i>Finite volumes with MUSCL reconstruction, three Riemann solvers and Runge-Kutta time stepping.</i>](theory/numerics.md){ .ice-tool }
 [:material-chip: <b>Parallel runs</b> <i>OpenMP and MPI, alone or together; the answer does not depend on the number of ranks.</i>](user/parallel.md){ .ice-tool }
-[:material-file-chart-outline: <b>Inputs and outputs</b> <i>Tecplot and VTK files, temperature-dependent material tables, probes and restarts.</i>](user/using.md){ .ice-tool }
+[:material-file-chart-outline: <b>Inputs and outputs</b> <i>Tecplot and VTK files, temperature-dependent material tables, probes and restarts.</i>](user/configure/output.md){ .ice-tool }
 
 </div>
 
@@ -116,7 +116,7 @@ simulation. ICE is its Eulerian particle solver.</p>
 
 [Quick Start](getting-started/quick-start.md)
 [User Guide](user/index.md)
-[Input Parameters](user/registry.md)
+[Input Parameters](user/reference/registry.md)
 [Theory](theory/index.md)
 [Verification](vv/index.md)
 [Developer Guide](development/index.md)

@@ -132,8 +132,8 @@ $\rho_p < 10^{-25}$, and the density floor then overwrites the whole tensor.
 
 In all three closures the particle temperature enters through the internal energy per
 unit mass $e(T_p)$ of the condensed material. With a constant specific heat $c_s$, the
-`specific-heat` of `[ICE-Physics]` or a constant `Cp` column of the
-[property table](../user/properties.md#the-property-table), it is $e = c_s T_p$, and
+`specific-heat` of `[ICE-Phase]` or a constant `Cp` column of the
+[property table](../user/reference/phase-format.md#the-property-table), it is $e = c_s T_p$, and
 $T_p$ follows from the energy variable in one division. With a `Cp` column that varies, it
 is the table's enthalpy less the value its first segment extrapolates to at 0 K,
 

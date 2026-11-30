@@ -1,0 +1,42 @@
+# Symmetry, Walls & Axisymmetry
+
+## Symmetry and walls (`300`, `301`)
+
+The ghost copies the interior cell with its velocity mirrored about the face (for AG,
+the dispersion tensor too, $\mathsf{P}' = H\mathsf{P}H$ with
+$H = I - 2\hat{\mathbf n}\hat{\mathbf n}^T$). A cloud that reaches the face is
+reflected.
+
+A cloud moving **out** through the face is let go instead: the ghost is not mirrored,
+and the face acts as an outflow. The exception is face 3, the axis of an axisymmetric
+case, which always mirrors.
+
+## Axisymmetry (`200`)
+
+A 2-D axisymmetric mesh is one layer of cells rotated about the $x$ axis; its two side
+faces (5 and 6) carry `200`. The ghost is the mirror image of the interior cell: for a
+flow without swirl, this is exactly the neighbouring wedge rotated into place. For IG
+and AG, no mass crosses these faces, and the pressure on them supplies the hoop term of
+the radial momentum. A pressureless MK cloud has no flux through them.
+
+The axis (face 3) mirrors whether it carries `200` or `300`.
+
+## Directions with a single cell
+
+Faces 5 and 6 of a 2-D mesh, and faces 3 to 6 of a 1-D one, close a direction the mesh
+does not resolve. When both faces of such a direction mirror the flow (`200`, `300` or
+`301`), the velocity across them can grow from round-off on a thin layer until the run
+fails. Since that component is zero anyway between two mirror planes, ICE sets it to
+zero at setup, does not integrate it, and says so:
+
+| Mesh | Faces | Not integrated (AG also) |
+|---|---|---|
+| 2-D plane | 5 and 6, each a plane normal to $z$ | $w$ ($P_{13}$, $P_{23}$) |
+| 2-D axisymmetric wedge | 5 and 6 all `200`, symmetric about $z = 0$ | $w$, the swirl ($P_{13}$, $P_{23}$) |
+| 1-D | 3 and 4, planes normal to $y$ | $v$ ($P_{12}$, $P_{23}$) |
+| 1-D | 5 and 6 | $w$ ($P_{13}$, $P_{23}$) |
+
+A wedge whose side faces carry another code, or that is not symmetric about $z = 0$,
+stops the setup. Mirror faces that are not planes normal to their axis, or a mirror on
+one side only, leave the component integrated, with a warning: give both faces the
+same code.

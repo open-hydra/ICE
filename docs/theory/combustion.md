@@ -4,8 +4,8 @@ A burning drop loses its mass to the gas and gives it the heat of reaction. The 
 [Drag & Heat Transfer](drag-heat.md#notation).
 
 !!! info "Switching it on"
-    `combustion = direct` or `Beckstead`, and a row of the models file: see
-    [Materials & Models](../user/models.md#combustion).
+    `combustion = direct` or `Beckstead` in `[ICE-Physics]`, its constants in `[ICE-Combustion]`: see
+    [Combustion](../user/configure/combustion.md).
 
 ICE has two burning models. Each material burns on its own.
 

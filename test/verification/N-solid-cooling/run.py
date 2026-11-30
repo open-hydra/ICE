@@ -2,7 +2,7 @@
 
 IGLOO's solid-box material (tests/solidification/solid-box): droplets of d = 30 um, rho 2950 kg/m^3, c_l 1250,
 c_s 600 J/(kg K), h_fus 1.07e6 J/kg, T_m 2327 K, T_nuc = 0.8 T_m = 1861.6 K, phase line
-"A 1 solidification=on h-fus=1.07e6 cp-solid=600" (T-melt and T-nuc at their defaults). Eight uniform cells move with
+"A 1 T-melt=2327 h-fus=1.07e6 cp-solid=600" (T-nuc at its default), solidification = on. Eight uniform cells move with
 the gas (no slip, drag = NoDrag), heat-transfer = Stokes (Nu = 2 exactly), emissivity 0, extrapolation boundaries, so
 every cell integrates the heat source alone: m = rho pi d^3/6, A = pi d k_g Nu, tau = m c/A, and
 
@@ -21,7 +21,7 @@ The nucleated fraction chi is 1 on every nucleated state and 0 on every liquid o
   N4  a mush (T_m, f = 0.8, chi = 1) in a 3000 K gas: f falls to 0, then a liquid heating, chi = 0.
   N5  N1's plateau midpoint and 0.015 s, and N3, with the IG and AG closures (P = 1e-6).
   N6  N1 to the plateau midpoint, then a restart in place (newrun = false) to 0.015 s: the straight run's state.
-  N7  two materials, "A 1 solidification=on ..." and "B 1" (cp 1000): each its own history; B's columns are
+  N7  two materials, solidification = on off (B: cp 1000): each its own history; B's columns are
       those of a run with B alone, byte for byte.
   N8  N1 on a liquid cp linear in T, c_l = a + b T (a = 50, b = 0.5: 1250 J/(kg K) at 2400 K), from the property
       table: the liquid follows t(T) = (m/A) [b (T_0 - T) + (a + b T_g) ln((T_0 - T_g)/(T - T_g))], the nucleation
@@ -56,7 +56,7 @@ ALPHA = 1.0e-3
 RHO_P = ALPHA * RHO_M
 NDENS = RHO_P / (RHO_M * 4.0 / 3.0 * math.pi * RP ** 3)
 DT = 1.0e-5
-PHASE = 'A 1 solidification=on h-fus=1.07e6 cp-solid=600'
+PHASE = 'A 1 T-melt=2327 h-fus=1.07e6 cp-solid=600'
 LAYOUT = {'MK': ('rp', 'up', 'vp', 'wp', 'Tp', 'np'),
           'IG': ('rp', 'up', 'vp', 'wp', 'Pp', 'Tp', 'np'),
           'AG': ('rp', 'up', 'vp', 'wp', 'P11', 'P12', 'P13', 'P22', 'P23', 'P33', 'Tp', 'np')}
@@ -146,10 +146,10 @@ def attempt(rep, label, case):
         sol = case.run()
     except RuntimeError as exc:
         log = (case.dir / 'log').read_text(errors='replace').splitlines() if (case.dir / 'log').exists() else []
-        hits = [s.strip() for s in log if 'Wrong solidification input' in s or '[ERROR]' in s]
+        hits = [s.strip() for s in log if '[ERROR]' in s]
         rep.check(False, '%s: %s%s' % (label, str(exc).split(' in ')[0], (': ' + hits[0]) if hits else ''))
         return None
-    if 'solidification=on' in (case.dir / 'INPUT/part-phase.txt').read_text().splitlines()[1]:
+    if 'solidification = on' in (case.dir / 'input.ini').read_text():
         names = sol['names']
         at = names.index('n_p1') + 1 if 'n_p1' in names else len(names)
         if names[at:at + 2] != ['f_p1', 'chi_p1']:
@@ -167,7 +167,8 @@ def ic_state(closure, T, f=None, chi=None):
     return fields
 
 
-def closed_cell(label, T0, Tg, t_end, closure='MK', phase=(PHASE,), full=None, zones=None, extra=()):
+def closed_cell(label, T0, Tg, t_end, closure='MK', phase=(PHASE,), full=None, zones=None, extra=(),
+                solid='on'):
     """Eight uniform cells; full = (f, chi) writes the IC with the fractions (the full layout)."""
     case = Case(WORK / label.lower(), nx=8, Lx=1.0)
     if zones is not None:
@@ -184,9 +185,8 @@ def closed_cell(label, T0, Tg, t_end, closure='MK', phase=(PHASE,), full=None, z
     case.gas(rho=RHO_G, u=UG, v=0.0, w=0.0, T=Tg, R=R_G, gam=GAM, k=KG, mu=MU)
     case.boundaries('extrapolation')
     case.phase(*(tuple(phase) + tuple(extra)))
-    physics = {'emissivity': ' '.join(['0.0'] * nfam)} if nfam > 1 else None
     case.ini(t_end=t_end, rk='RK2', drag='NoDrag', heat='Stokes', rho_al=RHO_M, cs=CL, dt_max=DT,
-             physics=physics, closures=(closure,) + ('MK',) * (nfam - 1))
+             physics={'solidification': solid}, closures=(closure,) + ('MK',) * (nfam - 1))
     return case
 
 
@@ -264,7 +264,7 @@ def n2(rep):
     h2 = 4.0e5
     print('   N2  h-fus = 4e5 (f0 = %.4f): the hypercooled jump' % (CL * (TM - TN) / h2))
     tn = TAU_L * math.log((2400.0 - 600.0) / (TN - 600.0))
-    case = closed_cell('N2', 2400.0, 600.0, tn + 50 * DT, phase=('A 1 solidification=on h-fus=4e5 cp-solid=600',))
+    case = closed_cell('N2', 2400.0, 600.0, tn + 50 * DT, phase=('A 1 T-melt=2327 h-fus=4e5 cp-solid=600',))
     sol = attempt(rep, 'N2', case)
     if sol is not None:
         T_ref, f_ref = cooling(sol['time'], 2400.0, 600.0, h=h2)
@@ -309,14 +309,14 @@ def n6(rep, straight):
     case = closed_cell('N6', 2400.0, 600.0, 4.983360e-3)
     if attempt(rep, 'N6 first part', case) is None:
         return
-    # the same case directory: the restart reads OUTPUT/part-field.tec (a new Case would wipe it)
+    # the same case directory: the restart reads OUTPUT/field.tec (a new Case would wipe it)
     restart_in_place(case, {'newrun': False, 'time-threshold': 0.015})
     try:
         run_ice(case.dir)
     except RuntimeError as exc:
         rep.check(False, 'N6 restart: %s' % exc)
         return
-    sol = read_solution(case.dir / 'OUTPUT/part-field.tec')
+    sol = read_solution(case.dir / 'OUTPUT/field.tec')
     ref = straight.get(0.015)
     if ref is None:
         rep.check(False, 'N6: the straight N1 run to 0.015 s is missing')
@@ -331,9 +331,10 @@ def n6(rep, straight):
 def n7(rep):
     print('   N7  two materials: A solidifies, B (cp 1000) does not')
     zones = [dict(cp=CL, rho=RHO_M, zone='A'), dict(cp=1000.0, rho=RHO_M, zone='B')]
-    case = closed_cell('N7', 2400.0, 600.0, 0.015, zones=zones, extra=('B 1',))
+    case = closed_cell('N7', 2400.0, 600.0, 0.015, zones=zones, extra=('B 1',), solid='on off')
     sol = attempt(rep, 'N7', case)
-    solo = closed_cell('N7-B-alone', 2400.0, 600.0, 0.015, phase=('B 1',), zones=[dict(cp=1000.0, rho=RHO_M, zone='B')])
+    solo = closed_cell('N7-B-alone', 2400.0, 600.0, 0.015, phase=('B 1',), zones=[dict(cp=1000.0, rho=RHO_M, zone='B')],
+                       solid='off')
     sol_b = attempt(rep, 'N7 B alone', solo)
     if sol is None or sol_b is None:
         return

@@ -1,6 +1,6 @@
 """V&V figures for the Berthon Riemann problems.
 
-Run after `ctest --test-dir build -L 1D` (it reads each case's OUTPUT/part-field.tec) with
+Run after `ctest --test-dir build -L 1D` (it reads each case's OUTPUT/field.tec) with
     cd test/Berthon && python3 plot_vv.py
 Writes transparent SVGs into docs/vv/images/ and prints the errors quoted in the docs.
 """
@@ -38,7 +38,7 @@ TITLES = {'rho': r'$\rho_p$', 'u': r'$u_p$', 'v': r'$v_p$',
 
 def figure(case):
     exact = read_exact(HERE / 'Results' / case / ('%s_exact.tec' % case))
-    xc, var = read_field(HERE / case / 'OUTPUT/part-field.tec')
+    xc, var = read_field(HERE / case / 'OUTPUT/field.tec')
 
     fig, axes = plt.subplots(2, 3, figsize=(11, 5.5), sharex=True)
     for ax, (zone, label, get) in zip(axes.ravel(), QUANTITIES):

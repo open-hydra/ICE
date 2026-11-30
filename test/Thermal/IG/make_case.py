@@ -30,7 +30,7 @@ def cc(X, Y, Z):                              # cell centres from the 8 nodes
     m = lambda A: 0.125*(A[:-1,:-1,:-1]+A[1:,:-1,:-1]+A[:-1,1:,:-1]+A[1:,1:,:-1]+A[:-1,:-1,1:]+A[1:,:-1,1:]+A[:-1,1:,1:]+A[1:,1:,1:])
     return m(X), m(Y), m(Z)
 def read_field(path):
-    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE part-field.tec; its data set
+    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE field.tec; its data set
     auxiliary data records (DATASETAUXDATA, the counters of a restart) hold no field value and are skipped"""
     import re
     L = open(path).read().split('\n'); zi = next(i for i, l in enumerate(L) if 'ZONE' in l)
@@ -45,7 +45,7 @@ def read_field(path):
 # temperature T = 1. specific-heat = 1 makes the thermal energy rho c_s T = rho comparable with
 # the pressure energy 1.5 P = 1.5 rho, so a missing pressure work in the energy flux moves T by
 # O(theta/(c_s T)) = O(1); with the correct flux T stays uniform to round-off. INPUT/ must hold
-# NO part-properties.dat: a table replaces specific-heat and would shrink the signature below
+# NO properties.dat: a table replaces specific-heat and would shrink the signature below
 # the gate's own threshold (verify.py refuses to judge if one is present).
 NX, NY, LX, LY, H = 100, 100, 1.0, 1.0, 0.01     # H >= dx: a thinner slab would bind dt in z
 SIGMA, THETA, T0, RP, RHO_M = 0.05, 1.0, 1.0, 1e-6, 2000.0
@@ -57,11 +57,11 @@ if __name__ == '__main__':
     rho = 0.01 + np.exp(-((xc - 0.5)**2 + (yc - 0.5)**2)/(2*SIGMA**2))
     n = rho/(4.0/3.0*np.pi*RP**3*RHO_M)                # consistent with RP and density = 2000
     zero = np.zeros_like(rho)
-    write_tec('INPUT/part-ic.tec', ['x','y','z','rp1','up1','vp1','wp1','Pp1','Tp1','np1'], X, Y, Z,
+    write_tec('INPUT/ic.tec', ['x','y','z','rp1','up1','vp1','wp1','Pp1','Tp1','np1'], X, Y, Z,
               [rho, zero, zero, zero, rho*THETA, T0 + zero, n])
-    write_bc('INPUT/part-bc.txt', NX, NY, 1, {1: 300, 2: 300, 3: 300, 4: 300, 5: 0, 6: 0})
-    with open('INPUT/part-phase.txt', 'w') as f:
+    write_bc('INPUT/bc.txt', NX, NY, 1, {1: 300, 2: 300, 3: 300, 4: 300, 5: 0, 6: 0})
+    with open('INPUT/phase.txt', 'w') as f:
         f.write('condensed-dispersed phase\nA 1\n')
-    if os.path.exists('INPUT/part-properties.dat'):
-        os.remove('INPUT/part-properties.dat')
+    if os.path.exists('INPUT/properties.dat'):
+        os.remove('INPUT/properties.dat')
     write_tec('MESH/mesh.tec', ['x','y','z'], X, Y, Z, [])

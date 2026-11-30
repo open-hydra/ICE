@@ -255,12 +255,12 @@ def build_case(argv):
                 if a.coupled != 'off':
                     gas_blocks.append((xn, yn, zn, gas_fields(a, xc, yc, zc), 'B%d-GAS' % b))
 
-    write_tec_blocks(out / 'INPUT/part-ic.tec', names, part_blocks)
+    write_tec_blocks(out / 'INPUT/ic.tec', names, part_blocks)
     if gas_blocks:
         write_tec_blocks(out / 'INPUT/gas.tec', ['rho', 'u', 'v', 'w', 'T', 'R', 'gam', 'k', 'mu', 'dt'], gas_blocks)
     rows = bc_records(a)
-    (out / 'INPUT/part-bc.txt').write_text('\n'.join(rows) + '\n')
-    (out / 'INPUT/part-phase.txt').write_text('condensed-dispersed phase\nA %d\n' % len(families))
+    (out / 'INPUT/bc.txt').write_text('\n'.join(rows) + '\n')
+    (out / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA %d\n' % len(families))
 
     # iterations after which a signal has crossed one block width in x
     dx = a.length[0] / a.cells[0]
@@ -279,8 +279,8 @@ def build_case(argv):
     sections = {
         'ICE-Parameters': {'iter-threshold': iters, 'time-threshold': 1.0e30, 'res-threshold': 0.0},
         'ICE-Numerics': numerics,
-        'ICE-Physics': {'drag': 'Schiller-Naumann', 'heat-transfer': 'Ranz-Marshall',
-                        'density': a.rho_mat, 'specific-heat': 4180.0, 'emissivity': 0.0},
+        'ICE-Physics': {'drag': 'Schiller-Naumann', 'heat-transfer': 'Ranz-Marshall'},
+        'ICE-Phase': {'density': a.rho_mat, 'specific-heat': 4180.0},
         'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': a.sol_format,
                    'shell-diter': a.shell_diter, 'sol-diter': 1000000000,
                    'res-diter': 1000000000, 'timers': a.timers == 'on'},

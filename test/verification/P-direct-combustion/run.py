@@ -2,9 +2,8 @@
 
 Their aluminium (Tables 1 and 2): rho_p 2000 kg/m^3, c_p 1177 J/(kg K), Q 9.53e6 J/kg, L_v 10.8e6 J/kg, T_sat 2791 K,
 D_inj 120 um, D_res 60 um; a gas of mu 9.1e-5 Pa s, Pr 0.4, gamma 1.16, cp 2000 J/(kg K) at 3450 K and 8.71 MPa,
-whose one species is the vapour that burns (INPUT/phase.txt). Phase line "A 1 combustion=direct", its constants the
-row "A combustion direct q-comb=9.53e6 d-stop=6e-5" of INPUT/part-models.txt; latent-heat and boiling-temperature (the
-burning temperature) in [ICE-Physics]. Eight uniform cells move
+whose one species is the vapour that burns (gas-phase = gas, INPUT/gas-phase.txt). combustion = direct, with q-comb and d-stop on the
+phase line, "A 1 q-comb=9.53e6 d-stop=6e-5", and latent-heat and T-burn in input.ini. Eight uniform cells move
 with the gas (drag = NoDrag), heat-transfer = Stokes (Nu = 2 exactly), emissivity 0, so every cell is one drop at rest
 in the gas: m = rho pi D^3/6, k = mu cp/Pr, B = (cp (T_g - T_sat) + Q)/L_v, and
 
@@ -17,24 +16,23 @@ in the gas: m = rho pi D^3/6, k = mu cp/Pr, B = (cp (T_g - T_sat) + Q)/L_v, and
   P2  the residue: D = D_res at t_res + tau and t_res + 3 tau, T on its relaxation
   P3  a drop at 2000 K: heats to T_sat, then burns: T and D at t_ign + t_res/2
   P4  P1's midpoint with the IG and AG closures (P = 1e-6)
-  P5  gas-phase = gas reads INPUT/gas-phase.txt; the refusals: two gas species, no gas phase file,
-      evaporation, the former key d-res, d-stop beside d-burnout, no burning temperature; the models file: a
-      constant left on the material line, the cap word on the line, a cap row, a row of an unknown kind, of another
-      model than the line's, with a key the model does not read, for no material of the phase file, a second row
-  P6  the [ICE-Physics] key combustion on a bare "A 1" line, the constants in a row under the model -: burns as P1;
-      a combustion=none token switches it off; T-burn of the models file overrides boiling-temperature; the first
-      setup with breakup=TAB on the line, with a breakup row, with a malformed one: each ignored with one warning,
-      the drop burns as P1
+  P5  phase = drops beside an unnamed gas: INPUT/phase.txt is the gas, and ICE reads and writes drops-*, as P1; the
+      refusals: both phases unnamed, a gas phase file as the condensed one, two gas species, no gas phase file,
+      evaporation, d-stop beside d-burnout, a constant given by neither file, a model on the phase line, the carry
+      word, an unknown constant, a constant given twice, a models file left in INPUT
+  P6  every constant in input.ini on a bare "A 1" line: burns as P1; input.ini over the phase file for T-burn, with
+      one warning; combustion = none switches it off, the constants kept unused; breakup=TAB on the line: ignored
+      with one warning, the drop burns as P1
   P7  no residue (no d-stop): the drop follows the law until it is removed, then the cell is empty and no density
-      was floored; removed at d-burnout = 3e-5 when the models file gives it, else when a step would burn it whole
+      was floored; removed at d-burnout = 3e-5 when it is given, else when a step would burn it whole
   P8  the latent heat from the Lv column of the property table, L_v(T) = L_v + 1000 (T - T_sat) J/kg, with no
       latent-heat key: a drop at T_sat burns as P1 (the column is read at the burning temperature); a drop at
       T_sat + 100 K keeps its temperature and burns with B = (cp (T_g - T_p) + Q)/L_v(T_sat), the model's latent heat
       at T_sat while the closure's sink is cancelled at the drop's own; the refusals: latent-heat beside the
       column, neither of the two
-  P9  the burning row's rules: q-comb, d-stop and d-burnout in [ICE-Physics] refused by name; a row without
-      q-comb refused; q-comb=0 written burns with B = cp (T_g - T_sat)/L_v; boiling-temperature at another
-      boiling-pressure and no T-burn refused, with T-burn in the row it burns as P1; a cold drop at or below
+  P9  zeros and priority: q-comb = 0 in input.ini is a value (B = cp (T_g - T_sat)/L_v), also over the q-comb of the
+      phase line, where 0 is "not given" and is refused; d-stop = 0 in input.ini cancels that of the phase line;
+      constants left in [ICE-Physics] refused, naming their section; a cold drop at or below
       d-burnout is not removed: it heats inertly as P3's
 
 Tolerances (time-scheme RK2, dt-max = 1e-5 binding). Burning has no event: D to 1e-6 relative. The residue switch
@@ -48,7 +46,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from common import Case, Report                                               # noqa: E402
+from common import Case, Report, read_solution, run_ice                                               # noqa: E402
 
 WORK = HERE / 'work'
 
@@ -68,9 +66,8 @@ ALPHA = 1.0e-4
 RHO_P = ALPHA * RHO_M
 NDENS = RHO_P / (RHO_M * math.pi / 6.0 * D0 ** 3)
 DT = 1.0e-5
-PHASE = 'A 1 combustion=direct'
-MODELS = ('A combustion direct q-comb=9.53e6 d-stop=6e-5',)
-PHYSICS = {'latent-heat': LV, 'boiling-temperature': TSAT}
+PHASE = 'A 1 q-comb=9.53e6 d-stop=6e-5'
+PHYSICS = {'combustion': 'direct', 'latent-heat': LV, 'T-burn': TSAT}
 LAYOUT = {'MK': 6, 'IG': 7, 'AG': 12}
 PSEUDO = 1.0e-6
 
@@ -83,8 +80,8 @@ def tau_of(d):
     return RHO_M * math.pi / 6.0 * d ** 3 * CP / (math.pi * d * KG * NU)
 
 
-def closed_cell(label, T0, t_end, closure='MK', phase=(PHASE,), models=MODELS, physics=None, gas_file='phase.txt',
-                gas_lines=('GAS 30.14',), parameters=None, families=1, lv=None, without=()):
+def closed_cell(label, T0, t_end, closure='MK', phase=(PHASE,), models=(), physics=None, gas_file='gas-phase.txt',
+                gas_lines=('GAS 30.14',), parameters=(('gas-phase', 'gas'),), families=1, lv=None, without=()):
     case = Case(WORK / label.lower(), nx=8, Lx=1.0)
     P = dict(IG=[PSEUDO], AG=[PSEUDO, 0.0, 0.0, PSEUDO, 0.0, PSEUDO]).get(closure, [])
     names, fields = [], []
@@ -98,8 +95,8 @@ def closed_cell(label, T0, t_end, closure='MK', phase=(PHASE,), models=MODELS, p
     case.boundaries('extrapolation')
     case.phase(*phase)
     if models:
-        (case.dir / 'INPUT' / 'part-models.txt').write_text(
-            '# <material> <kind> <model> key=value ...\n' + '\n'.join(models) + '\n')
+        (case.dir / 'INPUT' / 'models.txt').write_text(
+            '\n'.join(models) + '\n')
     if lv is not None:
         case.properties(1000, 4000, CP, RHO_M, lv=lv)
     phys = dict(PHYSICS)
@@ -110,7 +107,7 @@ def closed_cell(label, T0, t_end, closure='MK', phase=(PHASE,), models=MODELS, p
              physics=phys, closures=(closure,) * families)
     if parameters:
         text = (case.dir / 'input.ini').read_text()
-        extra = ''.join('%s = %s\n' % kv for kv in parameters.items())
+        extra = ''.join('%s = %s\n' % kv for kv in parameters)
         (case.dir / 'input.ini').write_text(text.replace('[ICE-Parameters]\n', '[ICE-Parameters]\n' + extra, 1))
     return case
 
@@ -194,7 +191,10 @@ def p3(rep):
 
 
 def refusal(rep, label, needle, leg='P5', **kw):
-    case = closed_cell('%s-%s' % (leg, label), TSAT, 10 * DT, **kw)
+    refused(rep, closed_cell('%s-%s' % (leg, label), TSAT, 10 * DT, **kw), leg, label, needle)
+
+
+def refused(rep, case, leg, label, needle):
     try:
         case.run()
         rep.check(False, '%s %s: the run was not refused' % (leg, label))
@@ -209,70 +209,67 @@ def refusal(rep, label, needle, leg='P5', **kw):
 
 
 def p5(rep):
-    case = closed_cell('P5-gas-phase', TSAT, 0.25 * T_RES, gas_file='gas-phase.txt', parameters={'gas-phase': 'gas'})
-    sol = attempt(rep, 'P5 gas-phase = gas', case)
+    # The condensed phase is named, so the unnamed files are the gas's
+    case = closed_cell('P5-named', TSAT, 0.25 * T_RES, gas_file=None, parameters=(('phase', 'drops'),))
+    inputs = case.dir / 'INPUT'
+    for name in ('ic.tec', 'bc.txt', 'phase.txt'):
+        (inputs / name).rename(inputs / ('drops-' + name))
+    (inputs / 'phase.txt').write_text('ideal-gas phase\nGAS 30.14\n')
+    try:
+        run_ice(case.dir)
+        written = sorted(f.name for f in (case.dir / 'OUTPUT').iterdir() if f.is_file())
+        rep.check('drops-field.tec' in written and all(f.startswith('drops-') for f in written),
+                  'P5 phase = drops: every file of OUTPUT is named drops-* (%s)' % ', '.join(written))
+        sol = read_solution(case.dir / 'OUTPUT/drops-field.tec')
+    except (RuntimeError, OSError) as exc:
+        rep.check(False, 'P5 phase = drops: %s' % exc)
+        sol = None
     if sol is not None:
         rho, u, T, n, _ = state(sol, 'MK')
         D_ref = math.sqrt(D0 ** 2 - K * sol['time'])
         rep.check(abs(diameter(rho[0], n[0]) - D_ref) <= 1.0e-6 * D_ref,
-                  'P5 gas-phase = gas: INPUT/gas-phase.txt read, the drop burns as P1')
+                  'P5 phase = drops: the gas read from INPUT/phase.txt, the drop burns as P1')
+    refusal(rep, 'both-unnamed', 'both are INPUT/phase.txt: name one of them in [ICE-Parameters]', gas_file=None,
+            parameters=())
+    case = closed_cell('P5-gas-as-condensed', TSAT, 10 * DT)
+    (case.dir / 'INPUT' / 'phase.txt').write_text('ideal-gas phase\nAr 40\n')
+    refused(rep, case, 'P5', 'gas-as-condensed', 'INPUT/phase.txt is the file of a gas phase')
     refusal(rep, 'two-species', 'needs one gas species', gas_lines=('O2 32.0', 'N2 28.0'))
     refusal(rep, 'no-gas-file', 'which is missing', gas_file=None)
-    refusal(rep, 'evaporation', 'exclusive with evaporation', phase=(PHASE + ' evaporation=d2-law',),
-            physics={'vapour-molar-mass': 26.98, 'vapour-specific-heat': 0, 'lewis-number': 1,
-                     'vapour-mass-fraction': 0})
-    refusal(rep, 'old-key', 'd-res is now d-stop', models=('A combustion direct q-comb=9.53e6 d-res=6e-5',))
-    refusal(rep, 'two-ends', 'd-stop beside d-burnout', models=(MODELS[0] + ' d-burnout=3e-5',))
-    refusal(rep, 'old-line', 'the constants of the burning models are rows of INPUT/part-models.txt',
-            phase=(PHASE + ' q-comb=9.53e6 d-stop=6e-5',), models=())
+    refusal(rep, 'evaporation', 'exclusive with evaporation',
+            physics={'evaporation': 'd2-law', 'boiling-temperature': TSAT, 'vapour-molar-mass': 26.98,
+                     'vapour-specific-heat': 0, 'lewis-number': 1, 'vapour-mass-fraction': 0})
+    refusal(rep, 'two-ends', 'd-stop beside d-burnout', phase=(PHASE + ' d-burnout=3e-5',))
+    refusal(rep, 'neither', 'combustion = direct requires T-burn, which is not given: give it in [ICE-Combustion]',
+            without=('T-burn',))
+    refusal(rep, 'model-on-line', 'the phase file holds constants only', phase=(PHASE + ' combustion=direct',))
     refusal(rep, 'carry-word', 'names a material a burning drop carries', phase=(PHASE + ' carry=constant',))
-    refusal(rep, 'carry-row', 'a carry row gives a material a burning drop carries',
-            models=MODELS + ('A carry constant share=0.2',))
-    refusal(rep, 'unknown-kind', 'unknown kind "Foo"', models=MODELS + ('A Foo TAB Comega=8',))
-    refusal(rep, 'other-model', 'the material burns with combustion=direct',
-            models=('A combustion Beckstead K-burn=1e-6',))
-    refusal(rep, 'key-not-read', 'K-burn is not a constant of combustion=direct', models=(MODELS[0] + ' K-burn=1e-6',))
-    refusal(rep, 'no-material', 'its first word is no material of the phase file',
-            models=MODELS + ('B combustion direct q-comb=1',))
-    refusal(rep, 'two-rows', 'a second combustion row', models=MODELS + ('A combustion direct d-burnout=0',))
-    case = closed_cell('P5-no-tboil', TSAT, 10 * DT)
-    ini = (case.dir / 'input.ini').read_text()
-    (case.dir / 'input.ini').write_text('\n'.join(s for s in ini.splitlines() if not s.startswith('boiling-temperature')))
-    try:
-        case.run()
-        rep.check(False, 'P5 no-boiling-temperature: the run was not refused')
-    except RuntimeError:
-        log = (case.dir / 'log').read_text(errors='replace')
-        rep.check('requires its burning temperature' in log,
-                  'P5 no-boiling-temperature: refused, naming "requires its burning temperature"')
+    refusal(rep, 'unknown', 'unknown constant "d-res"', phase=(PHASE + ' d-res=6e-5',))
+    refusal(rep, 'twice', 'q-comb is given twice', phase=(PHASE + ' q-comb=1',))
+    refusal(rep, 'models-file', 'INPUT/models.txt is no longer read',
+            models=('A combustion direct q-comb=9.53e6 d-stop=6e-5',))
 
 
-INI_KEYS = {'combustion': 'direct'}
-ROW_DASH = 'A combustion - q-comb=9.53e6 d-stop=6e-5'
-WARN_WORD = 'on the material line is ignored: ICE has no breakup model'
-WARN_ROW = 'a breakup row is ignored: ICE has no breakup model'
+WARN_WORD = 'is ignored: ICE has no breakup model'
+WARN_BOTH = 'the value of input.ini is used'
 
 
 def p6(rep):
     t_end = 0.5 * T_RES
-    for label, phase, rows, extra, burns, warn in (
-            ('the section word, the row under -', 'A 1', (ROW_DASH,), {}, True, None),
-            ('T-burn of the models file over boiling-temperature', 'A 1', (ROW_DASH + ' T-burn=%r' % TSAT,),
-             {'boiling-temperature': TSAT - 500.0}, True, None),
-            ('a combustion=none token', 'A 1 combustion=none', (), {}, False, None),
-            ('a breakup word', 'A 1 breakup=TAB', (ROW_DASH,), {}, True, WARN_WORD),
-            ('a breakup row', 'A 1', (ROW_DASH, 'A breakup TAB Comega=8'), {}, True, WARN_ROW),
-            ('a malformed breakup row', 'A 1', (ROW_DASH, 'A breakup'), {}, True, WARN_ROW)):
-        phys = dict(INI_KEYS)
-        phys.update(extra)
-        case = closed_cell('P6-%s' % label.replace(' ', '-').replace('=', ''), TSAT, t_end, phase=(phase,), models=rows,
-                           physics=phys)
+    for label, phase, extra, burns, warn in (
+            ('every constant in input.ini', 'A 1', {'q-comb': Q, 'd-stop': DRES}, True, None),
+            ('T-burn of input.ini over the phase file', PHASE + ' T-burn=%r' % (TSAT - 500.0), {}, True, WARN_BOTH),
+            ('combustion none', PHASE, {'combustion': 'none'}, False, None),
+            ('a breakup word', PHASE + ' breakup=TAB', {}, True, WARN_WORD)):
+        case = closed_cell('P6-%s' % label.replace(' ', '-'), TSAT, t_end, phase=(phase,), physics=extra)
         sol = attempt(rep, 'P6 %s' % label, case)
         if sol is None:
             continue
+        log = (case.dir / 'log').read_text(errors='replace')
         if warn:
-            log = (case.dir / 'log').read_text(errors='replace')
-            rep.check(log.count(warn) == 1, 'P6 %s: ignored with one warning, "%s"' % (label, warn))
+            rep.check(log.count(warn) == 1, 'P6 %s: one warning, "%s"' % (label, warn))
+        else:
+            rep.check(WARN_BOTH not in log, 'P6 %s: no warning of a constant given twice' % label)
         rho, u, T, n, _ = state(sol, 'MK')
         D = diameter(rho[0], n[0])
         if burns:
@@ -286,16 +283,16 @@ def p6(rep):
 
 def p7(rep):
     for label, token, d_b in (('removed at d-burnout', ' d-burnout=3e-5', 3.0e-5), ('no d-burnout', '', 0.0)):
-        rows = ('A combustion direct q-comb=9.53e6' + token,)
+        line = ('A 1 q-comb=9.53e6' + token,)
         t_b = (D0 ** 2 - d_b ** 2) / K
         tag = 'P7-' + label.replace(' ', '-')
-        case = closed_cell(tag + '-before', TSAT, 0.9 * t_b, models=rows)
+        case = closed_cell(tag + '-before', TSAT, 0.9 * t_b, phase=line)
         sol = attempt(rep, 'P7 %s, before' % label, case)
         if sol is not None:
             D_ref = math.sqrt(D0 ** 2 - K * sol['time'])
             check_cell(rep, 'P7 %s: at 0.9 of its time the drop is on the law' % label, sol, 'MK', D_ref, TSAT,
                        1.0e-6 * D_ref, 1.0e-9)
-        case = closed_cell(tag + '-after', TSAT, t_b + 20 * DT, models=rows)
+        case = closed_cell(tag + '-after', TSAT, t_b + 20 * DT, phase=line)
         sol = attempt(rep, 'P7 %s, after' % label, case)
         if sol is None:
             continue
@@ -328,36 +325,39 @@ def p8(rep):
         check_cell(rep, 'P8 the Lv column, a drop at T_sat + 100 K: L_v(T_sat) in B, its temperature kept', sol, 'MK',
                    D_ref, T0, 1.0e-6 * D_ref, 1.0e-6)
     refusal(rep, 'column-and-key', 'is set and the table gives the Lv column', leg='P8', lv=lv_column)
-    refusal(rep, 'neither', 'requires its latent heat', leg='P8', without=('latent-heat',))
+    refusal(rep, 'neither', 'combustion = direct requires latent-heat, which is not given', leg='P8', without=('latent-heat',))
 
 
 def p9(rep):
-    for key, value in (('q-comb', Q), ('d-stop', DRES), ('d-burnout', 3.0e-5)):
-        refusal(rep, 'section-' + key, '[ICE-Physics] %s: a constant of the burning model' % key, leg='P9',
-                physics={key: value})
-    refusal(rep, 'no-q-comb', 'requires q-comb, the heat of reaction per kg burnt', leg='P9',
-            models=('A combustion direct d-stop=6e-5',))
+    for key, section in (('q-comb', 'Combustion'), ('latent-heat', 'Phase'), ('T-melt', 'Solidification')):
+        case = closed_cell('P9-section-' + key, TSAT, 10 * DT)
+        ini = (case.dir / 'input.ini').read_text()
+        (case.dir / 'input.ini').write_text(ini.replace('[ICE-Physics]\n', '[ICE-Physics]\n%s = 1\n' % key, 1))
+        refused(rep, case, 'P9', 'section-' + key, '[ICE-Physics] %s: it goes in [ICE-%s]' % (key, section))
+    refusal(rep, 'q-comb-0-on-the-line', 'combustion = direct requires q-comb, which is not given', leg='P9',
+            phase=('A 1 q-comb=0 d-stop=6e-5',))
     B0 = CPG * (TG - TSAT) / LV
     K0 = 8.0 * KG * math.log(1.0 + B0) / (CPG * RHO_M)
-    case = closed_cell('P9-q-comb-0', TSAT, 0.25 * T_RES, models=('A combustion direct q-comb=0 d-stop=6e-5',))
-    sol = attempt(rep, 'P9 q-comb=0 written', case)
-    if sol is not None:
-        D_ref = math.sqrt(D0 ** 2 - K0 * sol['time'])
-        check_cell(rep, 'P9 q-comb=0 written: burns with B = cp (T_g - T_sat)/L_v (%.6f)' % B0, sol, 'MK', D_ref, TSAT,
-                   1.0e-6 * D_ref, 1.0e-9)
-    refusal(rep, 'pressure-no-T-burn', 'boiling-temperature is given at boiling-pressure', leg='P9',
-            physics={'boiling-pressure': 2.0e5})
-    case = closed_cell('P9-pressure-T-burn', TSAT, 0.25 * T_RES, models=(MODELS[0] + ' T-burn=%r' % TSAT,),
-                       physics={'boiling-pressure': 2.0e5})
-    sol = attempt(rep, 'P9 boiling-pressure 2e5 Pa and T-burn', case)
+    for tag, line in (('alone', 'A 1 d-stop=6e-5'), ('over the phase line', PHASE)):
+        case = closed_cell('P9-q-comb-0-' + tag.replace(' ', '-'), TSAT, 0.25 * T_RES, phase=(line,),
+                           physics={'q-comb': 0.0})
+        sol = attempt(rep, 'P9 q-comb = 0 in input.ini, ' + tag, case)
+        if sol is not None:
+            D_ref = math.sqrt(D0 ** 2 - K0 * sol['time'])
+            check_cell(rep, 'P9 q-comb = 0 in input.ini, %s: B = cp (T_g - T_sat)/L_v (%.6f)' % (tag, B0), sol, 'MK',
+                       D_ref, TSAT, 1.0e-6 * D_ref, 1.0e-9)
+    # past t_res the drop of P1 is a residue; with d-stop cancelled it still burns
+    t_end = T_RES + 0.1 * DRES ** 2 / K
+    case = closed_cell('P9-d-stop-0', TSAT, t_end, physics={'d-stop': 0.0})
+    sol = attempt(rep, 'P9 d-stop = 0 in input.ini', case)
     if sol is not None:
         D_ref = math.sqrt(D0 ** 2 - K * sol['time'])
-        check_cell(rep, 'P9 boiling-pressure 2e5 Pa, T-burn in the row: burns as P1', sol, 'MK', D_ref, TSAT,
+        check_cell(rep, 'P9 d-stop = 0 in input.ini over the phase line: burns below 6e-5 m', sol, 'MK', D_ref, TSAT,
                    1.0e-6 * D_ref, 1.0e-9)
     T0 = 2000.0
     tau0 = tau_of(D0)
     t_ign = tau0 * math.log((TG - T0) / (TG - TSAT))
-    case = closed_cell('P9-cold', T0, 0.5 * t_ign, models=('A combustion direct q-comb=9.53e6 d-burnout=2e-4',))
+    case = closed_cell('P9-cold', T0, 0.5 * t_ign, phase=('A 1 q-comb=9.53e6 d-burnout=2e-4',))
     sol = attempt(rep, 'P9 a cold drop below d-burnout', case)
     if sol is not None:
         rho, u, T, n, _ = state(sol, 'MK')
@@ -393,7 +393,7 @@ def main():
         print('   P5  the gas phase file and the refusals')
         p5(rep)
     if selected('P6'):
-        print('   P6  the [ICE-Physics] word, the constants in a row, breakup ignored')
+        print('   P6  the source of the constants, the model off, breakup ignored')
         p6(rep)
     if selected('P7'):
         print('   P7  no residue: the drop burns out')
@@ -402,7 +402,7 @@ def main():
         print('   P8  the latent heat from the Lv column')
         p8(rep)
     if selected('P9'):
-        print('   P9  the burning row\'s rules and the cold drop')
+        print('   P9  zeros, priority and the cold drop')
         p9(rep)
     rep.close(WORK)
 

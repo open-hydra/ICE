@@ -4,8 +4,8 @@ A drop that evaporates loses mass to the gas as vapour, and its surface cools by
 of [Drag & Heat Transfer](drag-heat.md#notation).
 
 !!! info "Switching it on"
-    `evaporation = <model>` in `[ICE-Physics]` or on a material's line: see
-    [Materials & Models](../user/models.md#evaporation).
+    `evaporation = <model>` in `[ICE-Physics]`, its constants in `[ICE-Phase]` and `[ICE-Evaporation]`: see
+    [Evaporation & Boiling](../user/configure/evaporation.md#evaporation).
 
 ## What evaporation changes in a cell
 
@@ -37,7 +37,7 @@ temperature receives $e(\bar T) - e(T_s)$ per unit of evaporated mass.
 ## Saturation at the surface
 
 All five models share one surface condition. The saturation pressure is the `Psat` column of the
-[property table](../user/properties.md#the-property-table) when there is one (linear between nodes, constant beyond
+[property table](../user/reference/phase-format.md#the-property-table) when there is one (linear between nodes, constant beyond
 the ends). Otherwise it is the Clausius-Clapeyron curve through the boiling point:
 
 $$

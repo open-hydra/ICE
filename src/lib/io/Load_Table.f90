@@ -44,8 +44,10 @@ module ICE_Load_Table
 contains
 
   !> Reads the optional table, one zone per material, and fills the table fields of obj_condensed(:).
-  !  Absent => the constant [ICE-Physics] density/specific-heat of a single material (several
-  !  materials need the table), and the log says which of the two applies. The Psat, Lv, Mv and
+  !  Absent => the constant [ICE-Phase] density/specific-heat of a single material (several
+  !  materials need the table), and the log says which of the two applies. A constant of
+  !  input.ini replaces its column with a warning (column_used), but for those another column
+  !  or the initial condition depends on: density, cp, latent heat and vapour molar mass. The Psat, Lv, Mv and
   !  Cpv columns are read for a material that evaporates, the Emissivity column for every material.
   subroutine Load_Table()
     use Lib_ORION_data,     only: orion_data
@@ -55,7 +57,9 @@ contains
     use ICE_Mod_MPI,        only: mpi_is_root
     use ICE_Lib_Evaporation, only: Patm, Ru
     use ICE_Lib_Properties, only: mat_psat, mat_lv, mat_cpv
-    use ICE_Parameters_m,   only: codename
+    use ICE_Material_Constants, only: constant_source, constant_key, constant_section, material_label, &
+                                  FROM_NONE, FROM_INI, FROM_PHASE, C_RHO, C_CP, C_EMISS, C_LV, C_MV, C_CPV, &
+                                  C_KLIQ, C_MULIQ
     implicit none
     type(orion_data)        :: orion
     character(len=512)      :: tablefile
@@ -72,7 +76,7 @@ contains
     if (.not. exists) then
       if (nmat > 1) call refuse(tablefile, 'absent, and '//trim(itoa(nmat))//' materials need it, one zone each')
       if (mpi_is_root) write(*,'(A)') ' [ICE] condensed properties: no '//trim(tablefile)// &
-                     ' -- using the constant [ICE-Physics] density/specific-heat'
+                     ' -- using the constant [ICE-Phase] density/specific-heat'
       return
     endif
 
@@ -125,8 +129,8 @@ contains
       if (code /= TAB_OK) call refuse(tablefile, trim(zone_label(m))//table_reason(code))
       code = check_table_columns(T, cp, rho, h, relative)
       if (code /= TAB_OK) call refuse(tablefile, trim(zone_label(m))//table_reason(code))
-      call check_ini_value(tablefile, 'density',       obj_condensed(m)%rho_al, rho)
-      call check_ini_value(tablefile, 'specific-heat', obj_condensed(m)%cs_al,  cp)
+      call check_ini_value(m, C_RHO, obj_condensed(m)%rho_al, rho)
+      call check_ini_value(m, C_CP,  obj_condensed(m)%cs_al,  cp)
 
       Tmin = nint(T(1))
       associate (mat => obj_condensed(m))
@@ -193,7 +197,6 @@ contains
     !  the scalars become Lv(298.15 K), the column's Mv and Cpv(boiling-temperature). A material that burns with
     !  combustion = direct takes the Lv column alone (load_direct_lv).
     subroutine load_vapour(m)
-      use ICE_Input_Registry, only: param_is_set
       integer, intent(in) :: m
       real(R8) :: lv(Ni), mv(Ni), cv(Ni), ps(Ni)
       integer  :: vcode
@@ -212,19 +215,20 @@ contains
       if (imv > 0)  mv = orion%block(m)%vars(imv,0:Ni-1,0,0)
       if (icpv > 0) cv = orion%block(m)%vars(icpv,0:Ni-1,0,0)
       if (ips > 0)  ps = orion%block(m)%vars(ips,0:Ni-1,0,0)
-      call check_vapour_key(m, 'latent-heat',          obj_condensed(m)%lv_al, lv, 'Lv')
-      call check_vapour_key(m, 'vapour-molar-mass',    obj_condensed(m)%Mv,    mv, 'Mv')
-      call check_vapour_key(m, 'vapour-specific-heat', obj_condensed(m)%cpv,   cv, 'Cpv')
-      if (any(lv /= 0._R8) .and. all(mv == 0._R8) .and. &
-          .not. (param_is_set(trim(codename)//'-Physics', 'vapour-molar-mass') .and. obj_condensed(m)%Mv /= 0._R8)) &
-        call refuse(tablefile, trim(zone_label(m))//'an Lv column without an Mv column needs vapour-molar-mass in ['// &
-                    trim(codename)//'-Physics] (the slope check and the evaporation models need the vapour molar mass)')
-      vcode = validate_vapour_columns(lv, mv, cv, ps, obj_condensed(m)%use_psat, Tmin, Tmin+Ni-1, &
-                                      obj_condensed(m)%Tboil, Ru, obj_condensed(m)%Mv)
-      if (vcode == VAP_ABSENT) then
-        if (mpi_is_root) write(*,'(A)') '   Lv, Mv, Cpv columns all zero: the ['//trim(codename)//'-Physics] values are used'
+      if (all(lv == 0._R8) .and. all(mv == 0._R8) .and. all(cv == 0._R8)) then
+        if (mpi_is_root) write(*,'(A)') '   Lv, Mv, Cpv columns all zero: the constants are used'
         return
       endif
+      if (.not. column_used(m, C_LV,  obj_condensed(m)%lv_al, lv, 'Lv'))  lv = 0._R8
+      if (.not. column_used(m, C_MV,  obj_condensed(m)%Mv,    mv, 'Mv'))  mv = 0._R8
+      if (.not. column_used(m, C_CPV, obj_condensed(m)%cpv,   cv, 'Cpv')) cv = 0._R8
+      if (any(lv /= 0._R8) .and. all(mv == 0._R8) .and. constant_source(C_MV, m) == FROM_NONE) &
+        call refuse(tablefile, trim(zone_label(m))//'an Lv column without an Mv column needs vapour-molar-mass in ['// &
+                    constant_section(C_MV)//'] or in the phase file (the slope check and the evaporation models need '// &
+                    'the vapour molar mass)')
+      vcode = validate_vapour_columns(lv, mv, cv, ps, obj_condensed(m)%use_psat, Tmin, Tmin+Ni-1, &
+                                      obj_condensed(m)%Tboil, Ru, obj_condensed(m)%Mv)
+      if (vcode == VAP_ABSENT) return    ! its one column, Cpv, is replaced by the constant (warned)
       if (vcode /= VAP_OK) call refuse(tablefile, trim(zone_label(m))//vapour_reason(vcode))
       line = ''
       associate (mat => obj_condensed(m))
@@ -252,7 +256,7 @@ contains
 
 
     !> The Lv column of a material that burns with combustion = direct: its latent heat, which the model takes at
-    !  the burning temperature. Malformed is refused, all zero is absent, beside latent-heat set non-zero is refused.
+    !  the burning temperature. Malformed is refused, all zero is absent, beside latent-heat is refused.
     subroutine load_direct_lv(m)
       integer, intent(in) :: m
       real(R8) :: lv(Ni)
@@ -265,7 +269,7 @@ contains
       lcode = validate_positive_column(lv)
       if (lcode == COL_ABSENT) return
       if (lcode /= COL_OK) call refuse(tablefile, trim(zone_label(m))//'Lv column: '//column_reason(lcode))
-      call check_vapour_key(m, 'latent-heat', obj_condensed(m)%lv_al, lv, 'Lv')
+      if (.not. column_used(m, C_LV, obj_condensed(m)%lv_al, lv, 'Lv')) return
       associate (mat => obj_condensed(m))
         allocate(mat%lv_tab(Tmin:Tmin+Ni-1), source=lv)
         mat%use_lv = .true.
@@ -285,7 +289,7 @@ contains
       ecode = validate_positive_column(ep)
       if (ecode == COL_ABSENT) return
       if (ecode /= COL_OK) call refuse(tablefile, trim(zone_label(m))//'Emissivity column: '//column_reason(ecode))
-      call check_vapour_key(m, 'emissivity', obj_condensed(m)%emiss, ep, 'Emissivity')
+      if (.not. column_used(m, C_EMISS, obj_condensed(m)%emiss, ep, 'Emissivity')) return
       ncut = count(ep > 1._R8)
       if (ncut > 0) then
         if (mpi_is_root) write(*,'(A)') ' [WARNING] [ICE::Load_Table] '//trim(tablefile)//', material '// &
@@ -300,20 +304,20 @@ contains
 
 
     !> The Conductivity and Viscosity columns of a material that runs liquid-conduction=P2T: malformed is refused,
-    !  all zero is absent, beside a non-zero k-liq or mu-liq is refused; on any other material they are not used.
+    !  all zero is absent, beside k-liq or mu-liq of input.ini is replaced; on any other material they are not used.
     subroutine load_liquid(m)
       integer, intent(in) :: m
-      call liquid_column(m, ikl, 'Conductivity', 'k-liq', obj_condensed(m)%kLiq, obj_condensed(m)%use_kl, &
+      call liquid_column(m, ikl, 'Conductivity', C_KLIQ, obj_condensed(m)%kLiq, obj_condensed(m)%use_kl, &
                          obj_condensed(m)%kl_tab)
-      call liquid_column(m, imu, 'Viscosity', 'mu-liq', obj_condensed(m)%muLiq, obj_condensed(m)%use_mul, &
+      call liquid_column(m, imu, 'Viscosity', C_MULIQ, obj_condensed(m)%muLiq, obj_condensed(m)%use_mul, &
                          obj_condensed(m)%mul_tab)
     end subroutine load_liquid
 
 
-    subroutine liquid_column(m, icol, name, key, token, used, tab)
-      integer,               intent(in)    :: m, icol
-      character(len=*),      intent(in)    :: name, key
-      real(R8),              intent(in)    :: token
+    subroutine liquid_column(m, icol, name, c, x, used, tab)
+      integer,               intent(in)    :: m, icol, c
+      character(len=*),      intent(in)    :: name
+      real(R8),              intent(in)    :: x
       logical,               intent(inout) :: used
       real(R8), allocatable, intent(inout) :: tab(:)
       real(R8) :: col(Ni)
@@ -328,41 +332,57 @@ contains
       ccode = validate_positive_column(col)
       if (ccode == COL_ABSENT) return
       if (ccode /= COL_OK) call refuse(tablefile, trim(zone_label(m))//name//' column: '//column_reason(ccode))
-      if (token /= 0._R8) call refuse(tablefile, trim(zone_label(m))//'INPUT/'//trim(ICE_phase_prefix)// &
-        'phase.txt, material '//trim(itoa(m))//' ('//trim(obj_condensed(m)%name)//'): '//key// &
-        ' given both on the material line and as a '//name//' column of the property table')
+      if (.not. column_used(m, c, x, col, name)) return
       allocate(tab(Tmin:Tmin+Ni-1), source=col)
       used = .true.
-      if (mpi_is_root) write(*,'(A)') '   '//key//' from the table ('//name//' column)'
+      if (mpi_is_root) write(*,'(A)') '   '//constant_key(c)//' from the table ('//name//' column)'
     end subroutine liquid_column
 
 
-    !> A vapour key set non-zero beside a non-zero column of the same quantity is refused; 0 leaves it to the table.
-    subroutine check_vapour_key(m, key, ini, col, name)
-      use ICE_Input_Registry, only: param_is_set
-      integer,          intent(in) :: m
-      character(len=*), intent(in) :: key, name
-      real(R8),         intent(in) :: ini, col(:)
+    !> True when the material takes the column, false when the column is zero or input.ini gives constant c, of value x,
+    !  in its place (warned). Refused: a latent heat or a molar mass of input.ini beside its column, which the Psat
+    !  column must agree with, and a constant of the phase file beside its column (ATLAS writes one or the other).
+    logical function column_used(m, c, x, col, name)
+      integer,          intent(in) :: m, c
+      real(R8),         intent(in) :: x, col(:)
+      character(len=*), intent(in) :: name
+      column_used = .false.
       if (all(col == 0._R8)) return
-      if (.not. (param_is_set(trim(codename)//'-Physics', key) .and. ini /= 0._R8)) return
-      call refuse(tablefile, trim(zone_label(m))//'['//trim(codename)//'-Physics] '//key//' = '//trim(rtoa(ini))// &
-                  ' is set and the table gives the '//name//' column (give 0 for this material or remove the key: '// &
-                  'the table owns the property)')
-    end subroutine check_vapour_key
+      select case (constant_source(c, m))
+      case (FROM_NONE)
+        column_used = .true.
+      case (FROM_PHASE)
+        call refuse(tablefile, trim(zone_label(m))//material_label(m)//': '//constant_key(c)//' is given both on '// &
+                    'the material line and as the '//name//' column of the property table: keep one, or give it in ['// &
+                    constant_section(c)//'] of input.ini')
+      case (FROM_INI)
+        if (c == C_LV .or. c == C_MV) call refuse(tablefile, trim(zone_label(m))//'['//constant_section(c)//'] '// &
+          constant_key(c)//' = '//trim(rtoa(x))//' is set and the table gives the '//name//' column, which its '// &
+          'other vapour columns go with: remove the key, or give - for this material')
+        if (mpi_is_root) write(*,'(A)') ' [WARNING] [ICE::Load_Table] material '//trim(itoa(m))//' ('// &
+          trim(obj_condensed(m)%name)//'): '//constant_key(c)//' is given by input.ini, ['//constant_section(c)// &
+          '] '//trim(rtoa(x))//', and by the '//name//' column of '//trim(tablefile)//': the value of input.ini is used'
+      end select
+    end function column_used
 
 
-    !> With a table, a set INI value must equal a constant column; against a varying one it is refused.
-    subroutine check_ini_value(file, key, ini, col)
-      use ICE_Input_Registry, only: param_is_set
-      character(len=*), intent(in) :: file, key
-      real(R8),         intent(in) :: ini, col(:)
-      if (.not. param_is_set(trim(codename)//'-Physics', key)) return
+    !> The density or the cp of input.ini beside a table must equal its constant column (warned): the initial condition
+    !  was made with the table's density, and the enthalpy column is the integral of its cp.
+    subroutine check_ini_value(m, c, ini, col)
+      integer,  intent(in) :: m, c
+      real(R8), intent(in) :: ini, col(:)
+      if (constant_source(c, m) /= FROM_INI) return
       if (any(col /= col(1))) then
-        call refuse(file, trim(zone_label(m))//'['//trim(codename)//'-Physics] '//key// &
-                    ' is set but the table''s column varies with T (remove the key: the table owns the property)')
+        call refuse(tablefile, trim(zone_label(m))//'['//constant_section(c)//'] '//constant_key(c)// &
+                    ' is set but the table''s column varies with T (remove the key, or give - for this material)')
       elseif (abs(ini - col(1)) > 1.e-9_R8*abs(col(1))) then
-        call refuse(file, trim(zone_label(m))//'['//trim(codename)//'-Physics] '//key//' = '//trim(rtoa(ini))// &
-                    ' differs from the table''s constant '//trim(rtoa(col(1)))//' (remove the key or make them equal)')
+        call refuse(tablefile, trim(zone_label(m))//'['//constant_section(c)//'] '//constant_key(c)//' = '// &
+                    trim(rtoa(ini))//' differs from the table''s constant '//trim(rtoa(col(1)))// &
+                    ' (remove the key or make them equal)')
+      elseif (mpi_is_root) then
+        write(*,'(A)') ' [WARNING] [ICE::Load_Table] material '//trim(itoa(m))//' ('//trim(obj_condensed(m)%name)// &
+          '): '//constant_key(c)//' is given by input.ini, ['//constant_section(c)//'], and by '//trim(tablefile)// &
+          ', with the same value'
       endif
     end subroutine check_ini_value
 

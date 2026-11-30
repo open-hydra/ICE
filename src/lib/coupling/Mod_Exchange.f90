@@ -127,7 +127,7 @@ contains
 
   !> Declares that material m generates nu kilograms of the material named `generated` for each kilogram it burns.
   !> The generated mass is born as drops of that material's family (birth_family), with the velocity and temperature
-  !> of the burning drops, each drop with the diameter d-gen of m's row in the models file. ICE running alone generates
+  !> of the burning drops, each drop with m's diameter d-gen. ICE running alone generates
   !> nothing: a coupler that knows the reaction (from the products file ATLAS writes) declares it. why is empty when
   !> the declaration is taken, else it says why it is not, and nothing is set.
   subroutine set_generation(m, generated, nu, why)
@@ -148,8 +148,8 @@ contains
       return
     endif
     if (.not. obj_condensed(m)%dGen > 0._R8) then
-      why = 'the row of '//trim(obj_condensed(m)%name)//' in the models file gives no d-gen, the diameter each '// &
-            'generated drop is born with'
+      why = trim(obj_condensed(m)%name)//' has no d-gen, the diameter each generated drop is born with: give it in '// &
+            '[ICE-Combustion] of input.ini, or in the phase file'
       return
     endif
     p = birth_family(generated, why)

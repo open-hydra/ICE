@@ -32,7 +32,7 @@ def write_bc(case, payload, code):
     rows = [h(1, 1, 1, 1, 400), h(NX, 1, 1, 2, code), '   ' + payload]
     rows += [h(i, 1, 1, 3, 400) for i in range(1, NX + 1)] + [h(i, 1, 1, 4, 400) for i in range(1, NX + 1)]
     rows += [h(i, 1, 1, 5, 0) for i in range(1, NX + 1)] + [h(i, 1, 1, 6, 0) for i in range(1, NX + 1)]
-    (case.dir / 'INPUT' / 'part-bc.txt').write_text('\n'.join(rows) + '\n')
+    (case.dir / 'INPUT' / 'bc.txt').write_text('\n'.join(rows) + '\n')
 
 
 def duct(name, payload, code, gas_u=None):

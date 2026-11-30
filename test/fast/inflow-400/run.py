@@ -107,7 +107,7 @@ def build(name, closure='MK', u=-U, cells=None, codes=None, inlet=None, ny=1, le
         p11, p22 = [100.0 * a for a in full], list(full)
         names = ['rho', 'u', 'v', 'w', 'P11', 'P12', 'P13', 'P22', 'P23', 'P33', 'T', 'n']
         fields = [rho, vel, zero, zero, p11, zero, zero, p22, zero, p22, temp, n]
-    write_mesh(work / 'INPUT/part-ic.tec', names, xn, yn, zn, fields, tilt)
+    write_mesh(work / 'INPUT/ic.tec', names, xn, yn, zn, fields, tilt)
     if gas_u is not None:
         c = len(full)
         write_tec(work / 'INPUT/gas.tec', ['rho', 'u', 'v', 'w', 'T', 'R', 'gam', 'k', 'mu', 'dt'], xn, yn, zn,
@@ -116,8 +116,8 @@ def build(name, closure='MK', u=-U, cells=None, codes=None, inlet=None, ny=1, le
     codes = codes or {1: 400, 2: 400, 3: 400, 4: 400, 5: 0, 6: 0}
     for m in range(1, levels + 1):
         r = 2 ** (m - 1)
-        bc(work / 'INPUT' / ('part-bc.txt' if m == 1 else 'part-bc%d.txt' % m), NX // r, max(ny // r, 1), codes, inlet)
-    (work / 'INPUT/part-phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+        bc(work / 'INPUT' / ('bc.txt' if m == 1 else 'bc%d.txt' % m), NX // r, max(ny // r, 1), codes, inlet)
+    (work / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
     numerics = {'time-scheme': 'RK2', 'cfl': 0.5, 'time-accurate': levels == 1,
                 'space-reconstruction': 'MUSCL', 'flux-limiter': 'vanleer'}
     if gas_u is not None:
@@ -126,8 +126,8 @@ def build(name, closure='MK', u=-U, cells=None, codes=None, inlet=None, ny=1, le
         'ICE-Parameters': {'iter-threshold': STEPS if levels == 1 else 10, 'time-threshold': 1e30, 'res-threshold': 0.0},
         'ICE-Numerics': numerics,
         'ICE-Family1': {'closure': closure},
-        'ICE-Physics': {'drag': 'Stokes' if gas_u is not None else 'NoDrag', 'heat-transfer': 'NoHeat',
-                        'density': RHO_AL, 'specific-heat': CS, 'emissivity': 0.0},
+        'ICE-Physics': {'drag': 'Stokes' if gas_u is not None else 'NoDrag', 'heat-transfer': 'NoHeat'},
+        'ICE-Phase': {'density': RHO_AL, 'specific-heat': CS},
         'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': 'tecplot ascii', 'shell-diter': 1000000000,
                    'sol-diter': 1000000000, 'res-diter': 1000000000},
     }

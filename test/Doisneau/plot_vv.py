@@ -1,7 +1,7 @@
 """V&V figures and metrics for the Doisneau crossing-jets cases.
 
-Run after `ctest --test-dir build` (it reads each case's OUTPUT/part-field.tec and
-OUTPUT/part-residual-history.dat) with
+Run after `ctest --test-dir build` (it reads each case's OUTPUT/field.tec and
+OUTPUT/residual-history.dat) with
     cd test/Doisneau && python3 plot_vv.py
 Writes transparent SVGs into docs/vv/images/ and prints the numbers quoted in the docs.
 The SVGs carry fixed ids and no date, so the same outputs give the same files with the same
@@ -115,7 +115,7 @@ def column_flux(x, y, f):
 
 def residuals(m):
     """The last density residual of a case and its range over the last 1000 iterations."""
-    h = np.loadtxt(HERE / m / 'OUTPUT' / 'part-residual-history.dat')
+    h = np.loadtxt(HERE / m / 'OUTPUT' / 'residual-history.dat')
     last = h[h[:, 0] > h[-1, 0] - 1000, 2]
     return (f'residual at {h[-1, 0]:.0f} {h[-1, 2]:.1e}'
             f' (last 1000 iterations {last.min():.1e}..{last.max():.1e})')
@@ -131,7 +131,7 @@ def where(mask, xc, yc):
 
 
 def crossing_jets():
-    models = {m: read_zones(HERE / m / 'OUTPUT' / 'part-field.tec')[0] for m in ('MK', 'IG', 'AG')}
+    models = {m: read_zones(HERE / m / 'OUTPUT' / 'field.tec')[0] for m in ('MK', 'IG', 'AG')}
     x, y, _ = models['IG']
     free = exact_free(x, y)
     exact = {'MK': exact_sticky(x, y), 'IG': free, 'AG': free}
@@ -155,7 +155,7 @@ def crossing_jets():
           f' | largest mirror asymmetry {a[k]:.1e}, rows {r - n + k + 1} and {r + n - k + 1}')
 
     # AG: the crossing, the two bands beside it, and the populated cells whose pressure tensor is at the floor
-    names = cell_variables(HERE / 'AG' / 'OUTPUT' / 'part-field.tec')
+    names = cell_variables(HERE / 'AG' / 'OUTPUT' / 'field.tec')
     f = models['AG'][2]
     rho, dia = f[0], free > 0.199
     band = (rho > 0.15) & ~dia
@@ -219,8 +219,8 @@ def density_profiles(x, y, xc, yc, exact, models):
 
 
 def chimera():
-    xr, yr, ref = read_zones(HERE / 'IG' / 'OUTPUT' / 'part-field.tec')[0]
-    blocks = read_zones(HERE / 'IG-chimera' / 'OUTPUT' / 'part-field.tec')
+    xr, yr, ref = read_zones(HERE / 'IG' / 'OUTPUT' / 'field.tec')[0]
+    blocks = read_zones(HERE / 'IG-chimera' / 'OUTPUT' / 'field.tec')
     xrc = 0.5 * (xr[1:] + xr[:-1])
     Fref, _ = column_flux(xr, yr, ref)
 

@@ -175,7 +175,7 @@ def closed_form(x, Tg=600.0, T0=T_IN, h=N.HF):
 # ---------------------------------------------------------------------------
 
 def stream(label, nx, Tg, phase=N.PHASE, closure='MK', order='first-order', T0=T_IN, ic=None, lx=LX, u=U_IN,
-           gp=GP, iters=None, cfl=0.8, rk='RK2', pic=None):
+           gp=GP, iters=None, cfl=0.8, rk='RK2', pic=None, solid='on'):
     """The steady stream; ic = (rho, T) of the initial content (the inlet state by default), pic its pseudo-pressure
     (IG, AG; scaled with the content by default)."""
     case = Case(WORK / label.lower(), nx=nx, Lx=lx)
@@ -191,6 +191,7 @@ def stream(label, nx, Tg, phase=N.PHASE, closure='MK', order='first-order', T0=T
     case.phase(phase)
     limiter = 'vanleer' if order == 'MUSCL' else 'none'
     case.ini(iters=iters or 20 * nx, cfl=cfl, rk=rk, drag='NoDrag', heat='Stokes', rho_al=N.RHO_M, cs=N.CL,
+             physics={'solidification': solid},
              reconstruction=order, limiter=limiter, numerics={'time-accurate': False}, closures=(closure,))
     return case
 
@@ -222,12 +223,12 @@ def stream2(label, nx, Tg, split, ranks=1, **kw):
     case = stream(label, nx, Tg, **kw)
     assert case.ny == 1 and 0 < split < nx
     xs = (case.xn[:split + 1], case.xn[split:])
-    for name, zone in (('part-ic.tec', 'CD'), ('gas.tec', 'GAS')):
+    for name, zone in (('ic.tec', 'CD'), ('gas.tec', 'GAS')):
         one = read_solution(case.dir / 'INPUT' / name)
         write_tec_blocks(case.dir / 'INPUT' / name, one['names'],
                          [(xs[0], case.yn, case.zn, [v[:split] for v in one['var']], 'B1-' + zone),
                           (xs[1], case.yn, case.zn, [v[split:] for v in one['var']], 'B2-' + zone)])
-    inlet = (case.dir / 'INPUT/part-bc.txt').read_text().splitlines()[1]
+    inlet = (case.dir / 'INPUT/bc.txt').read_text().splitlines()[1]
     rows = []
     for b, n in ((1, split), (2, nx - split)):
         def rec(i, f, code, b=b):
@@ -238,7 +239,7 @@ def stream2(label, nx, Tg, split, ranks=1, **kw):
             rows += [rec(1, 1, 101), '%8d%8d%8d%8d%8d%8d%8d%8d%8d' % (1, split, 1, 1, 2, 1, 0, 0, 1), rec(n, 2, 400)]
         rows += [rec(i, f, 400) for f in (3, 4) for i in range(1, n + 1)]
         rows += [rec(i, f, 0) for f in (5, 6) for i in range(1, n + 1)]
-    (case.dir / 'INPUT/part-bc.txt').write_text('\n'.join(rows) + '\n')
+    (case.dir / 'INPUT/bc.txt').write_text('\n'.join(rows) + '\n')
     case.run = lambda threads=1: run_blocks(case, ranks)
     return case
 
@@ -254,7 +255,7 @@ def run_blocks(case, ranks):
             raise RuntimeError('ICE failed (exit %d) in %s - see log and err there' % (rc, case.dir))
     else:
         run_ice(case.dir)
-    zones = [read_solution(case.dir / 'OUTPUT/part-field.tec', zone=z) for z in (0, 1)]
+    zones = [read_solution(case.dir / 'OUTPUT/field.tec', zone=z) for z in (0, 1)]
     return {'time': zones[0]['time'], 'nx': zones[0]['nx'] + zones[1]['nx'], 'ny': 1, 'names': zones[0]['names'],
             'var': [a + b for a, b in zip(zones[0]['var'], zones[1]['var'])]}
 
@@ -283,14 +284,14 @@ def against_recursion(rep, label, cs, rec, tolT, tolf=1.0e-9):
 def o0(rep):
     for closure in ('MK', 'IG'):
         label = 'O0-%s' % closure
-        print('   %s every cell liquid (T-melt 200 K), MUSCL nx = 120, against the same case without tokens' % label)
+        print('   %s every cell liquid (T-melt 200 K), MUSCL nx = 120, against the same case without solidification' % label)
         runs = {}
-        for tag, phase in (('plain', 'A 1'),
-                           ('solid', 'A 1 solidification=on T-melt=200 T-nuc=100 h-fus=1.07e6 cp-solid=600')):
-            case = stream('%s-%s' % (label, tag), 120, 600.0, phase=phase, closure=closure, order='MUSCL')
+        line = 'A 1 T-melt=200 T-nuc=100 h-fus=1.07e6 cp-solid=600'
+        for tag, solid in (('plain', 'off'), ('solid', 'on')):
+            case = stream('%s-%s' % (label, tag), 120, 600.0, phase=line, closure=closure, order='MUSCL', solid=solid)
             if N.attempt(rep, '%s %s' % (label, tag), case) is None:
                 return
-            runs[tag] = (case.dir / 'OUTPUT/part-field.tec').read_text()
+            runs[tag] = (case.dir / 'OUTPUT/field.tec').read_text()
         nb, nc = len(N.LAYOUT[closure]), 120
         def tokens(text):
             # The values after the zone header: the data set auxiliary data records (the counters of a restart) are not
@@ -399,7 +400,7 @@ def o3b(rep):
 
 
 def o4(rep):
-    phase = 'A 1 solidification=on h-fus=4e5 cp-solid=600'
+    phase = 'A 1 T-melt=2327 h-fus=4e5 cp-solid=600'
     for closure in ('MK', 'IG'):
         for nx in (120, 240):
             label = 'O4-%s-%d' % (closure, nx)
@@ -429,7 +430,7 @@ def finite_run(rep, label, case):
         return None
     if sol is None:
         return None
-    body = (case.dir / 'OUTPUT/part-field.tec').read_text().split('ZONE', 1)[1].split('\n', 1)[1]
+    body = (case.dir / 'OUTPUT/field.tec').read_text().split('ZONE', 1)[1].split('\n', 1)[1]
     if re.search(r'nan|inf', body, re.IGNORECASE) or len(sol['var']) != len(sol['names']):
         rep.check(False, '%s: the output holds a value that is not finite' % label)
         return None
@@ -444,7 +445,7 @@ def o4u(rep):
               'content and at the inlet\'s 1e-6' % label)
         sols = {}
         for tag, pic in (('scaled', None), ('unscaled', N.PSEUDO)):
-            case = stream('%s-%s' % (label, tag), nx, 3000.0, phase='A 1', closure=closure, T0=1500.0,
+            case = stream('%s-%s' % (label, tag), nx, 3000.0, phase='A 1', solid='off', closure=closure, T0=1500.0,
                           ic=(RHO_E, 1500.0), iters=40 * nx + 1, pic=pic)
             sols[tag] = finite_run(rep, '%s %s' % (label, tag), case)
         if None in sols.values():
@@ -476,7 +477,7 @@ def o5(rep):
     except RuntimeError as exc:
         rep.check(False, 'O5 restart: %s' % exc)
         return
-    cs = cells(read_solution(case.dir / 'OUTPUT/part-field.tec'))
+    cs = cells(read_solution(case.dir / 'OUTPUT/field.tec'))
     ctrl = steady(rep, 'O5-control', stream, nx=120, Tg=1000.0, cfl=0.4)
     rec = recursion(120, 1000.0, T_IN)
     print('       restart: front cell %s, exit %.4f K (fresh 1000 K recursion %s, %.4f K)'

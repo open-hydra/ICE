@@ -66,9 +66,9 @@ if abs(ps - 0.30313) > 1e-5 or abs(us - 0.92745) > 1e-5:
     fail('exact solver self-test: p* = %.6f, u* = %.6f against Toro 0.30313, 0.92745' % (ps, us))
 
 try:
-    I, J, K, t, v = read_field(os.path.join(HERE, 'OUTPUT', 'part-field.tec'))
+    I, J, K, t, v = read_field(os.path.join(HERE, 'OUTPUT', 'field.tec'))
 except (OSError, StopIteration, ValueError) as e:
-    fail('no readable OUTPUT/part-field.tec: %s' % e)
+    fail('no readable OUTPUT/field.tec: %s' % e)
 if len(v) != 12:
     fail('expected the 12 AG variables, read %d' % len(v))
 if not all(np.isfinite(a).all() for a in v):

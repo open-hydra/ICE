@@ -61,7 +61,7 @@ ice_fast_run() {
 # ice_fast_compare <dir-a> <dir-b> <label-a> <label-b>
 ice_fast_compare() {
   local a=$1 b=$2 la=$3 lb=$4
-  local f=OUTPUT/part-field.tec
+  local f=OUTPUT/field.tec
 
   if [[ ! -s $a/$f || ! -s $b/$f ]]; then
     echo "[fast] FAIL: the solver produced no $f (see $a/log, $b/log)"

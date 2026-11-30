@@ -30,7 +30,7 @@ def cc(X, Y, Z):                              # cell centres from the 8 nodes
     m = lambda A: 0.125*(A[:-1,:-1,:-1]+A[1:,:-1,:-1]+A[:-1,1:,:-1]+A[1:,1:,:-1]+A[:-1,:-1,1:]+A[1:,:-1,1:]+A[:-1,1:,1:]+A[1:,1:,1:])
     return m(X), m(Y), m(Z)
 def read_field(path):
-    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE part-field.tec; its data set
+    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE field.tec; its data set
     auxiliary data records (DATASETAUXDATA, the counters of a restart) hold no field value and are skipped"""
     import re
     L = open(path).read().split('\n'); zi = next(i for i, l in enumerate(L) if 'ZONE' in l)
@@ -56,13 +56,13 @@ if __name__ == '__main__':
     xc, yc, zc = cc(X, Y, Z)
     rho = 1.0 + 4.0*(np.sqrt(yc**2 + zc**2)/R)**2
     n = rho / (4.0/3.0*math.pi*Rp**3*rho_m)              # consistent with Rp: the solver recomputes Rp from rho and n
-    write_tec('INPUT/part-ic.tec', ['x','y','z','rho','u','v','w','T','n'], X, Y, Z,
+    write_tec('INPUT/ic.tec', ['x','y','z','rho','u','v','w','T','n'], X, Y, Z,
               [rho, u0*one, 0*one, 0*one, T0*one, n])
     # 402 payload: mass flux rho*u of the row, speed, direction along the face normal, T, radius.
     # Full precision: the inlet ghost density is massflux/speed, and 7 digits would move the rows by 1e-7
     inlet = lambda f, i, j, k: '%.16E %.16E normal, normal, %.16E %.16E' % (rho[0, j-1, k-1]*u0, u0, T0, Rp)
-    write_bc('INPUT/part-bc.txt', shp[0], shp[1], shp[2],
+    write_bc('INPUT/bc.txt', shp[0], shp[1], shp[2],
              {1: 402, 2: 400, 3: 300, 4: 300, 5: 200, 6: 200}, inlet)
-    with open('INPUT/part-phase.txt', 'w') as f:
+    with open('INPUT/phase.txt', 'w') as f:
         f.write('condensed-dispersed phase\nA 1\n')
     write_tec('MESH/mesh.tec', ['x','y','z'], X, Y, Z, [])

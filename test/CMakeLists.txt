@@ -100,7 +100,7 @@ ice_add_verification(TauLimit          J-tau-limit         "fast;verification;so
 ice_add_verification(PropertiesTable   K-properties-table  "fast;verification;sources")
 
 # Several materials: the phase file maps the families onto materials, each with its own
-# table zone, model tokens and inlet records, against each material's own oracle.
+# table zone, models, constants and inlet records, against each material's own oracle.
 ice_add_verification(Materials         L-materials         "fast;verification;sources")
 
 # Solidification: a closed cell through supercooling, recalescence, the plateau, the solid and melting at T-melt, against
@@ -117,6 +117,10 @@ ice_add_verification(DropHeating       M-drop-heating      "fast;verification;so
 # combustion = direct (Gallier and Godfroy 2009): drops burning at their boiling temperature in a closed cell on the
 # D^2 law down to the residue, the residue's heating, an ignition from below, the IG and AG closures, and the refusals
 ice_add_verification(DirectCombustion  P-direct-combustion "fast;verification;sources;phase-change")
+
+# Water drops in a steady column of air: the wet-bulb drop on the d-squared law, a spray with slip, freezing through
+# supercooling, the plateau and the ice, evaporation then freezing, and the two models on two materials in one run
+ice_add_verification(WaterColumn       Q-water-column      "fast;verification;sources;transport;phase-change")
 
 # Eulerian transport against free advection, with a grid-refinement study
 ice_add_verification(SineAdvection     C-advection-sine    "fast;verification;transport")

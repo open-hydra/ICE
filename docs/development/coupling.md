@@ -66,8 +66,8 @@ if (p == 0) error stop why
 
 ICE refuses a declaration it cannot honour, and `why` says why in a sentence. A birth adds drops of one diameter, so
 the receiving family must use the `MK` closure. Its material must neither evaporate nor burn, and it must have one
-family only. The burning material's row of the models file must give `d-gen`, the diameter each generated drop is
-born with. ICE running alone declares nothing, so it generates no mass.
+family only. The burning material must have `d-gen` (`input.ini` or the phase file), the diameter each generated
+drop is born with. ICE running alone declares nothing, so it generates no mass.
 
 ## One coupled step
 

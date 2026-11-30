@@ -123,7 +123,7 @@ again, and the run lasts until `CEM` has lost 10 % of its mass ($1.2\times10^{-4
 ### `Psat` from the property table { #psat-from-the-property-table }
 
 The droplet material is written as a
-[property table](../../user/properties.md#the-property-table) on 250 to 450 K with a
+[property table](../../user/reference/phase-format.md#the-property-table) on 250 to 450 K with a
 `Psat` column, which replaces Clausius-Clapeyron. A specific heat of $10^{16}$ holds $T_p$ on
 the 300 K row to $6\times10^{-11}$ K, so the interpolation between rows never enters. The
 reference is the integrated `CEM` ODE with $p_{sat}$ read from the table as written.

@@ -70,16 +70,16 @@ def build(name, closure, xn, yn, zn, nodes, codes, odd):
         p23 = s if odd else zero
         cells = [one, zero, v, w, one, p12, p13, one, p23, one, [300.0] * (nx * ny), n]
     if nodes is None:
-        write_tec(work / 'INPUT/part-ic.tec', names, xn, yn, zn, cells)
+        write_tec(work / 'INPUT/ic.tec', names, xn, yn, zn, cells)
     else:
-        write_nodes(work / 'INPUT/part-ic.tec', names, nodes, cells)
-    bc(work / 'INPUT/part-bc.txt', nx, ny, codes)
-    (work / 'INPUT/part-phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+        write_nodes(work / 'INPUT/ic.tec', names, nodes, cells)
+    bc(work / 'INPUT/bc.txt', nx, ny, codes)
+    (work / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
     write_ini(work / 'input.ini', {
         'ICE-Parameters': {'iter-threshold': STEPS, 'res-threshold': 0},
         'ICE-Numerics': {'time-scheme': 'RK2', 'cfl': 0.8, 'dt-max': 1e3, 'time-accurate': False,
                          'space-reconstruction': 'MUSCL', 'flux-limiter': 'vanleer'},
-        'ICE-Physics': {'density': 2000.0, 'specific-heat': 1000.0},
+        'ICE-Phase': {'density': 2000.0, 'specific-heat': 1000.0},
         'ICE-Family1': {'closure': closure},
         'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': 'tecplot ascii', 'shell-diter': STEPS}})
     return work
@@ -122,7 +122,7 @@ def main():
         rc, log = run(work)
         if not r.check(rc == 0, 'slab %s: the run ends normally (exit %d)' % (closure, rc)):
             continue
-        sol = read_solution(work / 'OUTPUT/part-field.tec')
+        sol = read_solution(work / 'OUTPUT/field.tec')
         r.check(largest(sol, slots) == 0.0, 'slab %s: %s zero in every cell' % (closure, ', '.join(slots)))
         r.check(largest(sol, ['u', 'v']) < 1e-10, 'slab %s: the cloud stays at rest (|u|, |v| %.1e m/s)'
                 % (closure, largest(sol, ['u', 'v'])))
@@ -132,7 +132,7 @@ def main():
                  {1: 300, 2: 300, 3: 300, 4: 300, 5: 300, 6: 300}, 'vw')
     rc, log = run(work)
     if r.check(rc == 0, 'tube: the run ends normally (exit %d)' % rc):
-        sol = read_solution(work / 'OUTPUT/part-field.tec')
+        sol = read_solution(work / 'OUTPUT/field.tec')
         r.check(largest(sol, ['v', 'w']) == 0.0, 'tube: v and w zero in every cell')
         r.check('1-D mesh with mirror j and k faces: v and w' in log, 'tube: the warning names v and w')
 

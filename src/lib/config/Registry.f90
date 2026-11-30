@@ -5,8 +5,10 @@ module ICE_Input_Registry
   private
 
   integer, parameter :: TYPE_INT=1, TYPE_REAL=2, TYPE_LOG=3, TYPE_STR=4
+  !> A constant with one value per material: it has no target variable, its text is read by ICE_Material_Constants
+  integer, parameter, public :: TYPE_MATERIAL=5
 
-  public :: registry_t, Validate_Registry, param_is_set, Save_Values, Restore_Values
+  public :: registry_t, Validate_Registry, param_text, Check_Rule, Save_Values, Restore_Values
 
   !--------------------------------------------------------
   ! Value container (typed pointers)
@@ -31,8 +33,7 @@ module ICE_Input_Registry
     character(len=:), allocatable :: allowed
     logical :: required = .false.
     logical :: is_set   = .false.
-    logical :: per_material = .false.   ! may hold one value per material (Setup_Materials reads them)
-    logical :: multi        = .false.   ! holds several values: the scalar target keeps its default
+    logical :: per_material = .false.   ! a string that may hold one word per material
     logical :: unread       = .false.   ! in input.ini with a value that does not read as its type (Load_Ini)
     character(len=:), allocatable :: text   ! the value as written in input.ini, when the key is there (Load_Ini)
     integer :: type_id  = 0
@@ -54,6 +55,7 @@ module ICE_Input_Registry
     procedure :: add_string
     procedure :: add_int_array
     procedure :: add_real_array
+    procedure :: add_material
     generic   :: add => add_int, add_real, add_logical, add_string, &
                         add_int_array, add_real_array
     procedure :: generate_markdown
@@ -71,7 +73,7 @@ module ICE_Input_Registry
     character(len=:), allocatable :: s
     integer,  allocatable :: iarr(:)
     real(R8), allocatable :: rarr(:)
-    logical :: is_set = .false., multi = .false., unread = .false., has_text = .false.
+    logical :: is_set = .false., unread = .false., has_text = .false.
     character(len=:), allocatable :: text
   end type
 
@@ -120,12 +122,11 @@ contains
     read(default,*) var
   end subroutine add_int
 
-  subroutine add_real(this, section, name, var, default, desc, allowed, required, per_material)
+  subroutine add_real(this, section, name, var, default, desc, allowed, required)
     class(registry_t), intent(inout) :: this
     character(*),      intent(in)    :: section, name, default, desc, allowed
     logical,           intent(in)    :: required
     real(R8), target,  intent(inout) :: var
-    logical, optional, intent(in)    :: per_material
     integer :: n
     call ensure_space(this)
     this%size = this%size + 1 ; n = this%size
@@ -137,7 +138,6 @@ contains
     this%params(n)%required    = required
     this%params(n)%type_id     = TYPE_REAL
     this%params(n)%value%r    => var
-    if (present(per_material)) this%params(n)%per_material = per_material
     ! No default: the target keeps the value it holds until the INI sets the key
     if (len_trim(default) > 0) read(default,*) var
   end subroutine add_real
@@ -161,11 +161,12 @@ contains
     read(default,*) var
   end subroutine add_logical
 
-  subroutine add_string(this, section, name, var, default, desc, allowed, required)
+  subroutine add_string(this, section, name, var, default, desc, allowed, required, per_material)
     class(registry_t), intent(inout) :: this
     character(*),      intent(in)    :: section, name, default, desc, allowed
     logical,           intent(in)    :: required
     character(len=*), target, intent(inout) :: var
+    logical, optional, intent(in)    :: per_material
     integer :: n
     call ensure_space(this)
     this%size = this%size + 1 ; n = this%size
@@ -177,6 +178,7 @@ contains
     this%params(n)%required    = required
     this%params(n)%type_id     = TYPE_STR
     this%params(n)%value%s    => var
+    if (present(per_material)) this%params(n)%per_material = per_material
     var = default
   end subroutine add_string
 
@@ -219,33 +221,34 @@ contains
     read(default,*) defval ; var(:) = defval
   end subroutine add_real_array
 
-  !> True when the INI gave a value for this key (false for a key never registered).
-  logical function param_is_set(section, name)
-    character(*), intent(in) :: section, name
-    integer :: i
-    param_is_set = .false.
-    do i = 1, reg%size
-      if (reg%params(i)%section == section .and. reg%params(i)%name == name) then
-        param_is_set = reg%params(i)%is_set
-        return
-      end if
-    end do
-  end function param_is_set
+  !> A constant with one value per material, each a real that keeps the rule of allowed, or - (left to the phase file or
+  !  the property table). Never required here: what a material needs depends on its models (Setup_Materials).
+  subroutine add_material(this, section, name, desc, allowed)
+    class(registry_t), intent(inout) :: this
+    character(*),      intent(in)    :: section, name, desc, allowed
+    integer :: n
+    call ensure_space(this)
+    this%size = this%size + 1 ; n = this%size
+    this%params(n)%section     = section
+    this%params(n)%name        = name
+    this%params(n)%description = desc
+    this%params(n)%default_str = ''
+    this%params(n)%allowed     = allowed
+    this%params(n)%type_id     = TYPE_MATERIAL
+  end subroutine add_material
 
-  !> True when another entry with the same real target (a key and its alias) was set by the INI.
-  logical function set_by_alias(i)
-    integer, intent(in) :: i
-    integer :: j
-    set_by_alias = .false.
-    do j = 1, reg%size
-      if (j == i .or. .not. reg%params(j)%is_set) cycle
-      if (.not. associated(reg%params(j)%value%r)) cycle
-      if (associated(reg%params(j)%value%r, reg%params(i)%value%r)) then
-        set_by_alias = .true.
-        return
-      end if
+  !> The text input.ini gives for this key, '' when it gives none (or the key was never registered).
+  function param_text(section, name) result(text)
+    character(*), intent(in) :: section, name
+    character(len=:), allocatable :: text
+    integer :: i
+    text = ''
+    do i = 1, reg%size
+      if (reg%params(i)%section /= section .or. reg%params(i)%name /= name) cycle
+      if (reg%params(i)%is_set .and. allocated(reg%params(i)%text)) text = reg%params(i)%text
+      return
     end do
-  end function set_by_alias
+  end function param_text
 
   !> The first error of the values read, '' when there is none. A key whose value does not read
   !  as its type (Load_Ini) comes first, then a required key not set, then a real given in
@@ -253,8 +256,9 @@ contains
   !  a bound such as > 0; gfortran reads 1e999 as an infinity), then the rule of the column
   !  Allowed: a bound (> x, >= x, < x, <= x) or an interval (in (a, b), [ or ] for an end that
   !  belongs to it) on a number and on each value of a list of numbers, a list of names for a
-  !  string, logical for a logical. A rule of another form is an error of the registry itself,
-  !  so that no rule is skipped in silence.
+  !  string (each of its words, when it may hold one per material), logical for a logical. Each
+  !  value of a material constant is - or a finite real that keeps the rule. A rule of another
+  !  form is an error of the registry itself, so that no rule is skipped in silence.
   function Validate_Registry() result(out)
     use ICE_Finite_m, only: Not_Finite
     character(len=1024) :: out
@@ -271,8 +275,13 @@ contains
         out = "[ERROR] Required parameter not set: "//trim(reg%params(i)%name)
         return
       end if
-      ! An unset key keeps its default; the values of a per-material list are Setup_Materials'
-      if (reg%params(i)%is_set .and. .not. reg%params(i)%multi) then
+      if (reg%params(i)%type_id == TYPE_MATERIAL) then
+        call validate_material(i, out)
+        if (out /= "") return
+        cycle
+      end if
+      ! An unset key keeps its default
+      if (reg%params(i)%is_set) then
         if (associated(reg%params(i)%value%r)) then
           if (Not_Finite(reg%params(i)%value%r)) then
             out = "[ERROR] "//Key_And_Value(i)//": the value is not a finite real number"
@@ -293,13 +302,13 @@ contains
       if (associated(reg%params(i)%value%iarr)) then
         do k = 1, size(reg%params(i)%value%iarr)
           val = real(reg%params(i)%value%iarr(k), R8)
-          call validate_numeric(reg%params(i)%name, val, reg%params(i)%allowed, out)
+          call Check_Rule(reg%params(i)%name, val, reg%params(i)%allowed, out)
           if (out /= "") exit
         end do
       else if (associated(reg%params(i)%value%rarr)) then
         do k = 1, size(reg%params(i)%value%rarr)
           val = reg%params(i)%value%rarr(k)
-          call validate_numeric(reg%params(i)%name, val, reg%params(i)%allowed, out)
+          call Check_Rule(reg%params(i)%name, val, reg%params(i)%allowed, out)
           if (out /= "") exit
         end do
       end if
@@ -315,20 +324,22 @@ contains
       case(TYPE_INT)
         if (.not. associated(reg%params(i)%value%i)) cycle
         val = real(reg%params(i)%value%i, R8)
-        call validate_numeric(reg%params(i)%name, val, reg%params(i)%allowed, out)
+        call Check_Rule(reg%params(i)%name, val, reg%params(i)%allowed, out)
         if (out /= "") return
       case(TYPE_REAL)
         if (.not. associated(reg%params(i)%value%r)) cycle
-        if (reg%params(i)%multi) cycle   ! each value is checked by Setup_Materials
         if (.not. reg%params(i)%is_set .and. len_trim(reg%params(i)%default_str) == 0) cycle   ! no default, not given
-        if (set_by_alias(i)) cycle   ! checked under the name given; Setup_Materials refuses both names
         val = reg%params(i)%value%r
-        call validate_numeric(reg%params(i)%name, val, reg%params(i)%allowed, out)
+        call Check_Rule(reg%params(i)%name, val, reg%params(i)%allowed, out)
         if (out /= "") return
       case(TYPE_STR)
         if (.not. associated(reg%params(i)%value%s)) cycle
         if (trim(reg%params(i)%value%s) == "") cycle
-        call validate_string(reg%params(i)%name, reg%params(i)%value%s, reg%params(i)%allowed, out)
+        if (reg%params(i)%per_material) then
+          call validate_words(reg%params(i)%name, reg%params(i)%value%s, reg%params(i)%allowed, out)
+        else
+          call validate_string(reg%params(i)%name, reg%params(i)%value%s, reg%params(i)%allowed, out)
+        end if
         if (out /= "") return
       case(TYPE_LOG)
         ! FiNeR takes a logical only as a logical (Load_Ini marks any other value): nothing is
@@ -345,7 +356,7 @@ contains
   end function Validate_Registry
 
   !> A copy of every parameter's value, whatever its type, and of the fields Load_Ini writes
-  !  (is_set, multi, unread, text): Restore_Values puts every parameter back as it was here.
+  !  (is_set, unread, text): Restore_Values puts every parameter back as it was here.
   !  Taken before input.ini is read again during the run (Read_Inifile_Runtime).
   subroutine Save_Values()
     integer :: i
@@ -361,7 +372,6 @@ contains
       if (associated(reg%params(i)%value%iarr)) saved(i)%iarr = reg%params(i)%value%iarr
       if (associated(reg%params(i)%value%rarr)) saved(i)%rarr = reg%params(i)%value%rarr
       saved(i)%is_set   = reg%params(i)%is_set
-      saved(i)%multi    = reg%params(i)%multi
       saved(i)%unread   = reg%params(i)%unread
       saved(i)%has_text = allocated(reg%params(i)%text)
       if (saved(i)%has_text) saved(i)%text = reg%params(i)%text
@@ -381,7 +391,6 @@ contains
       if (associated(reg%params(i)%value%iarr)) reg%params(i)%value%iarr = saved(i)%iarr
       if (associated(reg%params(i)%value%rarr)) reg%params(i)%value%rarr = saved(i)%rarr
       reg%params(i)%is_set = saved(i)%is_set
-      reg%params(i)%multi  = saved(i)%multi
       reg%params(i)%unread = saved(i)%unread
       if (allocated(reg%params(i)%text)) deallocate(reg%params(i)%text)
       if (saved(i)%has_text) reg%params(i)%text = saved(i)%text
@@ -442,7 +451,7 @@ contains
   !> The rule of a number, read from its start: a bound (> x, >= x, < x, <= x) or an interval,
   !  in (a, b), where ( and ) leave the end out and [ and ] take it in. A rule of another form,
   !  or whose numbers do not read, is an error of the registry itself.
-  subroutine validate_numeric(name, val, rule, out)
+  subroutine Check_Rule(name, val, rule, out)
     character(*), intent(in)    :: name, rule
     real(R8),     intent(in)    :: val
     character(*), intent(inout) :: out
@@ -489,7 +498,52 @@ contains
     else if (.not. ok) then
       out = "[ERROR] "//trim(name)//" must be "//r
     end if
-  end subroutine validate_numeric
+  end subroutine Check_Rule
+
+  !> Each value of the material constant i, when input.ini gives it.
+  subroutine validate_material(i, out)
+    use ICE_Fields_m, only: next_field, read_real
+    integer,      intent(in)    :: i
+    character(*), intent(inout) :: out
+    character(len=256) :: field
+    real(R8) :: x
+    integer  :: k, kn
+    logical  :: ok
+    if (.not. reg%params(i)%is_set .or. .not. allocated(reg%params(i)%text)) return
+    k = 1
+    do
+      call next_field(reg%params(i)%text, k, field, kn); k = kn
+      if (len_trim(field) == 0) return
+      if (trim(field) == '-') cycle
+      call read_real(field, x, ok)
+      if (.not. ok) then
+        out = "[ERROR] "//Key_And_Value(i)//": "//trim(field)//" is not a finite real number, nor - (left to the "// &
+              "phase file or the property table)"
+        return
+      end if
+      call Check_Rule(reg%params(i)%name, x, reg%params(i)%allowed, out)
+      if (out /= "") then
+        out = trim(out)//" ("//Key_And_Value(i)//"; - leaves a value to the phase file or the property table)"
+        return
+      end if
+    end do
+  end subroutine validate_material
+
+  !> validate_string on each word of a value that may hold one per material.
+  subroutine validate_words(name, value, allowed, out)
+    use ICE_Fields_m, only: next_field
+    character(*), intent(in)    :: name, value, allowed
+    character(*), intent(inout) :: out
+    character(len=256) :: field
+    integer :: k, kn
+    k = 1
+    do
+      call next_field(value, k, field, kn); k = kn
+      if (len_trim(field) == 0) return
+      call validate_string(name, trim(field), allowed, out)
+      if (out /= "") return
+    end do
+  end subroutine validate_words
 
   subroutine validate_string(name, value, allowed, out)
     character(*), intent(in)    :: name, value, allowed

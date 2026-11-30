@@ -1,11 +1,11 @@
 """Fast test: a restart goes on from the time of the solution it reads.
 
   tecplot-steady  a 1-D stream carrying a density wave (MK, MUSCL, RK2), steady: run A of N = 20 iterations
-                  writes part-field.tec, restart B (newrun = false) of n = 10 iterations reads it. B's rows of
-                  part-residual-history.dat are the iterations N + 1 .. N + n, and the solution time of its
-                  part-field.tec is -(N + n): a steady solution holds minus its global iteration count. RED when
+                  writes field.tec, restart B (newrun = false) of n = 10 iterations reads it. B's rows of
+                  residual-history.dat are the iterations N + 1 .. N + n, and the solution time of its
+                  field.tec is -(N + n): a steady solution holds minus its global iteration count. RED when
                   the restart takes the time with its sign for the count: B goes on from iteration -N.
-  vtk-steady      the same with sol-format = vtk raw: B reads OUTPUT/part-field.vtm and the block files it lists
+  vtk-steady      the same with sol-format = vtk raw: B reads OUTPUT/field.vtm and the block files it lists
                   in OUTPUT/vtk/; rows N + 1 .. N + n, the TIME of B's solution -(N + n).
   vtk-transient   time-accurate, vtk raw: B goes on in time from the TIME of A's solution and with its global
                   iteration count (CYCLE): B's rows are the iterations N + 1 .. N + n, its first row's time is
@@ -45,9 +45,9 @@ def set_keys(case, **keys):
 
 
 def history(case):
-    """[(iteration, time)] of part-residual-history.dat, one row per iteration (res-diter = 1)."""
+    """[(iteration, time)] of residual-history.dat, one row per iteration (res-diter = 1)."""
     rows = []
-    for line in (case.dir / 'OUTPUT' / 'part-residual-history.dat').read_text().split('\n'):
+    for line in (case.dir / 'OUTPUT' / 'residual-history.dat').read_text().split('\n'):
         f = line.split()
         if len(f) >= 3:
             rows.append((int(f[0]), float(f[1])))
@@ -55,15 +55,15 @@ def history(case):
 
 
 def tec_time(case):
-    """The SOLUTIONTIME of the first zone header of OUTPUT/part-field.tec, None when it has none."""
-    m = re.search(r'SOLUTIONTIME\s*=\s*([-+0-9.EDed]+)', (case.dir / 'OUTPUT' / 'part-field.tec').read_text())
+    """The SOLUTIONTIME of the first zone header of OUTPUT/field.tec, None when it has none."""
+    m = re.search(r'SOLUTIONTIME\s*=\s*([-+0-9.EDed]+)', (case.dir / 'OUTPUT' / 'field.tec').read_text())
     return float(m.group(1)) if m else None
 
 
 def vtk_time(case):
-    """The TIME field data of the first block file that OUTPUT/part-field.vtm lists (raw appended data: a 4-byte
+    """The TIME field data of the first block file that OUTPUT/field.vtm lists (raw appended data: a 4-byte
     size, then the value), None when the file holds none."""
-    vtm = case.dir / 'OUTPUT' / 'part-field.vtm'
+    vtm = case.dir / 'OUTPUT' / 'field.vtm'
     block = re.search(r'file="([^"]+\.vts)"', vtm.read_text()).group(1)
     data = (vtm.parent / block).read_bytes()
     head = data.find(b'<AppendedData')
