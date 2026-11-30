@@ -23,6 +23,8 @@ the same reconstruction and Riemann solver as an interior face.
 | `401` | Inlet, as ratios to the gas | [Inlets](#inlets) |
 | `402` | Inlet, absolute values | [Inlets](#inlets) |
 | `403` | Inlet, the speed as a ratio to the gas | [Inlets](#inlets) |
+| `411` | A `401` whose speed comes from an acceleration length | [Acceleration length](#acceleration-length) |
+| `413` | A `403` whose speed comes from an acceleration length | [Acceleration length](#acceleration-length) |
 
 Any other code stops ICE at setup.
 
@@ -106,6 +108,8 @@ The three codes differ in what is absolute and what is a ratio to the local gas:
 | `401` | `k kV alpha beta kT rp`, then `G` | ratios to the gas flow, plus `G` (below) | `kV` × the gas speed | `kT` × the gas temperature |
 | `402` | `gp v alpha beta Tp rp` | `gp`, in kg s⁻¹ m⁻² | `v`, absolute | `Tp`, absolute |
 | `403` | `gp kV alpha beta Tp rp` | `gp`, in kg s⁻¹ m⁻² | `kV` × the gas speed | `Tp`, absolute |
+| `411` | `k delta alpha beta kT rp`, then `G` | as `401` | the [ratio over `delta`](#acceleration-length) × the gas speed | as `401` |
+| `413` | `gp delta alpha beta Tp rp` | as `403` | the [ratio over `delta`](#acceleration-length) × the gas speed | as `403` |
 
 - **Direction.** `alpha beta` written as `normal normal` (the usual choice) inject
   along the inward normal of the face. Written as numbers, they are angles in the global
@@ -141,6 +145,43 @@ carries the cosine between the direction and the normal, and $G$ does not. $G$ o
 counts where it is positive and the injection moves into the domain. A `401` line without the tenth value comes from an
 older ATLAS: regenerate the file with ATLAS BCB. A negative $k$, or a $G$ that is
 negative or not finite, stops the setup.
+
+### Acceleration length (`411`, `413`) { #acceleration-length }
+
+ATLAS writes `411` or `413` for a `401` or `403` inlet section that gives an acceleration
+length `delta`: the same record, with `delta` in metres in place of `kV`. The particles
+are taken as released at rest at the face and accelerated by the drag of the
+run over the distance `delta`. Their speed ratio $K$ to the gas is the one a particle
+reaches there, in a gas at the constant speed $U$ of the cell (`411`: its velocity along
+the inward normal, as for `401`; `413`: its speed, as for `403`):
+
+$$
+\frac{dv}{dt} = \frac{U - v}{\tau(U - v)}, \qquad v(0) = 0, \qquad K = \frac{v}{U} \text{ where } x = \delta
+$$
+
+$\tau$ is the relaxation time of the source term at the slip $U - v$: the `drag` law of
+`[ICE-Physics]`, the record's radius, the material density at the inlet temperature, and
+the temperature ratio $T_p/T_g$ of the injection. With $v = U(1 - e^{-W})$, ICE integrates
+$dx/dW = U(1 - e^{-W})\,\tau(U e^{-W})$ by Simpson's rule in steps of 0.05 in $W$, and
+bisects the step where $x$ reaches `delta`; past $W = 40$, $K = 1$. In the Stokes regime
+$K$ solves $-\ln(1 - K) - K = \delta / (U\tau)$. IGLOO computes the same ratio for each
+parcel.
+
+- **Where it is computed.** At every ghost fill, for each face cell and family: the gas
+  state of the cell changes from one iteration to the next.
+- **Mass flux.** The `411` density divides by $K$ as the speed multiplies by it, so the
+  mass flux is that of the `401` record; a `413` divides its `gp` by the injected speed,
+  as `403` does.
+- **Gas not entering.** Where the gas does not move into the domain ($U \le 0$), $K = 1$.
+  The first fill where this happens prints one line.
+- **Refused.** A `delta` that is zero, negative or not finite, and a `411` or `413` with a
+  mass flux under `drag = NoDrag` (a particle released at rest would never move), stop
+  the setup. A ratio that is not a positive finite number stops the run, naming the face
+  and the family.
+- **Cost.** One ratio costs about 7 µs for a 400 µm family and 70 µs for a 1 µm one
+  (the march runs to $W = 40$), per face cell, family and stage.
+
+The setup prints the number of `411` and `413` records and the range of `delta`.
 
 ## Chimera (`102`) { #chimera }
 
