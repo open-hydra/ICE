@@ -59,7 +59,7 @@ contains
   !> than one grid level or MPI rank, and every inconsistency of the file stop the setup, naming the file, the line or
   !> the record and the cell.
   subroutine Setup_Cut(grid)
-    use ICE_Global_m,         only: ICE_phase_prefix, ngroups
+    use ICE_Global_m,         only: ICE_phase_prefix, ngroups, ncond_max
     use ICE_Advanced_Types_m, only: ICE_domain_type
     use ICE_Config_Types_m,   only: obj_multigrid
     use ICE_Mod_MPI,          only: mpi_size_, mpi_is_root
@@ -159,6 +159,7 @@ contains
       cl_v(c)    = ra(1)
       cl_x(:, c) = ra(2:4)
     enddo
+    call check_connections(.false.)
     grid%cut%ncut = count(cl_cls == 1)
     allocate(grid%cut%cut(4, grid%cut%ncut))
     q = 0
@@ -200,6 +201,7 @@ contains
       fc_S(:, f)            = ra(1:3)
       grid%cut%face_x(:, f) = ra(4:6)
     enddo
+    call check_connections(.true.)
 
     ! ---- PIECES. The 105 records, per block face, by the two indices of their cell along it (the entries of family 1:
     !      every family's copy holds the same cells)
@@ -454,6 +456,8 @@ contains
       if (w > 0._R8) grid%blk(b)%dir(d)%f(i, j, k)%N = fc_S(:, f)/w
     enddo
 
+    call build_lists()
+
     if (mpi_is_root) write(*,'(A,5(I0,A))') ' Cut-overlap, '//fcut//': ', grid%cut%ncut, ' cut cells, ', ng, &
       ' groups, ', grid%cut%nret, ' retired cells, ', grid%cut%npiece, ' pieces, ', grid%cut%nface, ' faces listed'
 
@@ -678,6 +682,115 @@ contains
           ' sum to 1 + '//r2s(ws - 1._R8)//', not to 1 within 1e-12')
       enddo
     end subroutine check_record
+
+    !> The connection and periodic records (101, 201): the cells of its two sides retired both or neither (a
+    !> connection lies outside every owner, or inside one whole, where no flux of it is read; between a retired cell
+    !> and one that is not, the flux of the face, computed once for its two cells, would be half lost); with faces,
+    !> between cells that are not retired, no face of a side listed in FACES (a connection takes whole faces: the open
+    !> areas of its two sides could differ)
+    subroutine check_connections(faces)
+      logical, intent(in) :: faces
+      integer(I4) :: nn, sd, cs(4, 2), fs(2), dd, fi(3)
+      logical     :: rt(2)
+      character(len=:), allocatable :: rec
+      do nn = 1, size(grid%bc)
+        if (grid%bc(nn)%type /= 101 .and. grid%bc(nn)%type /= 201) cycle
+        rec = fbc//' record '//i2s(grid%bc(nn)%nrec)//' (code '//i2s(grid%bc(nn)%type)//')'
+        cs(:, 1) = [grid%bc(nn)%b, grid%bc(nn)%i, grid%bc(nn)%j, grid%bc(nn)%k]
+        cs(:, 2) = [grid%bc(nn)%bs, grid%bc(nn)%is, grid%bc(nn)%js, grid%bc(nn)%ks]
+        fs = [grid%bc(nn)%f, grid%bc(nn)%fs]
+        rt = [class_at(cs(:, 1)) == 2, class_at(cs(:, 2)) == 2]
+        if (.not. faces) then
+          if (rt(1) .neqv. rt(2)) then
+            sd = merge(1, 2, rt(1))
+            call refuse(rec//' joins the retired cell '//cell_txt(cs(:, sd))//' to the cell '// &
+              cell_txt(cs(:, 3 - sd))//', which is not retired: a connection lies outside the owner, or inside it whole')
+          endif
+          cycle
+        endif
+        if (all(rt)) cycle
+        do sd = 1, 2
+          dd = (fs(sd) + 1)/2
+          fi = cs(2:4, sd)
+          if (mod(fs(sd), 2) == 1) fi(dd) = fi(dd) - 1
+          if (.not. allocated(fmap(cs(1, sd), dd)%at)) cycle
+          if (fmap(cs(1, sd), dd)%at(fi(1), fi(2), fi(3)) /= 0) call refuse(rec//': face '//i2s(fs(sd))// &
+            ' of the cell '//cell_txt(cs(:, sd))//', which '//fcut//' lists (FACES): a connection takes whole faces')
+        enddo
+      enddo
+    end subroutine check_connections
+
+    !> The lists the scheme walks: the units that step as one (groups, then lone cut cells), the 106 records, the
+    !> records on a retired cell, whose first ghost reads it (a connection on one is refused, a chimera record never
+    !> stands beside a cut), and the pieces' flux array
+    subroutine build_lists()
+      integer(I4) :: u, nn, nlone, s1(4)
+      logical     :: lone, reads
+      nlone = 0
+      do q = 1, grid%cut%ncut
+        cell = grid%cut%cut(:, q)
+        if (all(grid%blk(cell(1))%cut_mate(:, cell(2), cell(3), cell(4)) == 0)) nlone = nlone + 1
+      enddo
+      grid%cut%nunit = ng + nlone
+      allocate(grid%cut%unit_n(grid%cut%nunit), grid%cut%unit_c(4, 2, grid%cut%nunit), &
+               grid%cut%unit_q(2, grid%cut%nunit), source=0)
+      allocate(grid%cut%unit_v(grid%cut%nunit), source=0._R8)
+      do g = 1, ng
+        grid%cut%unit_n(g) = 2
+        grid%cut%unit_c(:, 1, g) = grid%cut%grp_hold(:, g)
+        grid%cut%unit_c(:, 2, g) = grid%cut%grp_mate(:, g)
+        grid%cut%unit_v(g) = grid%cut%grp_vol(g)
+        do e = 1, 2
+          c = cmap(grid%cut%unit_c(1, e, g))%at(grid%cut%unit_c(2, e, g), grid%cut%unit_c(3, e, g), &
+                                                grid%cut%unit_c(4, e, g))
+          grid%cut%unit_q(e, g) = cut_no(c)
+        enddo
+      enddo
+      u = ng
+      do q = 1, grid%cut%ncut
+        cell = grid%cut%cut(:, q)
+        lone = all(grid%blk(cell(1))%cut_mate(:, cell(2), cell(3), cell(4)) == 0)
+        if (.not. lone) cycle
+        u = u + 1
+        grid%cut%unit_n(u) = 1
+        grid%cut%unit_c(:, 1, u) = cell
+        grid%cut%unit_q(1, u) = q
+        grid%cut%unit_v(u) = grid%blk(cell(1))%vol(cell(2), cell(3), cell(4))
+      enddo
+
+      nn = count(grid%bc(:)%type == 106)
+      allocate(grid%cut%post106(nn))
+      nn = 0
+      do n = 1, size(grid%bc)
+        if (grid%bc(n)%type /= 106) cycle
+        nn = nn + 1
+        grid%cut%post106(nn) = n
+      enddo
+      allocate(grid%cut%refill(size(grid%bc)))
+      nn = 0
+      do n = 1, size(grid%bc)
+        select case (grid%bc(n)%type)
+        case (101, 102, 105, 106, 201)
+          cycle
+        case default
+          s1 = [grid%bc(n)%b, grid%bc(n)%i, grid%bc(n)%j, grid%bc(n)%k]
+          reads = retired(s1)
+        end select
+        if (.not. reads) cycle
+        nn = nn + 1
+        grid%cut%refill(nn) = n
+      enddo
+      grid%cut%refill = grid%cut%refill(1:nn)
+      allocate(grid%cut%pc_F(ncond_max, grid%cut%npiece), source=0._R8)
+    end subroutine build_lists
+
+    !> Whether cell c4 (b, i, j, k) of the mesh is a retired cell
+    logical function retired(c4)
+      integer(I4), intent(in) :: c4(4)
+      retired = .false.
+      if (.not. is_cell(c4)) return
+      retired = grid%blk(c4(1))%cut_cls(c4(2), c4(3), c4(4)) == 2
+    end function retired
 
     subroutine refuse(text)
       character(len=*), intent(in) :: text

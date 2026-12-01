@@ -3,6 +3,7 @@
 whatever the thread count, the rank count, or the company of its families.
 
     ICE_EQ_MODE=threads|groups|ranks|hybrid|family [ICE_EQ_ITERS=n] [ICE_EQ_MASK_CORNERS=1] [ICE_EQ_EXTRA='--scheme euler'] [ICE_EQ_RANKS='2'] python3 -B run.py
+    ICE_EQ_CASE=cut [ICE_EQ_THREADS='2'] [ICE_EQ_GROUPS='2x2'] python3 -B run.py
 
 The gates before this one (openmp-equiv, mpi-equiv) run 2-D single-family cases
 and compare a Tecplot ASCII file written with 17 significant digits. In
@@ -57,6 +58,15 @@ compares the raw-binary VTK payload byte for byte.
             the per-family fill stubbed to family 1's records for every family
             (NaN within the step). The halo's leg is `ranks`.
 
+ICE_EQ_CASE=cut runs the threads and groups legs on the cut-overlap pair of test/verification/common.py at r = 1
+(G 15x12x12 cells, H 8x6x6 inside it, every face of H a 105 face: retired cells, cut cells, groups, pieces), first
+order, an MK cloud (rho = (1 - r^2/R^2)^2, R = 0.14, centred at (0.3, 0.4, 0.5), u = (1, 0.5, 0.25)) for 40 steps,
+which carry it across the cut; its two blocks allow two thread groups at most: 2 groups of 4 threads and of 3 (uneven
+1 + 2). Measured RED, 3 runs of 3 at 2 threads (124 to 679 cells differ), on a scratch build whose cut
+cells gather their pieces' fluxes with an !$OMP ATOMIC scatter in the order the pieces fall to the threads.
+ICE_EQ_THREADS and ICE_EQ_GROUPS (groups x threads) narrow the thread counts of the two legs, as on a host with fewer
+cores free.
+
 Every leg first checks the banner: a serial binary reports no thread count, and
 `OMP_NUM_THREADS` is then ignored, so the run would compare a file with itself.
 Such a build is a SKIP (exit 77), never a PASS.
@@ -84,6 +94,10 @@ EXTRA = os.environ.get('ICE_EQ_EXTRA', '').split()      # extra make_case.py arg
 MPIRUN = os.environ.get('MPIRUN', 'mpirun')
 RANKS = [int(r) for r in os.environ.get('ICE_EQ_RANKS', '2 3 4 5').replace(',', ' ').split()]   # the ranks leg's counts
 PROBE = os.environ.get('ICE_EQ_PROBE', '0') == '1'    # the binary must be an ICE_RACE_PROBE build
+CASE = os.environ.get('ICE_EQ_CASE', 'bench')          # bench: the small preset of make_case.py; cut: a cut pair
+THREADS = [int(t) for t in os.environ.get('ICE_EQ_THREADS', '2 3 4 8').replace(',', ' ').split()]
+GROUPS = [tuple(int(v) for v in g.split('x')) for g in
+          os.environ.get('ICE_EQ_GROUPS', '2x4 2x3' if CASE == 'cut' else '2x4 3x6 4x8 2x3').replace(',', ' ').split()]
 SKIP = 77
 
 
@@ -235,8 +249,19 @@ def family_arrays(case, k):
 
 # --- legs -------------------------------------------------------------------
 
+def cut_cloud(x):
+    r2 = (x[0] - 0.3) ** 2 + (x[1] - 0.4) ** 2 + (x[2] - 0.5) ** 2
+    return ((1.0 - r2 / 0.14 ** 2) ** 2 if r2 < 0.14 ** 2 else 0.0), 1.0, 0.5, 0.25
+
+
 def make(name, extra=()):
     case = WORK / name
+    if CASE == 'cut':
+        sys.path.insert(0, str(ROOT / 'test' / 'verification'))
+        from common import cut_pair, write_cut_case
+        write_cut_case(case, cut_pair('box', 1), cut_cloud, ITERS or 40, 1e30, sol_format='vtk raw',
+                       comment='ICE test/fast/equiv3d/run.py')
+        return case
     args = [str(case), '--preset', 'small'] + list(extra)
     if ITERS:
         args += ['--iters', str(ITERS)]
@@ -250,7 +275,7 @@ def leg_threads():
     print('[equiv3d] %d blocks written, raw payload checked; %s'
           % (check_payload(ref), 'corner cells masked' if MASK else 'every cell compared'))
     ok = True
-    for t in (2, 3, 4, 8):
+    for t in THREADS:
         case = make('t%d' % t)
         assert_build(run(case, t, 1), t, 1)
         ok &= compare(ref, case, '1 thread vs %d threads:' % t)
@@ -262,7 +287,7 @@ def leg_groups():
     run(ref, 1, 1, {'ICE_THREAD_GROUPS': '1'})
     print('[equiv3d] %d blocks written, raw payload checked; every cell compared' % check_payload(ref))
     ok = True
-    for groups, t in ((2, 4), (3, 6), (4, 8), (2, 3)):
+    for groups, t in GROUPS:
         case = make('g%d-t%d' % (groups, t))
         log = run(case, t, 1, {'ICE_THREAD_GROUPS': str(groups)})
         assert_build(log, t, 1)
@@ -329,6 +354,9 @@ def main():
     legs = {'threads': leg_threads, 'groups': leg_groups, 'ranks': leg_ranks, 'hybrid': leg_hybrid, 'family': leg_family}
     if MODE not in legs:
         raise SystemExit('[equiv3d] unknown ICE_EQ_MODE %s' % MODE)
+    if CASE not in ('bench', 'cut') or (CASE == 'cut' and MODE not in ('threads', 'groups')):
+        raise SystemExit('[equiv3d] ICE_EQ_CASE=%s with ICE_EQ_MODE=%s: cut runs the threads and groups legs only'
+                         % (CASE, MODE))
     ok = legs[MODE]()
     sys.exit(0 if ok else 1)
 

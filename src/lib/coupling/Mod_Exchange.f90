@@ -27,6 +27,14 @@
 !>
 !> A birth is described by a packet of six numbers: [mass, momentum (3), energy, number of drops] (birth_packet), an
 !> absorbed mass by the first five (absorption_packet).
+!>
+!> A mesh with cut-overlap boundaries (codes 105, 106). The cells of the cut block inside the owner block are retired
+!> (cut_class 2): they hold the owner's values and exchange nothing. Two face neighbours may step as one group: the
+!> holder (holder_of gives itself) carries the group, the other member (holder_of gives the holder) holds the same
+!> state. After a step exchange_rate and take_removed give, at the holder, the group's exchange per unit volume of the
+!> group (cell_volume), and 0 at the other member and at a retired cell; what a coupler adds at the holder, per unit
+!> volume of the group, goes to the group. Adding at a retired cell or at a group's other member stops ICE. On a mesh
+!> without a cut every cell is its own holder, of class 0 and of its own volume.
 module ICE_Mod_Exchange
   use iso_fortran_env, only: I4 => int32, R8 => real64
 
@@ -38,6 +46,7 @@ module ICE_Mod_Exchange
   public :: set_generation, birth_family
   public :: birth_packet, add_birth, add_birth_rate
   public :: absorption_packet, add_absorption_rate, add_removal_rate, clear_import_rates
+  public :: cut_class, holder_of, cell_volume, fold_groups
 
   !> What one family gives out of one cell: per unit volume and time for exchange_rate, per unit volume for
   !> take_removed. The drops lose mass by evaporating or burning. Part of it can be born again as drops of another
@@ -286,12 +295,15 @@ contains
     integer(I4),          intent(in)    :: p, i, j, k
     real(R8),             intent(in)    :: pk(6)
     real(R8) :: c(ncond(p))
+    integer(I4) :: m(3)
 
+    call cut_refuse(blk, p, i, j, k, 'add_birth')
     c = model_prim_2_cons(p, blk%cond_phase(p)%prim(:,i,j,k), obj_condensed(mat_of(p)))
     c(1:4)        = c(1:4)        + pk(1:4)
     c(nbase(p)-1) = c(nbase(p)-1) + pk(5)
     c(nbase(p))   = c(nbase(p))   + pk(6)
     blk%cond_phase(p)%prim(:,i,j,k) = model_cons_2_prim(p, c, obj_condensed(mat_of(p)))
+    if (mate(blk, i, j, k, m)) blk%cond_phase(p)%prim(:,m(1),m(2),m(3)) = blk%cond_phase(p)%prim(:,i,j,k)
 
   end subroutine add_birth
 
@@ -305,13 +317,16 @@ contains
     integer(I4),          intent(in)    :: p, i, j, k
     real(R8),             intent(in)    :: pk(6)
     real(R8) :: r(ncond(p))
+    integer(I4) :: m(3)
 
+    call cut_refuse(blk, p, i, j, k, 'add_birth_rate')
     call need_imports(blk, p, 'add_birth_rate')
     r = 0._R8
     r(1:4)        = pk(1:4)
     r(nbase(p)-1) = pk(5)
     r(nbase(p))   = pk(6)
     blk%cond_phase(p)%imports(:,i,j,k) = blk%cond_phase(p)%imports(:,i,j,k) + r
+    if (mate(blk, i, j, k, m)) blk%cond_phase(p)%imports(:,m(1),m(2),m(3)) = blk%cond_phase(p)%imports(:,i,j,k)
 
   end subroutine add_birth_rate
 
@@ -329,7 +344,9 @@ contains
     real(R8),                      intent(in)    :: pk(5)
     character(len=:), allocatable, intent(out)   :: why
     real(R8) :: u(3), r(ncond(p))
+    integer(I4) :: m(3)
 
+    call cut_refuse(blk, p, i, j, k, 'add_absorption_rate')
     why = ''
     if (.not. pk(1) > 0._R8) then
       why = 'the mass absorbed must be positive'
@@ -349,6 +366,7 @@ contains
     case ('AG'); r(5:10) = pk(1)*[u(1)*u, u(2)*u(2:3), u(3)*u(3)]
     end select
     blk%cond_phase(p)%imports(:,i,j,k) = blk%cond_phase(p)%imports(:,i,j,k) + r
+    if (mate(blk, i, j, k, m)) blk%cond_phase(p)%imports(:,m(1),m(2),m(3)) = blk%cond_phase(p)%imports(:,i,j,k)
 
   end subroutine add_absorption_rate
 
@@ -370,7 +388,9 @@ contains
     real(R8),                      intent(out)   :: taken(6)
     character(len=:), allocatable, intent(out)   :: why
     real(R8) :: c(ncond(p))
+    integer(I4) :: mm(3)
 
+    call cut_refuse(blk, p, i, j, k, 'add_removal_rate')
     taken = 0._R8
     why   = ''
     if (.not. m > 0._R8) then
@@ -382,6 +402,7 @@ contains
     call need_imports(blk, p, 'add_removal_rate')
     c = model_prim_2_cons(p, blk%cond_phase(p)%prim(:,i,j,k), obj_condensed(mat_of(p)))*(m/blk%cond_phase(p)%prim(1,i,j,k))
     blk%cond_phase(p)%imports(:,i,j,k) = blk%cond_phase(p)%imports(:,i,j,k) - c
+    if (mate(blk, i, j, k, mm)) blk%cond_phase(p)%imports(:,mm(1),mm(2),mm(3)) = blk%cond_phase(p)%imports(:,i,j,k)
     taken = [c(1:4), c(nbase(p)-1), c(nbase(p))]
 
   end subroutine add_removal_rate
@@ -406,6 +427,128 @@ contains
     enddo
 
   end subroutine clear_import_rates
+
+
+  ! ---------------------------------------------------------------------------------------------------------------
+  ! Cut-overlap meshes
+  ! ---------------------------------------------------------------------------------------------------------------
+
+  !> The class of cell (i,j,k) of block blk on a mesh with cut-overlap boundaries: 0 an active cell, 1 a cut cell, 2
+  !> a retired cell; 0 on a mesh without a cut.
+  pure integer(I4) function cut_class(blk, i, j, k)
+    use ICE_Advanced_Types_m, only: ICE_block_type
+    type(ICE_block_type), intent(in) :: blk
+    integer(I4),          intent(in) :: i, j, k
+    cut_class = 0
+    if (allocated(blk%cut_cls)) cut_class = blk%cut_cls(i,j,k)
+  end function cut_class
+
+
+  !> The cell (ih,jh,kh) of blk that holds the group of cell (i,j,k): the cell itself outside a group, and on a mesh
+  !> without a cut; 0 0 0 for a retired cell.
+  pure subroutine holder_of(blk, i, j, k, ih, jh, kh)
+    use ICE_Advanced_Types_m, only: ICE_block_type
+    type(ICE_block_type), intent(in)  :: blk
+    integer(I4),          intent(in)  :: i, j, k
+    integer(I4),          intent(out) :: ih, jh, kh
+    ih = i ; jh = j ; kh = k
+    if (.not. allocated(blk%cut_cls)) return
+    ih = blk%cut_hold(1,i,j,k) ; jh = blk%cut_hold(2,i,j,k) ; kh = blk%cut_hold(3,i,j,k)
+  end subroutine holder_of
+
+
+  !> The volume a coupler's per-unit-volume amounts at cell (i,j,k) of blk refer to: the group's at its holder, the
+  !> cell's own elsewhere (the open part of a cut cell).
+  pure real(R8) function cell_volume(blk, i, j, k)
+    use ICE_Advanced_Types_m, only: ICE_block_type
+    type(ICE_block_type), intent(in) :: blk
+    integer(I4),          intent(in) :: i, j, k
+    cell_volume = blk%vol(i,j,k)
+    if (.not. allocated(blk%cut_cls)) return
+    if (blk%cut_mate(1,i,j,k) /= 0 .and. all(blk%cut_hold(:,i,j,k) == [i, j, k])) cell_volume = blk%cut_vgrp(i,j,k)
+  end function cell_volume
+
+
+  !> At the end of a step on a mesh with cut-overlap boundaries: each group's source, heat and generated mass go to its
+  !> holder, per unit volume of the group, and its other member's are 0 (a retired cell's are 0 already; what the
+  !> burn-out removed is folded where it is recorded, burnout_switch; gen_due is 0 after gen_birth). Written
+  !> h + w (m - h), w the other member's share of the group's volume: the holder's value is kept bit for bit when the
+  !> two members hold the same. Outside parallel regions.
+  subroutine fold_groups(grid)
+    use ICE_Advanced_Types_m, only: ICE_domain_type
+    use ICE_Global_m,         only: ngroups
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(I4) :: p, g, h(4), m(4)
+    real(R8)    :: w
+
+    if (.not. allocated(grid%cut)) return
+    do p = 1, ngroups
+      do g = 1, grid%cut%ngroup
+        h = grid%cut%grp_hold(:,g)
+        m = grid%cut%grp_mate(:,g)
+        w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
+        call fold1(grid%blk(h(1))%cond_phase(p)%source(:,h(2),h(3),h(4)), grid%blk(m(1))%cond_phase(p)%source(:,m(2),m(3),m(4)))
+        call fold0(grid%blk(h(1))%cond_phase(p)%heat(h(2),h(3),h(4)), grid%blk(m(1))%cond_phase(p)%heat(m(2),m(3),m(4)))
+        if (allocated(grid%blk(h(1))%cond_phase(p)%gen_rate)) &
+          call fold1(grid%blk(h(1))%cond_phase(p)%gen_rate(:,h(2),h(3),h(4)), &
+                     grid%blk(m(1))%cond_phase(p)%gen_rate(:,m(2),m(3),m(4)))
+      enddo
+    enddo
+
+  contains
+
+    subroutine fold1(a, b)
+      real(R8), intent(inout) :: a(:), b(:)
+      a = a + w*(b - a)
+      b = 0._R8
+    end subroutine fold1
+
+    subroutine fold0(a, b)
+      real(R8), intent(inout) :: a, b
+      a = a + w*(b - a)
+      b = 0._R8
+    end subroutine fold0
+
+  end subroutine fold_groups
+
+
+  !> Stops a setter called on a retired cell or on the other member of a group
+  subroutine cut_refuse(blk, p, i, j, k, who)
+    use ICE_Advanced_Types_m, only: ICE_block_type
+    type(ICE_block_type), intent(in) :: blk
+    integer(I4),          intent(in) :: p, i, j, k
+    character(len=*),     intent(in) :: who
+    character(len=:), allocatable :: reason
+    character(len=64) :: hold
+
+    if (.not. allocated(blk%cut_cls)) return
+    if (blk%cut_cls(i,j,k) == 2) then
+      reason = 'a retired cell of a cut overlap: it holds the owner block' // achar(39) // 's values'
+    else if (any(blk%cut_hold(:,i,j,k) /= [i, j, k])) then
+      write(hold, '(I0,3(1X,I0))') blk%ib, blk%cut_hold(:,i,j,k)
+      reason = 'a member of the group held by cell (' // trim(hold) // '): write to the holder'
+    else
+      return
+    end if
+    write(*,'(A,I0,A,I0,A,3(1X,I0),A)') ' [ERROR] [ICE::' // who // '] family ', p, ', block ', blk%ib, ', cell', &
+      i, j, k, ': ' // reason
+    error stop 1
+
+  end subroutine cut_refuse
+
+
+  !> The other member (m) of the group that holder cell (i,j,k) of blk holds: false when the cell holds none
+  logical function mate(blk, i, j, k, m)
+    use ICE_Advanced_Types_m, only: ICE_block_type
+    type(ICE_block_type), intent(in)  :: blk
+    integer(I4),          intent(in)  :: i, j, k
+    integer(I4),          intent(out) :: m(3)
+    m = 0
+    mate = .false.
+    if (.not. allocated(blk%cut_cls)) return
+    m = blk%cut_mate(:,i,j,k)
+    mate = m(1) /= 0
+  end function mate
 
 
   !> Stops a setter called before clear_import_rates.

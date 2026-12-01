@@ -15,9 +15,11 @@
 #  left in [ICE-Physics], a key given together with its alias, a phase file whose
 #  materials, models or constants ICE cannot honour, a models file, a
 #  mesh with flat cells, a cut-overlap mesh (boundary codes 105, 106 and the
-#  cut file), which this version reads and checks but does not solve on, and
-#  every cut file that does not fit its mesh or BC file, a probe variable no
-#  solution file names);
+#  cut file) with space-reconstruction = MUSCL, which this version solves at
+#  first order only, or with implicit residual smoothing, a connection face on
+#  it that is not whole or outside its owner, every cut file that does not fit
+#  its mesh or BC file,
+#  a probe variable no solution file names);
 #  the last one diverges at run time (a NaN source in one cell) and must be
 #  caught after the update. A solver that reports success on
 #  any of these would let a harness read a broken run as a pass.
@@ -25,8 +27,9 @@
 #  The accept rows go the other way: the run must succeed and print the texts.
 #  They cover the source of each constant (input.ini over the phase file and over
 #  a column, with its warning; - left to the others; 0 as a value), the values
-#  that must be read and reported, the models accepted in an uncoupled run, and
-#  the step bound of forward Euler with MUSCL (a warning above it, none below).
+#  that must be read and reported, the models accepted in an uncoupled run,
+#  the step bound of forward Euler with MUSCL (a warning above it, none below),
+#  and the stored cut-overlap pairs, which must be read and solved at first order.
 #===============================================================================
 set -uo pipefail
 
@@ -120,15 +123,32 @@ refuse Doisneau/MK "inlet 401 without a gas"     "sed -i 's/ 402\$/ 401/' INPUT/
        "takes its speed from the gas"
 refuse Doisneau/MK "inlet 403 without a gas"     "sed -i 's/ 402\$/ 403/' INPUT/bc.txt" \
        "takes its speed from the gas"
-# Cut-overlap meshes (105, 106 and the cut file): the stored pairs of test/Cut (make_pairs.py) are read and checked, then
-# stopped, as this version does not solve on them; one record of a chimera mesh recoded 105 or 106 (its payload that of
-# a 102) is a file mixing the two overset couplings
-refuse_lines Cut/MK-box  "cut-overlap mesh: read, then stopped" ":" \
-       " Cut-overlap, INPUT/cut.txt: 172 cut cells, 72 groups, 80 retired cells, 858 pieces, 452 faces listed;[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
-refuse_lines Cut/MK-thin "cut-overlap 2-D mesh: read, then stopped" ":" \
-       " Cut-overlap, INPUT/cut.txt: 22 cut cells, 13 groups, 20 retired cells, 50 pieces, 84 faces listed;[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
-refuse_lines Cut/MK-side "cut-overlap mesh with 106 faces: read, then stopped" ":" \
-       " Cut-overlap, INPUT/cut.txt: 144 cut cells, 144 groups, 432 retired cells, 576 pieces, 456 faces listed;[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
+# Cut-overlap meshes (105, 106 and the cut file): the stored pairs of test/Cut (make_pairs.py) are read, checked and
+# solved at first order, MUSCL and implicit residual smoothing on them refused (smoothing switched on by a reading of
+# input.ini during the run: test/fast/ini-error); a connection (101, 201) from a retired cell to one that is not, or on
+# a face the cut file lists, refused (MK-periodic, G periodic, the cell (1, 1, 1) of G added as a retired cell, or as a
+# cut cell whose face 1, the periodic face of record 1, is listed partly closed: the first check of the reader that
+# the file meets; CutReaderUnit reads the same on files otherwise valid); one record of a chimera mesh recoded 105 or
+# 106 (its payload that of a 102) is a file mixing the two overset couplings
+accept Cut/MK-box  "cut-overlap mesh: read and solved" ":" \
+       " Cut-overlap, INPUT/cut.txt: 172 cut cells, 72 groups, 80 retired cells, 858 pieces, 452 faces listed;Time of operation"
+accept Cut/MK-thin "cut-overlap 2-D mesh: read and solved" ":" \
+       " Cut-overlap, INPUT/cut.txt: 22 cut cells, 13 groups, 20 retired cells, 50 pieces, 84 faces listed;Time of operation"
+accept Cut/MK-side "cut-overlap mesh with 106 faces: read and solved" ":" \
+       " Cut-overlap, INPUT/cut.txt: 144 cut cells, 144 groups, 432 retired cells, 576 pieces, 456 faces listed;Time of operation"
+accept Cut/MK-periodic "cut-overlap mesh, the cut block periodic: read and solved" ":" \
+       " Cut-overlap, INPUT/cut.txt: 172 cut cells, 72 groups, 80 retired cells, 858 pieces, 452 faces listed;Time of operation"
+refuse_lines Cut/MK-box "cut-overlap: MUSCL" "sed -i 's/^space-reconstruction .*/space-reconstruction = MUSCL/' input.ini" \
+       "[ERROR] ICE: space-reconstruction = MUSCL on a mesh with cut-overlap boundaries (105/106) is not supported by this version: use first-order"
+refuse_lines Cut/MK-box "cut-overlap: implicit residual smoothing" \
+       "sed -i 's/^time-accurate .*/time-accurate = false/' input.ini && sed -i '/^\\[ICE-Numerics\\]/a irs = true' input.ini" \
+       "[ERROR] ICE: [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries (105/106) is not supported by this version: set irs = false"
+refuse_lines Cut/MK-periodic "cut-overlap: a connection on a retired cell" \
+       "awk '/^CELLS/ {\$2 = \$2 + 1; print; print \"1 1 1 1 2 0 0.0 0.0 0.0 0.0\"; next} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 1 (code 201) joins the retired cell (block 1, cell 1 1 1) to the cell (block 1, cell 15 1 1), which is not retired: a connection lies outside the owner, or inside it whole"
+refuse_lines Cut/MK-periodic "cut-overlap: a connection face the cut file lists" \
+       "awk '/^CELLS/ {\$2 = \$2 + 1; print; print \"1 1 1 1 1 0 5.787E-04 0.0 0.0 0.0\"; next} /^FACES/ {\$2 = \$2 + 1; print; print \"1 1 0 1 1 3.0E-03 0.0 0.0 0.0 0.0 0.0\"; next} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 1 (code 201): face 1 of the cell (block 1, cell 1 1 1), which INPUT/cut.txt lists (FACES): a connection takes whole faces"
 refuse_lines Doisneau/IG-chimera "chimera and cut-overlap records: 105" "sed -i '0,/ 102\$/s// 105/' INPUT/bc.txt" \
        "[ERROR] ICE: INPUT/bc.txt holds both chimera (102) and cut-overlap (105/106) records"
 refuse_lines Doisneau/IG-chimera "chimera and cut-overlap records: 106" "sed -i '0,/ 102\$/s// 106/' INPUT/bc.txt" \

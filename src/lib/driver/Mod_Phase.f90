@@ -77,6 +77,11 @@ contains
 
     do b = 1, grid%nb
       nfile = size(IOfield_cond%block(b)%vars, 1)
+      !> a mesh with cut-overlap boundaries writes the class of each cell last (cut_class): read and ignored, the
+      !> class comes from the cut file
+      if (allocated(grid%cut)) then
+        if (nfile == sum(ncond) + 1 .or. nfile == sum(nbase) + 1) nfile = nfile - 1
+      end if
       if (any(solid_of)) then
         if (nfile /= sum(ncond) .and. nfile /= sum(nbase)) call refuse_ic(nfile)
       elseif (nfile < sum(ncond)) then
@@ -119,6 +124,37 @@ contains
     end subroutine refuse_ic
 
   end subroutine setup_cond
+
+
+  !> On a mesh with cut-overlap boundaries, after setup_cond: the two members of a group that hold different states
+  !> both take the group's, the sum of their conservative states weighted by their volumes over the group's volume; a
+  !> group whose members hold the same state is left bit for bit
+  subroutine merge_cut_groups (grid)
+    use ICE_Config_Types_m, only: obj_condensed
+    use ICE_Lib_Model,      only: model_prim_2_cons, model_cons_2_prim
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4) :: g, p, nc, h(4), m(4)
+    real(kind=R8)    :: c(ncond_max), w
+
+    do g = 1, grid%cut%ngroup
+      h = grid%cut%grp_hold(:,g)
+      m = grid%cut%grp_mate(:,g)
+      w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
+      do p = 1, ngroups
+        nc = ncond(p)
+        associate (ph => grid%blk(h(1))%cond_phase(p)%prim(1:nc,h(2),h(3),h(4)), &
+                   pm => grid%blk(m(1))%cond_phase(p)%prim(1:nc,m(2),m(3),m(4)))
+          if (all(ph == pm)) cycle
+          c(1:nc) = model_prim_2_cons(p, ph, obj_condensed(mat_of(p)))
+          c(1:nc) = c(1:nc) + w*(model_prim_2_cons(p, pm, obj_condensed(mat_of(p))) - c(1:nc))
+          ph = model_cons_2_prim(p, c(1:nc), obj_condensed(mat_of(p)))
+          pm = ph
+        end associate
+      enddo
+    enddo
+
+  end subroutine merge_cut_groups
 
   
 end module ICE_Mod_Phase

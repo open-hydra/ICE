@@ -112,11 +112,17 @@ contains
     call build_local_bc_index(sim%domain(1))
 
     ! A mesh with cut-overlap boundaries (105, 106): its cut file read, checked and stored, the open
-    ! volumes and faces in place of the whole ones (a mesh without them is left as it is). This version does not solve
-    ! on such a mesh: it stops once the file has passed every check
+    ! volumes and faces in place of the whole ones (a mesh without them is left as it is). Such a mesh is solved at
+    ! first order only, without implicit residual smoothing
     call Setup_Cut(sim%domain(1))
-    if (allocated(sim%domain(1)%cut)) then
-      if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version'
+    if (allocated(sim%domain(1)%cut) .and. trim(obj_space_scheme%space_reconstruction) == 'MUSCL') then
+      if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: space-reconstruction = MUSCL on a mesh with cut-overlap '// &
+        'boundaries (105/106) is not supported by this version: use first-order'
+      error stop 1
+    end if
+    if (allocated(sim%domain(1)%cut) .and. obj_irs%enabled) then
+      if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries '// &
+        '(105/106) is not supported by this version: set irs = false'
       error stop 1
     end if
 
@@ -125,6 +131,8 @@ contains
 
     ! Setup condensed phase (fine level)
     call setup_cond(sim%domain(1), sim%ODP(1))
+    ! A mesh with cut-overlap boundaries: the two members of a group hold one state
+    if (allocated(sim%domain(1)%cut)) call merge_cut_groups(sim%domain(1))
 
     ! The components odd across mirror faces one cell apart (the k faces of a 2-D mesh, the j and k
     ! faces of a 1-D one): set to zero before the coarse levels take the field, and not integrated
@@ -145,7 +153,7 @@ contains
       sim%domain(1)%itermax = obj_sim_param%iter_threshold
     end if
 
-    call output_solution_setup(sim%ODP(1))
+    call output_solution_setup(sim%ODP(1), cut=allocated(sim%domain(1)%cut))
     ! The output buffers of the coarse levels, at their sizes: a level writes its own
     ! solution and diagnostic files (field-level<n>, residuals-level<n>, ICE_postprocess)
     do m = 2, obj_multigrid%MGL

@@ -7,12 +7,17 @@ BCB writes them: G, the cut block, is block 1, H, the owner, block 2.
            the side of a cell in its plane
   MK-side  the blocks overlap in y between walls of both, G's face 3 a 106 face inside H whose second ghost layer
            takes donors in H's first ghost layer, and wall records of G whose cell is retired
+  MK-aligned  H inside G with its faces on node lines of G, one cell 1e-3 thick: the cells of G that touch H are cut
+           cells open whole, their face on H closed (the time step's equality with the whole cells')
+  MK-wedge the same on a wedge of one degree about x, r from 1
+  MK-periodic  MK-box with G periodic, its outer faces 201 (the connection rows of test/fast/refusals)
 
 Each pair is a case ICE runs, a uniform MK cloud at rest (input.ini, INPUT/ic.tec, phase.txt, bc.txt,
 cut.txt), which the refusal rows of test/fast/refusals break one thing at a time in a copy of; and for the
 reader's unit test (test/unit/test_cut_reader.f90)
 unit/mesh.txt (per block its cell counts and its nodes along x, y, z, the digits of the mesh file) and unit/expect.txt
-(what the reader must store, in its own layout:
+(what the reader must store, in its own layout; on a wedge its first line is the number of blocks and the angle in
+degrees, and the nodes along y are the radii:
   COUNTS ncut nretired ngroups nfaces npieces
   C b i j k class hi hj hk mi mj mk volume vgroup x y z   every cell of CELLS: holder and other member of its group
                                                            (itself and 0 outside one, 0 and 0 when retired), its open
@@ -30,7 +35,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'verification'))
-from common import cut_pair, cut_pair_blocks, write_cut_pair, write_tec_blocks, write_ini  # noqa: E402
+from common import (cut_pair, cut_pair_blocks, cut_pair_nodes, write_cut_pair, write_tec_blocks,  # noqa: E402
+                    write_tec_nodes, write_ini)
 
 E = '%24.16E'
 
@@ -106,7 +112,7 @@ def expect(pair, cut_lines, path):
 
 
 def mesh(pair, path):
-    out = ['%d' % 2]
+    out = ['%d' % 2] if not pair['wedge'] > 0.0 else ['%d %.15E' % (2, pair['wedge'])]
     for xn, yn, zn in cut_pair_blocks(pair):
         out.append('%d %d %d' % (len(xn) - 1, len(yn) - 1, len(zn) - 1))
         for nodes in (xn, yn, zn):
@@ -116,21 +122,39 @@ def mesh(pair, path):
 
 def main():
     os.chdir(str(HERE))
-    for name, layout, thin, comment in (
-            ('MK-box', 'box', False, 'ICE test/Cut/make_pairs.py: H inside G, closed form'),
-            ('MK-thin', 'box', True, 'ICE test/Cut/make_pairs.py: H inside G, one cell 1e-3 thick, closed form'),
-            ('MK-side', 'side', False, 'ICE test/Cut/make_pairs.py: G and H overlapping between walls, closed form')):
-        pair = cut_pair(layout, 1, thin)
+    for name, layout, thin, wedge, periodic, comment in (
+            ('MK-box', 'box', False, 0.0, False, 'ICE test/Cut/make_pairs.py: H inside G, closed form'),
+            ('MK-thin', 'box', True, 0.0, False,
+             'ICE test/Cut/make_pairs.py: H inside G, one cell 1e-3 thick, closed form'),
+            ('MK-side', 'side', False, 0.0, False,
+             'ICE test/Cut/make_pairs.py: G and H overlapping between walls, closed form'),
+            ('MK-aligned', 'aligned', True, 0.0, False,
+             'ICE test/Cut/make_pairs.py: H inside G on its node lines, one cell 1e-3 thick, closed form'),
+            ('MK-wedge', 'aligned', False, 1.0, False,
+             'ICE test/Cut/make_pairs.py: H inside G on its node lines, a wedge of one degree, closed form'),
+            ('MK-periodic', 'box', False, 0.0, True,
+             'ICE test/Cut/make_pairs.py: H inside G, G periodic, closed form')):
+        pair = cut_pair(layout, 1, thin, wedge)
+        if periodic:
+            pair['codes'][1] = {f: (201 if c == 400 else c) for f, c in pair['codes'][1].items()}
         bc, cut = write_cut_pair(name, pair, comment)
         (HERE / name / 'unit').mkdir(parents=True, exist_ok=True)
         expect(pair, cut, HERE / name / 'unit' / 'expect.txt')
         mesh(pair, HERE / name / 'unit' / 'mesh.txt')
         # A cloud of 1 kg/m3 at rest: every check of the set-up runs on it
         blocks = []
+        names = ['rp1', 'up1', 'vp1', 'wp1', 'Tp1', 'np1']
         for (xn, yn, zn), zone in zip(cut_pair_blocks(pair), ('G', 'H')):
             nc = (len(xn) - 1) * (len(yn) - 1) * (len(zn) - 1)
-            blocks.append((xn, yn, zn, [[v] * nc for v in (1.0, 0.0, 0.0, 0.0, 300.0, 1.0e9)], zone))
-        write_tec_blocks(Path(name) / 'INPUT' / 'ic.tec', ['rp1', 'up1', 'vp1', 'wp1', 'Tp1', 'np1'], blocks)
+            state = [[v] * nc for v in (1.0, 0.0, 0.0, 0.0, 300.0, 1.0e9)]
+            if wedge > 0.0:
+                blocks.append(((len(xn), len(yn), len(zn)), cut_pair_nodes(pair, zone), state, zone))
+            else:
+                blocks.append((xn, yn, zn, state, zone))
+        if wedge > 0.0:
+            write_tec_nodes(Path(name) / 'INPUT' / 'ic.tec', names, blocks)
+        else:
+            write_tec_blocks(Path(name) / 'INPUT' / 'ic.tec', names, blocks)
         (Path(name) / 'INPUT' / 'phase.txt').write_text('condensed-dispersed phase\nA 1\n')
         write_ini(Path(name) / 'input.ini', {
             'ICE-Parameters': {'iter-threshold': 1},

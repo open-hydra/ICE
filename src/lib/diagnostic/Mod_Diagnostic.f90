@@ -38,8 +38,13 @@ contains
       if (.not. is_local_block(b)) cycle
       do p = 1, ngroups
         m = (b-1)*ngroups + p
-        call residual_sq(grid%blk(b)%cond_phase(p)%prim, grid%blk(b)%cond_phase(p)%prim_old, &
-                         grid%blk(b)%dim, ncond(p), nbase(p)-1, part(:,m))
+        if (allocated(grid%blk(b)%cut_cls)) then
+          call residual_sq(grid%blk(b)%cond_phase(p)%prim, grid%blk(b)%cond_phase(p)%prim_old, &
+                           grid%blk(b)%dim, ncond(p), nbase(p)-1, part(:,m), grid%blk(b)%cut_cls)
+        else
+          call residual_sq(grid%blk(b)%cond_phase(p)%prim, grid%blk(b)%cond_phase(p)%prim_old, &
+                           grid%blk(b)%dim, ncond(p), nbase(p)-1, part(:,m))
+        end if
       end do
     end do
 
@@ -102,14 +107,16 @@ contains
   end subroutine write_residual_row
 
 
-  !> Sum of the squared changes of one family on one block, cells in k, j, i order.
-  subroutine residual_sq(new, old, n, nc, iT, residuo)
+  !> Sum of the squared changes of one family on one block, cells in k, j, i order; cls, a block of a mesh with
+  !> cut-overlap boundaries: not over its retired cells (class 2), which are filled, not updated
+  subroutine residual_sq(new, old, n, nc, iT, residuo, cls)
     use ICE_Global_m, only: gc, nres
     implicit none
     integer,  intent(in)  :: n(3), nc, iT
     real(R8), intent(in)  :: new(nc, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc)
     real(R8), intent(in)  :: old(nc, 1-gc:n(1)+gc, 1-gc:n(2)+gc, 1-gc:n(3)+gc)
     real(R8), intent(out) :: residuo(nres)
+    integer,  intent(in), optional :: cls(n(1), n(2), n(3))
     ! Local
     integer  :: i, j, k
     real(R8) :: resn(nres)
@@ -118,6 +125,9 @@ contains
     do k = 1, n(3)
     do j = 1, n(2)
     do i = 1, n(1)
+      if (present(cls)) then
+        if (cls(i,j,k) == 2) cycle
+      end if
       resn(1)   = abs(new(1,    i,j,k) - old(1,    i,j,k))
       resn(2:4) = abs(new(2:4,  i,j,k) - old(2:4,  i,j,k))
       resn(5)   = abs(new(iT, i,j,k) - old(iT, i,j,k))

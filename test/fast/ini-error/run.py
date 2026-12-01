@@ -20,9 +20,13 @@ names the other mode.
             with MUSCL (van Leer) above its step bound 0.5. Each edit's reading takes it and warns once; the readings
             that change nothing write no line, so the run writes the warning exactly twice. The run may diverge, so
             its exit code is reported, not required; at least two readings must follow each edit.
+  cut-irs   a mesh with cut-overlap boundaries (test/Cut/MK-box, a cloud at rest, steady), input.ini edited to
+            irs = true: implicit residual smoothing is refused on such a mesh, so the first reading after the edit
+            stops the run at its next step, with the line of that refusal (not the one at set-up) and a non-zero exit.
 """
 import math
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -37,6 +41,9 @@ VINJ, TINJ, RINJ, RHO_AL = 10.0, 300.0, 1.0e-5, 1000.0
 MASS = RHO_AL * 4.0 / 3.0 * math.pi * RINJ**3
 SOL_ERROR = '[ERROR] input.ini, [ICE-IO] sol-diter = seven: the value is not an integer'
 EULER_WARNING = '[WARNING] [ICE-Numerics] forward Euler with MUSCL (flux-limiter = vanleer)'
+CUT_PAIR = Path(__file__).resolve().parents[2] / 'Cut' / 'MK-box'
+CUT_IRS = ('[ERROR] ICE: input.ini read again: [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries '
+           '(105/106) is not supported by this version')
 
 
 def set_key(text, section, key, value):
@@ -193,6 +200,38 @@ def euler(case):
                   'them, warning written %d time(s)' % (ats[0], ats[1], rc, last, readings[0], readings[1], warned))
 
 
+class CutCase:
+    """The stored pair MK-box in work/<name>: steady, input.ini read again every INI_DITER iterations, a history row
+    per iteration"""
+    def __init__(self, name):
+        self.dir = WORK / name
+        if self.dir.exists():
+            shutil.rmtree(str(self.dir))
+        shutil.copytree(str(CUT_PAIR / 'INPUT'), str(self.dir / 'INPUT'))
+        (self.dir / 'OUTPUT').mkdir()
+        text = set_key((CUT_PAIR / 'input.ini').read_text(), 'ICE-Parameters', 'iter-threshold', ITERS)
+        text = set_key(text, 'ICE-Numerics', 'time-accurate', 'false')
+        text = set_key(text, 'ICE-IO', 'res-diter', 1)
+        (self.dir / 'input.ini').write_text(set_key(text, 'ICE-IO', 'ini-diter', INI_DITER))
+
+
+def cut_irs():
+    case = CutCase('cut-irs')
+    rc, at = run_with_edit(case, set_key((case.dir / 'input.ini').read_text(), 'ICE-Numerics', 'irs', 'true'))
+    log = (case.dir / 'log').read_text(errors='replace').split('\n')
+    if at is None:
+        return report('cut-irs', False, 'exit %d before the edit (no history row)' % rc)
+    last = history(case)[-1][0] if history(case) else 0
+    if rc == 0:
+        readings = last // INI_DITER - at // INI_DITER
+        return report('cut-irs', False, 'exit 0 at iteration %d (edit at %d), %s' % (
+            last, at, '%d readings after the edit took irs = true, no refusal' % readings if readings > 0
+            else 'no reading after the edit: harness late?'))
+    ok = CUT_IRS in log and at <= last < ITERS
+    return report('cut-irs', ok, 'edit at iteration %d, exit %d at iteration %d, %s'
+                  % (at, rc, last, 'refusal given' if CUT_IRS in log else 'refusal NOT given'))
+
+
 if __name__ == '__main__':
     print('input.ini edited during the run with an error, ini-error = warn | stop')
     ref = build(WORK / 'reference')
@@ -206,4 +245,5 @@ if __name__ == '__main__':
     rc += not_taken(case, ref, 'empty', '; input.ini emptied during the run\n',
                     'is not taken: input.ini holds no key')
     rc += euler(build(WORK / 'euler'))
+    rc += cut_irs()
     sys.exit(1 if rc else 0)
