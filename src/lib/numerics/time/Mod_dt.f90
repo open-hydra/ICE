@@ -4,7 +4,7 @@ module ICE_Mod_dt
 
   implicit none
   private
-  public :: compute_dt, set_dt_global, bound_empty_dt, bound_removal_dt
+  public :: compute_dt, set_dt_global, bound_empty_dt, bound_removal_dt, group_dt_min
 
 contains
 
@@ -45,6 +45,9 @@ contains
         do k = k1, k2
         do j = merge(j1, 1, k == k1), merge(j2, grid%blk(b)%dim(2), k == k2)
         do i = merge(i1, 1, k == k1 .and. j == j1), merge(i2, grid%blk(b)%dim(1), k == k2 .and. j == j2)
+            if (allocated(grid%blk(b)%cut_cls)) then
+              if (grid%blk(b)%cut_cls(i,j,k) /= 0 .or. grid%blk(b)%cut_mate(1,i,j,k) /= 0) cycle
+            end if
             grid%blk(b)%cond_phase(p)%dt(i,j,k) = 1e+5
             call compute_dt_ (grid%blk(b)%cond_phase(p)%prim(:,i,j,k), &
                               grid%blk(b)%M(i,j,k)%c,                  &
@@ -70,6 +73,12 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+
+        !> A mesh with cut-overlap boundaries: a cut cell and a group's members step on their open geometry
+        !  (cut_dt), a retired cell not at all
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) /= 0 .or. grid%blk(b)%cut_mate(1,i,j,k) /= 0) cycle
+        end if
 
         grid%blk(b)%cond_phase(p)%dt(i,j,k) = 1e+5
 
@@ -104,12 +113,117 @@ contains
     enddo
     end if
 
+    if (allocated(grid%cut)) call cut_dt(p, cfl, cfl_rampa_iter, dt_max, tau_limit, tau_factor, grid, dtmin)
+
     !$omp critical (ice_dtglobal)
     grid%dtglobal = min (grid%dtglobal, dtmin)
     !$omp end critical (ice_dtglobal)
     !$omp barrier
 
   end subroutine compute_dt    
+
+
+  !> The step of each unit of a mesh with cut-overlap boundaries (a group, or a cut cell in no group), on its open
+  !> geometry: 1/dt = sum_f ( |u . n_f| + a(n_f) ) |S_f| / (2 V) over the faces of its members along the directions
+  !> the mesh resolves (the face between the two members excluded) and over their pieces, V its open volume, the
+  !> holder's state; on a parallelepiped cut nowhere it is compute_dt_'s rule. Then the cfl factor, the ramp and the
+  !> ceilings as compute_dt, for both members. A retired cell takes no step (dt 0) and does not bound the others.
+  !> Orphaned: every thread of compute_dt's region calls it, its loops are shared.
+  subroutine cut_dt (p, cfl, cfl_rampa_iter, dt_max, tau_limit, tau_factor, grid, dtmin)
+    use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    use ICE_Lib_Model
+    implicit none
+    integer(kind=I4),      intent(in)    :: p, cfl_rampa_iter
+    real(kind=R8),         intent(in)    :: cfl, dt_max, tau_factor
+    logical,               intent(in)    :: tau_limit
+    type(ICE_domain_type), intent(inout) :: grid
+    real(kind=R8),         intent(inout) :: dtmin
+    integer(kind=I4) :: u, e, d, q, r, c(4), o(4), lo(3), up(3), nb
+    real(kind=R8)    :: rate, dt, tau, area, prim(ncond_max)
+
+    !$omp do schedule(dynamic, 16)
+    do u = 1, grid%cut%nunit
+      nb = size(grid%blk(grid%cut%unit_c(1,1,u))%cond_phase(p)%prim, 1)
+      c  = grid%cut%unit_c(:,1,u)
+      prim(1:nb) = grid%blk(c(1))%cond_phase(p)%prim(:,c(2),c(3),c(4))
+      rate = 0._R8
+      do e = 1, grid%cut%unit_n(u)
+        c = grid%cut%unit_c(:,e,u)
+        o = 0
+        if (grid%cut%unit_n(u) == 2) o = grid%cut%unit_c(:,3-e,u)
+        do d = 1, ndir
+          lo = c(2:4) ; lo(d) = lo(d) - 1
+          up = c(2:4) ; up(d) = up(d) + 1
+          if (.not. all(o(2:4) == lo)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(lo(1),lo(2),lo(3)))
+          if (.not. all(o(2:4) == up)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(c(2),c(3),c(4)))
+        enddo
+        q = grid%cut%unit_q(e,u)
+        if (q == 0) cycle
+        do r = grid%cut%cell_first(q), grid%cut%cell_first(q+1) - 1
+          area = norm2(grid%cut%pc_S(:,grid%cut%cell_pc(r)))
+          if (area > 0._R8) rate = rate + (abs(dot_product(prim(2:4), grid%cut%pc_S(:,grid%cut%cell_pc(r))/area)) + &
+                                           wavespeed_make(prim(1:nb), grid%cut%pc_S(:,grid%cut%cell_pc(r))/area))*area
+        enddo
+      enddo
+      dt = 1e+5
+      if (rate > 0._R8) dt = min(dt, 2._R8*grid%cut%unit_v(u)/rate)
+      dt = dt * cfl
+      if (grid%iter <= cfl_rampa_iter) dt = dt * grid%iter / cfl_rampa_iter
+      dt = min(dt, dt_max)
+      c = grid%cut%unit_c(:,1,u)
+      if (tau_limit) then
+        tau = grid%blk(c(1))%cond_phase(p)%tau(c(2),c(3),c(4))
+        if (prim(1) > rho_empty .and. ieee_is_finite(tau) .and. tau > 0._R8) dt = min(dt, tau_factor*tau)
+      endif
+      do e = 1, grid%cut%unit_n(u)
+        c = grid%cut%unit_c(:,e,u)
+        grid%blk(c(1))%cond_phase(p)%dt(c(2),c(3),c(4)) = dt
+      enddo
+      dtmin = min(dtmin, dt)
+    enddo
+    !$omp end do nowait
+    !$omp do schedule(static)
+    do r = 1, grid%cut%nret
+      c = grid%cut%ret(:,r)
+      grid%blk(c(1))%cond_phase(p)%dt(c(2),c(3),c(4)) = 0._R8
+    enddo
+    !$omp end do nowait
+
+  contains
+
+    !> |S_f| (|u . n_f| + a(n_f)) of a face, the unit's state
+    real(kind=R8) function face_rate(f)
+      type(ICE_f_metrics_type), intent(in) :: f
+      face_rate = 0._R8
+      if (.not. f%A > 0._R8) return
+      face_rate = (abs(dot_product(prim(2:4), f%N)) + wavespeed_make(prim(1:nb), f%N))*f%A
+    end function face_rate
+
+  end subroutine cut_dt
+
+
+  !> A group of a mesh with cut-overlap boundaries steps as one: after the bounds, both members take the smaller of
+  !> their two steps. Outside parallel regions.
+  subroutine group_dt_min (grid, p)
+    use ICE_Advanced_Types_m
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    integer(kind=I4) :: g, h(4), m(4)
+    real(kind=R8)    :: dt
+
+    if (.not. allocated(grid%cut)) return
+    do g = 1, grid%cut%ngroup
+      h = grid%cut%grp_hold(:,g)
+      m = grid%cut%grp_mate(:,g)
+      dt = min(grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4)), grid%blk(m(1))%cond_phase(p)%dt(m(2),m(3),m(4)))
+      grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4)) = dt
+      grid%blk(m(1))%cond_phase(p)%dt(m(2),m(3),m(4)) = dt
+    enddo
+
+  end subroutine group_dt_min
   
   
 
@@ -164,6 +278,9 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         s = 0._R8
         if (allocated(cp%births_gen)) s = s + cp%births_gen(1:4,i,j,k)
         if (allocated(cp%imports))    s = s + cp%imports(1:4,i,j,k)
@@ -195,6 +312,9 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         if (cp%prim(1,i,j,k) > rho_empty) cycle
         rate = 0._R8
         do d = 1, ndir

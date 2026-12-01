@@ -22,8 +22,9 @@ contains
     use ICE_Lib_Residual
     use ICE_Lib_IRS,        only: residual_smoothing
     use ICE_Mod_Diagnostic, only: residual_norm
-    use ICE_Mod_MPI,        only: is_local_block, mpi_allreduce_min_r8
+    use ICE_Mod_MPI,        only: is_local_block, mpi_allreduce_min_r8, mpi_is_root
     use ICE_Mod_Inflow400,  only: count_400_inflow
+    use ICE_Mod_Exchange,   only: fold_groups
     use ICE_Mod_Timers,     only: timer_source_begin, timer_source_end,   &
                                   timer_flux_begin,   timer_flux_end,     &
                                   timer_halo_begin,   timer_halo_end,     &
@@ -60,6 +61,8 @@ contains
                           (obj_sim_param%owcoupled .or. obj_sim_param%twcoupled))
       !> a cell a coupler takes mass out of steps no further than empties it
       call bound_removal_dt(p, grid)
+      !> a mesh with cut-overlap boundaries: a group steps as one, by the smaller of its members' bounded steps
+      if (allocated(grid%cut)) call group_dt_min(grid, p)
     end do
     call timer_region_end(TR_DT)
 
@@ -166,6 +169,12 @@ contains
         call timer_region_end(TR_RESID)
 
         if (obj_irs%enabled) then
+          !> irs is read again during the run: on a mesh with cut-overlap boundaries the smoothing stops the run
+          if (allocated(grid%cut)) then
+            if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: input.ini read again: [ICE-Numerics] irs = true on a '// &
+              'mesh with cut-overlap boundaries (105/106) is not supported by this version'
+            error stop 1
+          end if
           call timer_region_begin(TR_IRS)
           call residual_smoothing(grid, p)
           call timer_region_end(TR_IRS)
@@ -192,6 +201,8 @@ contains
 
     !> The mass the burning families generated in this step is born in its families, after every family's step
     if (obj_sim_param%owcoupled .or. obj_sim_param%twcoupled) call gen_birth(grid)
+    !> A mesh with cut-overlap boundaries: a group's exchange at its holder, per unit volume of the group
+    if (allocated(grid%cut)) call fold_groups(grid)
 
     !> res-threshold ends steady runs only, on the finest level: the density change of a
     !  time step says nothing of convergence, and a transient whose density happens to be

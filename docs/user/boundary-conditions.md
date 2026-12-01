@@ -16,7 +16,7 @@ the same reconstruction and Riemann solver as an interior face.
 | `101` | Connection | The ghost cells come from the neighbouring block; the flux through the face is computed once, for both blocks |
 | `201` | Periodic | As `101` |
 | `102` | Chimera | Each ghost layer is a weighted blend of donor cells of an overlapping block ([below](#chimera)) |
-| `105`, `106` | Cut-overlap | Read and checked with the cut file `INPUT/<prefix>cut.txt`, then ICE stops at setup with `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`: this version does not solve on such a mesh |
+| `105`, `106` | Cut-overlap | A face of an owner block inside the block it cuts (`105`), and a face of the cut block inside the owner (`106`), with the cut file `INPUT/<prefix>cut.txt`: the flux crosses the cut through pieces ([below](#cut-overlap)) |
 | `200` | Axisymmetry | The side faces of an axisymmetric wedge ([below](#axisymmetry-200)) |
 | `300` | Symmetry | Reflects the cloud, or lets it leave ([below](#symmetry-and-walls-300-301)) |
 | `301` | Wall | As `300` |
@@ -213,6 +213,37 @@ donor for it. Partial coverage is **not** caught, because ATLAS normalises the w
 over the donors it did find. Check `chimera.log` from the BCB run.
 
 [Chimera Overset](../vv/chimera.md) shows the accuracy this reaches.
+
+## Cut-overlap (`105`, `106`) { #cut-overlap }
+
+An owner block H lies over part of a block G and cuts it. ATLAS BCB writes the cut file `INPUT/<prefix>cut.txt` beside
+the BC file: which cells of G lie inside H (retired), which ones a face of H crosses (cut: only their open part, outside
+H, is solved; one with less than half of its volume open steps together with a face neighbour as a group), and the
+pieces, the parts of each `105` face of H inside each cut cell. ICE reads and checks the file at setup, and stops,
+naming the file, the line or the record and the cell, on anything that does not fit the mesh or the BC file.
+
+- The flux between the two blocks is one flux per piece, between H's cell and the cut cell (its group), at first
+  order: what leaves one enters the other, so mass and momentum are conserved across the cut. A `106` face carries
+  nothing of its own; a face of G that H covers whole carries nothing.
+- The ghost cells of a `105` face are a weighted blend of G's donors, those of a `106` face of H's; a retired cell
+  is filled from H in the same way, and takes no step of its own. The ghost cells that read a retired cell are filled
+  again once it is.
+- A cut cell steps on its open geometry: its open faces along the directions the mesh resolves and its pieces. A
+  group has one residual over its volume, one step and one state for both of its cells.
+- The solution file holds the class of each cell last (`cut_class`: 0 active, 1 cut, 2 retired); a restart reads and
+  ignores it.
+- A coupler reads and writes a group at its holder, per unit volume of the group (`cut_class`, `holder_of` and
+  `cell_volume` of `ICE_Mod_Exchange`); a birth, absorption or removal at a retired cell or at the group's other
+  cell stops ICE.
+
+Such a mesh runs at first order only: `space-reconstruction = MUSCL` stops ICE at setup with `[ERROR] ICE:
+space-reconstruction = MUSCL on a mesh with cut-overlap boundaries (105/106) is not supported by this version: use
+first-order`. Implicit residual smoothing is off on it: `irs = true` stops ICE at setup with `[ERROR] ICE:
+[ICE-Numerics] irs = true on a mesh with cut-overlap boundaries (105/106) is not supported by this version: set irs =
+false`, and at the step after a reading of `input.ini` that sets it. It runs on one grid level and one MPI rank, and a
+BC file may not hold both chimera (`102`) and cut-overlap records. A connection or periodic face (`101`, `201`) lies
+outside every owner, or inside one whole, and takes whole faces: one whose cell is retired on one side only, or, between
+cells that are not retired, whose face the cut file lists, stops ICE at setup.
 
 ## Directions with a single cell
 

@@ -311,20 +311,73 @@ def _donors(axes, P, rule, cls=None, hold=None):
     return sorted([(v, w / wsum) for v, w in out], key=lambda d: (d[0][2], d[0][1], d[0][0]))
 
 
-def cut_pair(layout='box', r=1, thin=False):
+class _CutGeo(object):
+    """The measures of the cells of a pair: boxes, or, on a wedge of angle t about x, the planar-faced cells whose nodes
+    are (x, r cos(-+t/2), r sin(-+t/2)), x and r read off the first two index directions (ICE's metrics take those
+    cells). An extent e is [(x0, x1), (r0, r1), (k0, k1)]; on a wedge the k extent is the whole angle."""
+
+    def __init__(self, wedge):
+        self.wedge = wedge > 0.0
+        if self.wedge:
+            t = math.radians(wedge)
+            self.s2, self.c2 = math.sin(0.5 * t), math.cos(0.5 * t)
+
+    def vol(self, e):
+        if not self.wedge:
+            return (e[0][1] - e[0][0]) * (e[1][1] - e[1][0]) * (e[2][1] - e[2][0])
+        return (e[0][1] - e[0][0]) * (e[1][1] ** 2 - e[1][0] ** 2) * self.s2 * self.c2
+
+    def cen(self, e):
+        if not self.wedge:
+            return [0.5 * (e[a][0] + e[a][1]) for a in range(3)]
+        r0, r1 = e[1]
+        return [0.5 * (e[0][0] + e[0][1]), 2.0 / 3.0 * self.c2 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2), 0.0]
+
+    def face(self, d, q, e):
+        """(area, unit normal along +d, centroid) of the part of the face of direction d at q over e's extents in the
+        other two directions"""
+        if not self.wedge:
+            tg = [a for a in range(3) if a != d]
+            A = (e[tg[0]][1] - e[tg[0]][0]) * (e[tg[1]][1] - e[tg[1]][0])
+            n = [0.0, 0.0, 0.0]
+            n[d] = 1.0
+            x = [0.5 * (e[a][0] + e[a][1]) for a in range(3)]
+            x[d] = q
+            return A, n, x
+        if d == 0:
+            r0, r1 = e[1]
+            return ((r1 ** 2 - r0 ** 2) * self.s2 * self.c2, [1.0, 0.0, 0.0],
+                    [q, 2.0 / 3.0 * self.c2 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2), 0.0])
+        x0, x1 = e[0]
+        if d == 1:
+            return (x1 - x0) * 2.0 * q * self.s2, [0.0, 1.0, 0.0], [0.5 * (x0 + x1), q * self.c2, 0.0]
+        r0, r1 = e[1]
+        rm = 0.5 * (r0 + r1)
+        sg = -1.0 if q == 0.0 else 1.0                      # the k = 0 plane at -t/2, the k = 1 plane at +t/2
+        return ((x1 - x0) * (r1 - r0), [0.0, -sg * self.s2, self.c2],
+                [0.5 * (x0 + x1), rm * self.c2, sg * rm * self.s2])
+
+
+def cut_pair(layout='box', r=1, thin=False, wedge=0.0):
     """A cut-overlap pair of axis-aligned blocks, G (block 1, the cut block) and H (block 2, the owner, finer), and
     everything ATLAS's BCB writes for it, by the writer's rules: the classes (retired: inside H; cut: crossed by a 105
-    face of H), open volumes and centroids, the listed faces (a face of a cut cell that H covers in part or whole),
-    the pieces (a 105 facelet of H in a cut cell, its area vector out of H), the groups (a cut cell of open fraction
-    below CUT_SMALL with the face neighbour farthest along the sum of its pieces), the donors of the 105 and 106 ghost
-    cells and of the retired cells.
+    face of H, or touching one from outside), open volumes and centroids, the listed faces (a face of a cut cell that H
+    covers in part or whole), the pieces (a 105 facelet of H in a cut cell, or on its face, its area vector out of H),
+    the groups (a cut cell of open fraction below CUT_SMALL with the face neighbour farthest along the sum of its
+    pieces), the donors of the 105 and 106 ghost cells and of the retired cells.
 
     layout 'box': G = [-0.25, 1] x [0, 1]^2 of cells 1/(12 r), H = [0.27, 0.27 + 8/15] x [0.29, 0.69] x [0.31, 0.71]
       of cells 0.8 of G's, inside G, every face of H a 105 face, G's faces extrapolation (400);
     layout 'side': G = [0, 1] x [0.14, 1] x [0, 1], H = [0, 1] x [0, 0.47] x [0, 1] (cells 12 r x 10 r x 12 r and
       15 r x 7 r x 15 r): the blocks overlap in y between walls (300) of both, G's face 3 a 106 face inside H (the
-      second 106 ghost layer within half a cell of H's face 3: donors in H's first ghost layer), H's face 4 a 105 face.
-    thin: one cell in z for both, 1e-3 of G's cell size thick, the z faces 0 (a 2-D mesh)."""
+      second 106 ghost layer within half a cell of H's face 3: donors in H's first ghost layer), H's face 4 a 105 face;
+    layout 'aligned': G = [0, 1]^3 of cells 1/(12 r), H = [1/4, 3/4] x [1/3, 2/3] x [1/3, 2/3] of 8 r x 6 r x 6 r
+      cells, every face of H on a node plane of G and a 105 face, G's faces 400: the cells of G that touch a face of H
+      from outside are cut cells open whole, their face on H closed and H's facelets on it their pieces.
+    thin: one cell in z for both, 1e-3 of G's cell size thick, the z faces 0 (a 2-D mesh).
+    wedge: an angle in degrees: one cell in k for both, a wedge about x whose side faces are 200, the blocks' x and y
+      extents read as x and r - 1 (r from 1, off the axis); volumes, areas and centroids those of its planar-faced
+      cells."""
     if layout == 'box':
         G = [(-0.25, 1.0, 15 * r), (0.0, 1.0, 12 * r), (0.0, 1.0, 12 * r)]
         H = [(0.27, 0.27 + 8.0 / 15.0, 8 * r), (0.29, 0.69, 6 * r), (0.31, 0.71, 6 * r)]
@@ -334,15 +387,33 @@ def cut_pair(layout='box', r=1, thin=False):
         H = [(0.0, 1.0, 15 * r), (0.0, 0.47, 7 * r), (0.0, 1.0, 15 * r)]
         codes = {1: {1: 300, 2: 300, 3: 106, 4: 400, 5: 300, 6: 300},
                  2: {1: 300, 2: 300, 3: 300, 4: 105, 5: 300, 6: 300}}
+    elif layout == 'aligned':
+        G = [(0.0, 1.0, 12 * r), (0.0, 1.0, 12 * r), (0.0, 1.0, 12 * r)]
+        H = [(3 * r, 9 * r, 8 * r), (4 * r, 8 * r, 6 * r), (4 * r, 8 * r, 6 * r)]    # node indices of G, set below
+        codes = {1: dict.fromkeys(range(1, 7), 400), 2: dict.fromkeys(range(1, 7), 105)}
     else:
-        raise ValueError('layout is box or side')
+        raise ValueError('layout is box, side or aligned')
     if thin:
         t = 1e-3 * (G[0][1] - G[0][0]) / G[0][2]
         G[2] = H[2] = (0.0, t, 1)
         for b in (1, 2):
             codes[b][5] = codes[b][6] = 0
+    if wedge > 0.0:
+        G[1] = (G[1][0] + 1.0, G[1][1] + 1.0, G[1][2])
+        if layout != 'aligned':
+            H[1] = (H[1][0] + 1.0, H[1][1] + 1.0, H[1][2])
+        G[2] = H[2] = (0.0, 1.0, 1)
+        for b in (1, 2):
+            codes[b][5] = codes[b][6] = 200
+    geo = _CutGeo(wedge)
     G = [CutAxis(*a) for a in G]
+    if layout == 'aligned':
+        for a in range(3):
+            if G[a].n > 1:
+                H[a] = (G[a].nodes[H[a][0]], G[a].nodes[H[a][1]], H[a][2])
     H = [CutAxis(*a) for a in H]
+    if layout == 'aligned' and not all(H[a].lo in G[a].nodes and H[a].hi in G[a].nodes for a in range(3)):
+        raise ValueError('a face of H off the node planes of G')
     nG = [a.n for a in G]
     nH = [a.n for a in H]
     Hlo = [a.lo for a in H]
@@ -352,24 +423,52 @@ def cut_pair(layout='box', r=1, thin=False):
     def centre(axes, c):
         return [axes[a].centre(c[a]) for a in range(3)]
 
+    def extent(axes, c):
+        return [axes[a].cell(c[a]) for a in range(3)]
+
+    def touching(ext):
+        """the faces f of H, 105 faces, that a cell of G outside H touches over an area"""
+        out = []
+        for d in range(3):
+            tg = [a for a in range(3) if a != d]
+            if not all(_overlap(ext[a][0], ext[a][1], Hlo[a], Hhi[a]) > 0.0 for a in tg):
+                continue
+            if ext[d][1] == Hlo[d] and codes[2][2 * d + 1] == 105:
+                out.append(2 * d + 1)
+            if ext[d][0] == Hhi[d] and codes[2][2 * d + 2] == 105:
+                out.append(2 * d + 2)
+        return out
+
     # ---- volumes, the part of each cell of G inside H
     V, Vo, xo, cls = {}, {}, {}, {}
     for c in cellsG:
-        ext = [G[a].cell(c[a]) for a in range(3)]
-        V[c] = (ext[0][1] - ext[0][0]) * (ext[1][1] - ext[1][0]) * (ext[2][1] - ext[2][0])
+        ext = extent(G, c)
+        V[c] = geo.vol(ext)
         ov = [_overlap(ext[a][0], ext[a][1], Hlo[a], Hhi[a]) for a in range(3)]
-        vin = ov[0] * ov[1] * ov[2]
+        if geo.wedge:
+            oe = [(max(ext[a][0], Hlo[a]), min(ext[a][1], Hhi[a])) for a in range(3)]
+            vin = geo.vol(oe) if all(o > 0.0 for o in ov) else 0.0
+        else:
+            vin = ov[0] * ov[1] * ov[2]
         if vin == 0.0:
+            if touching(ext):
+                cls[c] = 1
+                Vo[c] = V[c]
+                xo[c] = geo.cen(ext)
             continue
-        if vin == V[c]:
+        if vin == V[c] and all(ext[a][0] >= Hlo[a] and ext[a][1] <= Hhi[a] for a in range(3)):
             cls[c] = 2
             continue
-        xin = [0.5 * (max(ext[a][0], Hlo[a]) + min(ext[a][1], Hhi[a])) for a in range(3)]
         cls[c] = 1
         Vo[c] = V[c] - vin
-        xo[c] = [(V[c] * 0.5 * (ext[a][0] + ext[a][1]) - vin * xin[a]) / Vo[c] for a in range(3)]
+        if geo.wedge:
+            ce, ci = geo.cen(ext), geo.cen(oe)
+            xo[c] = [(V[c] * ce[a] - vin * ci[a]) / Vo[c] for a in range(3)]
+        else:
+            xin = [0.5 * (max(ext[a][0], Hlo[a]) + min(ext[a][1], Hhi[a])) for a in range(3)]
+            xo[c] = [(V[c] * 0.5 * (ext[a][0] + ext[a][1]) - vin * xin[a]) / Vo[c] for a in range(3)]
 
-    # ---- pieces: the 105 facelets of H in the cut cells of G
+    # ---- pieces: the 105 facelets of H in the cut cells of G, or on the face of one that touches H
     pieces, psum = [], {}
     for f in range(1, 7):
         if codes[2][f] != 105:
@@ -382,18 +481,26 @@ def cut_pair(layout='box', r=1, thin=False):
             hx = {a: H[a].cell(hc[a]) for a in tg}
             found = False
             for c in cellsG:
-                ext = [G[a].cell(c[a]) for a in range(3)]
-                if not ext[d][0] < p < ext[d][1]:
+                ext = extent(G, c)
+                if not (ext[d][0] < p < ext[d][1] or (f % 2 == 1 and ext[d][1] == p) or
+                        (f % 2 == 0 and ext[d][0] == p)):
                     continue
                 ov = [_overlap(ext[a][0], ext[a][1], hx[a][0], hx[a][1]) for a in tg]
                 if ov[0] * ov[1] == 0.0:
                     continue
-                S = [0.0, 0.0, 0.0]
-                S[d] = sg * ov[0] * ov[1]
-                xp = [0.0, 0.0, 0.0]
-                xp[d] = p
-                for a in tg:
-                    xp[a] = 0.5 * (max(ext[a][0], hx[a][0]) + min(ext[a][1], hx[a][1]))
+                if geo.wedge:
+                    pe = [None, None, None]
+                    for a in tg:
+                        pe[a] = (max(ext[a][0], hx[a][0]), min(ext[a][1], hx[a][1]))
+                    A, n, xp = geo.face(d, p, pe)
+                    S = [sg * A * n[a] for a in range(3)]
+                else:
+                    S = [0.0, 0.0, 0.0]
+                    S[d] = sg * ov[0] * ov[1]
+                    xp = [0.0, 0.0, 0.0]
+                    xp[d] = p
+                    for a in tg:
+                        xp[a] = 0.5 * (max(ext[a][0], hx[a][0]) + min(ext[a][1], hx[a][1]))
                 if cls.get(c) != 1:
                     raise ValueError('a piece in the cell %s of G, which is not cut' % (c,))
                 pieces.append(((2,) + hc + (f,), (1,) + c, S, xp))
@@ -420,7 +527,7 @@ def cut_pair(layout='box', r=1, thin=False):
                 continue
             if not (cls.get(nb, 0) == 0 or (cls[nb] == 1 and Vo[nb] / V[nb] >= CUT_SMALL)):
                 continue
-            x = centre(G, nb)
+            x = geo.cen(extent(G, nb)) if geo.wedge else centre(G, nb)
             cand.append((nb, sum((x[a] - xo[c][a]) * psum[c][a] for a in range(3))))
         if not cand:
             raise ValueError('the small cut cell %s of G has no free neighbour' % (c,))
@@ -457,6 +564,19 @@ def cut_pair(layout='box', r=1, thin=False):
                 cov = ov[0] * ov[1]
                 if cov == 0.0:
                     continue
+                if geo.wedge:
+                    fe = [None, None, None]
+                    ce = [None, None, None]
+                    for a in tg:
+                        fe[a] = ext[a]
+                        ce[a] = (max(ext[a][0], Hlo[a]), min(ext[a][1], Hhi[a]))
+                    A, n, cf = geo.face(d, q, fe)
+                    cov, _, cc = geo.face(d, q, ce)
+                    Ao = A - cov
+                    xf = [(A * cf[a] - cov * cc[a]) / Ao if Ao > 0.0 else cf[a] for a in range(3)]
+                    S = [Ao * n[a] for a in range(3)]
+                    faces[key] = (S, xf)
+                    continue
                 A = (ext[tg[0]][1] - ext[tg[0]][0]) * (ext[tg[1]][1] - ext[tg[1]][0])
                 Ao = A - cov
                 xf = [0.0, 0.0, 0.0]
@@ -491,26 +611,71 @@ def cut_pair(layout='box', r=1, thin=False):
                 rec[(b,) + bc + (f,)] = layers
 
     # ---- the mean size ratio h_H / h_G (cube roots of the volumes; on a 2-D mesh the side in the plane)
-    if thin:
+    if thin or geo.wedge:
         ratio = math.sqrt((H[0].h * H[1].h) / (G[0].h * G[1].h))
     else:
         ratio = ((H[0].h * H[1].h * H[2].h) / (G[0].h * G[1].h * G[2].h)) ** (1.0 / 3.0)
 
     cells = {}
     for c in cellsG:
+        x = geo.cen(extent(G, c)) if geo.wedge else centre(G, c)
         if cls.get(c) == 1:
             cells[c] = (1, gid.get(c, 0), Vo[c], xo[c])
         elif cls.get(c) == 2:
-            cells[c] = (2, 0, 0.0, centre(G, c))
+            cells[c] = (2, 0, 0.0, x)
         elif c in gid:
-            cells[c] = (0, gid[c], V[c], centre(G, c))
+            cells[c] = (0, gid[c], V[c], x)
     return dict(G=G, H=H, codes=codes, cells=cells, faces=faces, pieces=pieces, retired=retired, rec=rec,
-                ratio=ratio, ngroups=len(groups), hold=hold)
+                ratio=ratio, ngroups=len(groups), hold=hold, wedge=wedge, V=V)
 
 
 def cut_pair_blocks(pair):
-    """The node lists (x, y, z) of G and H, for write_tec_blocks"""
+    """The node lists (x, y, z) of G and H, for write_tec_blocks (on a wedge: x, r and the k parameter)"""
     return [tuple(ax.nodes for ax in pair[b]) for b in ('G', 'H')]
+
+
+def cut_pair_nodes(pair, b):
+    """The nodes of block b ('G' or 'H') of a pair, (X, Y, Z) flat in Tecplot's order (i fastest), as ICE reads them:
+    on a wedge (x, r cos t, r sin t), t = -+wedge/2 on the k = 0, 1 planes"""
+    xn, yn, zn = (ax.nodes for ax in pair[b])
+    X, Y, Z = [], [], []
+    for k, z in enumerate(zn):
+        for y in yn:
+            for x in xn:
+                X.append(x)
+                if pair.get('wedge', 0.0) > 0.0:
+                    t = math.radians(pair['wedge']) * (k - 0.5)
+                    Y.append(y * math.cos(t))
+                    Z.append(y * math.sin(t))
+                else:
+                    Y.append(y)
+                    Z.append(z)
+    return X, Y, Z
+
+
+def cut_pair_cells(pair, b):
+    """The cells of block b of a pair, in Tecplot's order: [(i, j, k), the cell's centroid, its whole volume]"""
+    geo = _CutGeo(pair.get('wedge', 0.0))
+    axes = pair[b]
+    out = []
+    for k in range(1, axes[2].n + 1):
+        for j in range(1, axes[1].n + 1):
+            for i in range(1, axes[0].n + 1):
+                e = [axes[0].cell(i), axes[1].cell(j), axes[2].cell(k)]
+                out.append(((i, j, k), geo.cen(e), geo.vol(e)))
+    return out
+
+
+def write_tec_nodes(path, names, blocks):
+    """write_tec_blocks with the nodes given whole: blocks = [((ni, nj, nk) nodes, (X, Y, Z), cellvars, zone)]"""
+    nvar = 3 + len(names)
+    lines = [' VARIABLES ="x" "y" "z" ' + ' '.join('"%s"' % v for v in names)]
+    for (ni, nj, nk), XYZ, cellvars, zone in blocks:
+        lines.append(' ZONE  T = %s, I=%d, J=%d, K=%d, DATAPACKING=BLOCK, '
+                     'VARLOCATION=([1-3]=NODAL,[4-%d]=CELLCENTERED)' % (zone, ni, nj, nk, nvar))
+        lines += [_fmt(v) for v in XYZ]
+        lines += [_fmt(v) for v in cellvars]
+    Path(path).write_text('\n'.join(lines) + '\n')
 
 
 def write_cut_pair(case_dir, pair, comment='a cut-overlap pair in closed form'):
@@ -524,6 +689,12 @@ def write_cut_pair(case_dir, pair, comment='a cut-overlap pair in closed form'):
             code = pair['codes'][b][f]
             for c in _face_cells(f, n):
                 bc.append('%8d%8d%8d%8d%8d%8d' % ((b,) + c + (f, code)))
+                if code == 201:
+                    # periodic: the cell behind the opposite face of the same block, the face's indices kept
+                    d = (f - 1) // 2
+                    src = list(c)
+                    src[d] = n[d] if f % 2 == 1 else 1
+                    bc.append('%8d' * 9 % ((b,) + tuple(src) + (f + 1 if f % 2 == 1 else f - 1, 1, 0, 0, 1)))
                 if code in (105, 106):
                     layers = pair['rec'][(b,) + c + (f,)]
                     bc.append('%8d%8d' % (len(layers[0]), len(layers[1])))
@@ -555,6 +726,71 @@ def write_cut_pair(case_dir, pair, comment='a cut-overlap pair in closed form'):
     (d / 'part-cut.txt').write_text('\n'.join(cut) + '\n')
     return bc, cut
 
+
+
+# The pressures of a cloud of the IG and AG closures on a cut-overlap pair, per unit density: IG's P, AG's P11, P22
+# and P33 (its off-diagonal 0)
+CUT_P_IG = 0.25
+CUT_P_AG = (1.0, 0.25, 0.25)
+
+
+def write_cut_case(d, pair, state, iters, t_end, scheme='RK2', cfl=0.5, sol_diter=10 ** 9, one_block=False,
+                   sol_format='tecplot ascii', comment='a cut-overlap case', closure='MK', ini=None):
+    """A case of a cloud on pair (G and H, or G alone with one_block, its 105/106 faces 400) in the directory d,
+    made anew: state(x) -> (rho, u, v, w) at a cell's position (its centroid), at 300 K and 1e9 drops per kg/m3 of it,
+    first order, the step the CFL condition's (dt-max 1 s). closure MK, or IG (P = CUT_P_IG rho) or AG (P11, P22,
+    P33 = CUT_P_AG times rho). ini: {section: {key: value}} over the case's keys. Returns {block: the closure's
+    variables per cell, rho, u, v, w first} as written (the values ICE reads)."""
+    if closure == 'MK':
+        names = ['rp1', 'up1', 'vp1', 'wp1', 'Tp1', 'np1']
+    elif closure == 'IG':
+        names = ['rho', 'u', 'v', 'w', 'P', 'T', 'n']
+    else:
+        names = ['rho', 'u', 'v', 'w', 'P11', 'P12', 'P13', 'P22', 'P23', 'P33', 'T', 'n']
+    d = Path(d)
+    if d.exists():
+        shutil.rmtree(str(d))
+    (d / 'INPUT').mkdir(parents=True)
+    (d / 'OUTPUT').mkdir()
+    blocks, ic = [], {}
+    for b in (('G',) if one_block else ('G', 'H')):
+        rows = [[] for _ in names]
+        for _, x, _ in cut_pair_cells(pair, b):
+            rho, u, v, w = state(x)
+            if closure == 'MK':
+                vals = (rho, u, v, w, 300.0, 1.0e9 * rho)
+            elif closure == 'IG':
+                vals = (rho, u, v, w, CUT_P_IG * rho, 300.0, 1.0e9 * rho)
+            else:
+                p11, p22, p33 = (a * rho for a in CUT_P_AG)
+                vals = (rho, u, v, w, p11, 0.0, 0.0, p22, 0.0, p33, 300.0, 1.0e9 * rho)
+            for q, val in enumerate(vals):
+                rows[q].append(float('%.15E' % val))
+        ax = pair[b]
+        blocks.append(((ax[0].n + 1, ax[1].n + 1, ax[2].n + 1), cut_pair_nodes(pair, b), rows, b))
+        ic[b] = rows
+    write_tec_nodes(d / 'INPUT' / 'part-ic.tec', names, blocks)
+    (d / 'INPUT' / 'part-phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+    if one_block:
+        n = [a.n for a in pair['G']]
+        code = {f: pair['codes'][1][f] if pair['codes'][1][f] in (0, 200, 300) else 400 for f in range(1, 7)}
+        rows = ['%8d%8d%8d%8d%8d%8d' % ((1,) + c + (f, code[f])) for f in range(1, 7) for c in _face_cells(f, n)]
+        (d / 'INPUT' / 'part-bc.txt').write_text('\n'.join(rows) + '\n')
+    else:
+        write_cut_pair(d, pair, comment)
+    sections = {
+        'ICE-Parameters': {'iter-threshold': iters, 'time-threshold': t_end, 'res-threshold': 0.0},
+        'ICE-Numerics': {'time-scheme': scheme, 'cfl': cfl, 'time-accurate': True, 'dt-max': 1.0,
+                         'space-reconstruction': 'first-order'},
+        'ICE-Physics': {'drag': 'NoDrag', 'heat-transfer': 'NoHeat', 'density': 2000, 'specific-heat': 1000,
+                        'emissivity': 0},
+        'ICE-Family1': {'closure': closure},
+        'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': sol_format, 'sol-overwrite': 'false',
+                   'sol-diter': sol_diter, 'shell-diter': 10 ** 9, 'res-diter': 10 ** 9}}
+    for section, keys in (ini or {}).items():
+        sections.setdefault(section, {}).update(keys)
+    write_ini(d / 'input.ini', sections)
+    return ic
 
 
 def write_ini(path, sections):

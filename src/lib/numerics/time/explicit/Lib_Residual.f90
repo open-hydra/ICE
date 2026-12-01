@@ -68,6 +68,9 @@ contains
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
 
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (apart(grid%blk(b), i, j, k)) cycle
+        end if
         call compute_residual_(grid%blk(b)%cond_phase(p)%source(1:ncond(p),i,j,k),  &
                                grid%blk(b)%cond_phase(p)%dt(i,j,k),                 &
                                grid%blk(b)%vol(i,j,k),                              &
@@ -78,6 +81,7 @@ contains
       !$omp end do nowait
     enddo
     !$OMP END PARALLEL
+    if (allocated(grid%cut)) call group_residual(grid, p, nf)
 
   end subroutine compute_residual
 
@@ -132,6 +136,9 @@ contains
       do k = k1, k2
       do j = merge(j1, 1, k == k1), merge(j2, grid%blk(b)%dim(2), k == k2)
       do i = merge(i1, 1, k == k1 .and. j == j1), merge(i2, grid%blk(b)%dim(1), k == k2 .and. j == j2)
+          if (allocated(grid%blk(b)%cut_cls)) then
+            if (apart(grid%blk(b), i, j, k)) cycle
+          end if
           call compute_residual_(grid%blk(b)%cond_phase(p)%source(1:ncond(p),i,j,k),  &
                                  grid%blk(b)%cond_phase(p)%dt(i,j,k),                 &
                                  grid%blk(b)%vol(i,j,k),                              &
@@ -140,8 +147,52 @@ contains
       enddo ; enddo ; enddo
     enddo
     !$OMP END PARALLEL
+    if (allocated(grid%cut)) call group_residual(grid, p, nf)
 
   end subroutine compute_residual_grouped
+
+
+  !> On a mesh with cut-overlap boundaries: whether cell (i,j,k) of blk is left out of the per-cell residual, a
+  !> retired cell or a member of a group
+  logical function apart(blk, i, j, k)
+    type(ICE_block_type), intent(in) :: blk
+    integer(kind=I4),     intent(in) :: i, j, k
+    apart = blk%cut_cls(i,j,k) == 2 .or. blk%cut_mate(1,i,j,k) /= 0
+  end function apart
+
+
+  !> The residual of each group, written into both members: the sum of the members' flux balances over the group's
+  !> volume, plus the holder's source (the partner's, with the holder's gas, is the same), times the holder's dt (both
+  !> members step alike). A retired cell is not updated: residual 0.
+  subroutine group_residual(grid, p, nf)
+    use ICE_Mod_Freeze, only: frozen
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p, nf
+    integer(kind=I4) :: g, r, nc, h(4), m(4)
+    real(kind=R8)    :: res(ncond_max)
+
+    nc = ncond(p)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(g, h, m, res) SCHEDULE(DYNAMIC, 16)
+    do g = 1, grid%cut%ngroup
+      h = grid%cut%grp_hold(:,g)
+      m = grid%cut%grp_mate(:,g)
+      res(1:nc) = ((grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) + &
+                    grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)))/grid%cut%grp_vol(g) + &
+                   grid%blk(h(1))%cond_phase(p)%source(1:nc,h(2),h(3),h(4))) * grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4))
+      if (nf > 0) res(frozen(1:nf,p)) = 0._R8
+      grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) = res(1:nc)
+      grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)) = res(1:nc)
+    enddo
+    !$OMP END PARALLEL DO
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(r, h) SCHEDULE(DYNAMIC, 16)
+    do r = 1, grid%cut%nret
+      h = grid%cut%ret(:,r)
+      grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) = 0._R8
+    enddo
+    !$OMP END PARALLEL DO
+
+  end subroutine group_residual
 
 
   subroutine compute_residual_(source, dt, volume, residual)
@@ -172,15 +223,18 @@ contains
     if (allocated(nfrozen)) nf = nfrozen(p)
     do b = 1, grid%nb
       if (.not. is_local_block(b)) cycle
-      call add_cells(grid%blk(b)%cond_phase(p), grid%blk(b)%dim)
+      call add_cells(grid%blk(b)%cond_phase(p), grid%blk(b)%dim, allocated(grid%blk(b)%cut_cls))
     enddo
+    if (allocated(grid%cut)) call add_groups()
 
   contains
 
-    !> Adds what is in force on the cells of cp, the family's state in one block of dimensions dims, times their dt
-    subroutine add_cells(cp, dims)
+    !> Adds what is in force on the cells of cp, the family's state in one block of dimensions dims, times their dt;
+    !> on a block of a mesh with cut-overlap boundaries (cut), not on a retired cell nor on a member of a group
+    subroutine add_cells(cp, dims, cut)
       type(ICE_cond_phase_type), intent(inout) :: cp
       integer(kind=I4),          intent(in)    :: dims(:)
+      logical,                   intent(in)    :: cut
       integer(kind=I4) :: i, j, k, ien, inum
       real(kind=R8)    :: dt
       logical          :: ext, gen
@@ -195,6 +249,9 @@ contains
       do k = 1, dims(3)
       do j = 1, dims(2)
       do i = 1, dims(1)
+        if (cut) then
+          if (apart(grid%blk(b), i, j, k)) cycle
+        end if
         dt = cp%dt(i,j,k)
         if (ext) cp%residual(:,i,j,k) = cp%residual(:,i,j,k) + cp%imports(:,i,j,k)*dt
         if (gen) then
@@ -206,6 +263,42 @@ contains
       enddo ; enddo ; enddo
       !$OMP END PARALLEL DO
     end subroutine add_cells
+
+    !> Each group's members gain the holder's imports (a coupler writes the group's through its holder) and the
+    !> members' births_gen weighted by their volumes, per unit volume of the group, times the holder's dt
+    subroutine add_groups()
+      integer(kind=I4) :: g, h(4), m(4), ien, inum, nc
+      real(kind=R8)    :: dt, add(ncond_max), bg(6), vh, vm
+      logical          :: ext, gen
+
+      nc   = ncond(p)
+      ien  = nbase(p) - 1
+      inum = nbase(p)
+      do g = 1, grid%cut%ngroup
+        h = grid%cut%grp_hold(:,g)
+        m = grid%cut%grp_mate(:,g)
+        ext = allocated(grid%blk(h(1))%cond_phase(p)%imports)
+        gen = allocated(grid%blk(h(1))%cond_phase(p)%births_gen)
+        if (.not. (ext .or. gen)) cycle
+        dt  = grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4))
+        add = 0._R8
+        if (ext) add(1:nc) = grid%blk(h(1))%cond_phase(p)%imports(1:nc,h(2),h(3),h(4))*dt
+        if (gen) then
+          vh = grid%blk(h(1))%vol(h(2),h(3),h(4))
+          vm = grid%blk(m(1))%vol(m(2),m(3),m(4))
+          bg = (vh*grid%blk(h(1))%cond_phase(p)%births_gen(:,h(2),h(3),h(4)) + &
+                vm*grid%blk(m(1))%cond_phase(p)%births_gen(:,m(2),m(3),m(4)))/grid%cut%grp_vol(g)
+          add(1:4)  = add(1:4)  + bg(1:4)*dt
+          add(ien)  = add(ien)  + bg(5)*dt
+          add(inum) = add(inum) + bg(6)*dt
+        endif
+        if (nf > 0) add(frozen(1:nf,p)) = 0._R8
+        grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) = &
+          grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) + add(1:nc)
+        grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)) = &
+          grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)) + add(1:nc)
+      enddo
+    end subroutine add_groups
 
   end subroutine add_births
 

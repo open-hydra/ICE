@@ -32,6 +32,13 @@
 !>               faces listed closed, its own RETIRED line): refused, a donor of a retired cell is a retired cell
 !>   ret-106     MK-side, the same with the first interior donor of the first 106 record: refused, a 106 donor is a
 !>               retired cell
+!>   conn-ret-one MK-periodic (G's outer faces 201), G's cell (1, 6, 6) retired (its faces toward the cells of G listed
+!>               closed, its RETIRED line, a donor in H): refused, its periodic record joins a retired cell to one that
+!>               is not
+!>   conn-ret-two the same with two periodic partners, (1, 2, 2) and (15, 2, 2), far from the owner's donors, retired:
+!>               read (a connection inside the owner whole)
+!>   conn-face   MK-periodic, G's cell (1, 6, 6) a cut cell open at 0.8 of its volume, its faces 1 (periodic) and 2
+!>               listed with half their area (it closes): refused, a connection takes whole faces
 !> Prints every assertion and exits non-zero if any failed.
 program test_cut_reader
   use, intrinsic :: iso_fortran_env, only: R8 => real64
@@ -84,6 +91,9 @@ program test_cut_reader
   call leg_refused('active-out')
   call leg_refused('ret-donor')
   call leg_refused('ret-106')
+  call leg_refused('conn-ret-one')
+  call leg_read('conn-ret-two')
+  call leg_refused('conn-face')
 
   if (nfail > 0) then
     write(*,'(A,I0,A)') 'test_cut_reader: ', nfail, ' FAILED'
@@ -319,10 +329,12 @@ contains
     integer :: p, c(4), ia(9), cls, grp, q, hc(4), rc(4), nd, nrec
     real(R8) :: ra(6), h, delta, frac
     character(len=200) :: msg
+    character(len=512) :: nl
 
     pair = 'box'
     if (name(1:min(4, len(name))) == 'thin') pair = 'thin'
     if (name == 'ret-106') pair = 'side'
+    if (name(1:min(5, len(name))) == 'conn-') pair = 'periodic'
     call build(pair, grid)
     call read_lines('INPUT/'//pair//'-cut.txt', lines)
     select case (name)
@@ -398,6 +410,34 @@ contains
       call retire(lines, grid, hc)
       write(*,'(A)') 'EXPECT [ERROR] ICE: INPUT/'//name//'-bc.txt record '//trim(i2s(nrec))//' (code 106): donor '// &
         cell_txt(hc)//' is a retired cell'
+    case ('conn-ret-one', 'conn-ret-two')
+      hc = [1, 1, 6, 6]
+      ! two partners far from the owner's donors: (1, 2, 2) and (15, 2, 2)
+      if (name == 'conn-ret-two') hc = [1, 1, 2, 2]
+      call retire_cut(lines, grid, hc)
+      if (name == 'conn-ret-two') call retire_cut(lines, grid, [1, grid%blk(1)%dim(1), 2, 2])
+      if (name == 'conn-ret-one') then
+        call first_conn('INPUT/periodic-bc.txt', hc, nrec, rc, nd)
+        write(*,'(A)') 'EXPECT [ERROR] ICE: INPUT/'//name//'-bc.txt record '//trim(i2s(nrec))//' (code 201) joins '// &
+          'the retired cell '//cell_txt(hc)//' to the cell '//cell_txt(rc)//', which is not retired: a connection '// &
+          'lies outside the owner, or inside it whole'
+      endif
+    case ('conn-face')
+      hc = [1, 1, 6, 6]
+      h = grid%blk(1)%vol(1, 6, 6)
+      write(nl, '(6I8,4ES24.16)') hc, 1, 0, 0.8_R8*h, grid%blk(1)%node(1, 6, 6)%c
+      call insert(lines, first_of(lines, 'FACES'), nl)
+      call bump(lines, first_of(lines, 'CELLS'), 1)
+      do q = 0, 1
+        write(nl, '(5I8,6ES24.16)') 1, 1, q, 6, 6, 0.5_R8*grid%blk(1)%dir(1)%f(q, 6, 6)%A, 0._R8, 0._R8, &
+          grid%blk(1)%node(1, 6, 6)%c
+        call insert(lines, first_of(lines, 'PIECES'), nl)
+        call bump(lines, first_of(lines, 'FACES'), 1)
+      enddo
+      call first_conn('INPUT/periodic-bc.txt', hc, nrec, rc, nd)
+      write(*,'(A)') 'EXPECT [ERROR] ICE: INPUT/'//name//'-bc.txt record '//trim(i2s(nrec))//' (code 201): face '// &
+        trim(i2s(nd))//' of the cell '//cell_txt(hc)//', which INPUT/'//name//'-cut.txt lists (FACES): a '// &
+        'connection takes whole faces'
     case ('coarse')
       write(*,'(A)') 'EXPECT [ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version'
       call execute_command_line('cp INPUT/box-bc.txt INPUT/coarse-bc2.txt')
@@ -475,6 +515,79 @@ contains
     call insert(lines, size(lines) + 1, nl)
     call bump(lines, first_of(lines, 'RETIRED'), 1)
   end subroutine retire
+
+  !> Cell hc of the cut block (block 1) retired: its CELLS line, its faces toward the other cells of its block listed
+  !> closed, and its RETIRED line, one donor in the owner (block 2, its first cell)
+  subroutine retire_cut(lines, grid, hc)
+    character(len=512), allocatable, intent(inout) :: lines(:)
+    type(ICE_domain_type), intent(in) :: grid
+    integer, intent(in) :: hc(4)
+    character(len=512) :: nl
+    integer :: d, e, nb(3), idx(3)
+    write(nl, '(6I8,4ES24.16)') hc, 2, 0, 0._R8, grid%blk(hc(1))%node(hc(2), hc(3), hc(4))%c
+    call insert(lines, first_of(lines, 'FACES'), nl)
+    call bump(lines, first_of(lines, 'CELLS'), 1)
+    do d = 1, 3
+      do e = 0, 1
+        nb = hc(2:4)
+        nb(d) = nb(d) + 2*e - 1
+        if (nb(d) < 1 .or. nb(d) > grid%blk(hc(1))%dim(d)) cycle
+        idx = hc(2:4)
+        idx(d) = idx(d) - 1 + e
+        write(nl, '(5I8,6ES24.16)') hc(1), d, idx, 0._R8, 0._R8, 0._R8, 0._R8, 0._R8, 0._R8
+        call insert(lines, first_of(lines, 'PIECES'), nl)
+        call bump(lines, first_of(lines, 'FACES'), 1)
+      enddo
+    enddo
+    write(nl, '(5I8)') hc, 1
+    call insert(lines, size(lines) + 1, nl)
+    write(nl, '(4I8,ES24.16)') 2, 1, 1, 1, 1._R8
+    call insert(lines, size(lines) + 1, nl)
+    call bump(lines, first_of(lines, 'RETIRED'), 1)
+  end subroutine retire_cut
+
+  !> The record number of the first connection or periodic record of a BC file with the cell c4 on one of its sides,
+  !> the cell on its other side, and the face of c4 it joins
+  subroutine first_conn(file, c4, nrec, other, face)
+    character(len=*), intent(in) :: file
+    integer, intent(in) :: c4(4)
+    integer, intent(out) :: nrec, other(4), face
+    character(len=512), allocatable :: bl(:)
+    integer :: p, hdr(6), pl(5), n2(2)
+    call read_lines(file, bl)
+    nrec = 0
+    p = 1
+    do while (p <= size(bl))
+      if (len_trim(bl(p)) == 0) then
+        p = p + 1
+        cycle
+      endif
+      read(bl(p), *) hdr
+      nrec = nrec + 1
+      p = p + 1
+      select case (hdr(6))
+      case (101, 201)
+        read(bl(p), *) pl
+        p = p + 1
+        if (all(hdr(1:4) == c4)) then
+          other = pl(1:4)
+          face  = hdr(5)
+          return
+        elseif (all(pl(1:4) == c4)) then
+          other = hdr(1:4)
+          face  = pl(5)
+          return
+        endif
+      case (102, 105, 106)
+        read(bl(p), *) n2
+        p = p + 1 + sum(n2)
+      case (401:403, 411, 413)
+        p = p + 1
+      end select
+    enddo
+    write(*,'(A)') 'test_cut_reader: no connection record of the cell '//cell_txt(c4)//' in '//file
+    error stop 2
+  end subroutine first_conn
 
   !> The record number of the first 106 record of a BC file with a donor inside its block, and that donor
   subroutine first_106_donor(file, grid, nrec, hc)

@@ -130,11 +130,13 @@ contains
   end subroutine input_solution_setup
 
 
-  !> Output setup
-  subroutine output_solution_setup(IOfield)
+  !> Output setup. cut: a mesh with cut-overlap boundaries, whose output ends with the class of each cell (cut_class:
+  !> 0 active, 1 cut, 2 retired)
+  subroutine output_solution_setup(IOfield, cut)
     use ICE_Config_Types_m, only: obj_io
     implicit none
     type(orion_data), intent(inout) :: IOfield
+    logical, optional, intent(in)   :: cut
     integer(kind=I4) :: p, b
     integer(kind=I4) :: Onvar
 
@@ -166,6 +168,12 @@ contains
         obj_io%Ovarnames = trim(obj_io%Ovarnames)//' "chi_p'//trim(str(.true.,p))//'"'
       end if
     end do
+    if (present(cut)) then
+      if (cut) then
+        obj_io%Ovarnames = trim(obj_io%Ovarnames)//' "cut_class"'
+        Onvar = Onvar + 1
+      end if
+    end if
 
     !> VTK specification
     IOfield%vtk%format = 'raw'
@@ -234,6 +242,9 @@ contains
                                             1:grid%blk(b)%dim(2), &
                                             1:grid%blk(b)%dim(3))
         end do
+        if (allocated(grid%blk(b)%cut_cls)) IOfield%block(b)%vars(nend+1, 1:IOfield%block(b)%Ni, &
+                                                                  1:IOfield%block(b)%Nj, 1:IOfield%block(b)%Nk) = &
+          real(grid%blk(b)%cut_cls, R8P)
       end do
 
       !> The counters that a restart reads back (read_vtk_tec) to go on as the

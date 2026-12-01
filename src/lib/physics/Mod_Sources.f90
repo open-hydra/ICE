@@ -48,6 +48,9 @@ contains
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
 
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (source_apart(grid%blk(b), p, i, j, k)) cycle
+        end if
         call compute_source_ (grid%blk(b)%cond_phase(p)%prim(:,i,j,k),   &
                               grid%blk(b)%cond_phase(p)%tau(i,j,k),      &
                               grid%blk(b)%gas_phase%prim(:,i,j,k),       &
@@ -66,6 +69,7 @@ contains
       !$OMP END DO nowait
     enddo
     !$OMP END PARALLEL
+    if (allocated(grid%cut)) call group_source(grid, p)
 
     if (zgr) call stiff_warning(grid, p, stiff)
 
@@ -102,6 +106,9 @@ contains
       do k = k1, k2
       do j = merge(j1, 1, k == k1), merge(j2, grid%blk(b)%dim(2), k == k2)
       do i = merge(i1, 1, k == k1 .and. j == j1), merge(i2, grid%blk(b)%dim(1), k == k2 .and. j == j2)
+          if (allocated(grid%blk(b)%cut_cls)) then
+            if (source_apart(grid%blk(b), p, i, j, k)) cycle
+          end if
           call compute_source_ (grid%blk(b)%cond_phase(p)%prim(:,i,j,k),   &
                                 grid%blk(b)%cond_phase(p)%tau(i,j,k),      &
                                 grid%blk(b)%gas_phase%prim(:,i,j,k),       &
@@ -118,10 +125,47 @@ contains
       enddo ; enddo ; enddo
     enddo
     !$OMP END PARALLEL
+    if (allocated(grid%cut)) call group_source(grid, p)
 
     if (zgr) call stiff_warning(grid, p, stiff)
 
   end subroutine compute_source_grouped
+
+
+  !> On a mesh with cut-overlap boundaries: whether compute_source leaves out cell (i,j,k) of blk, a retired cell
+  !> (it exchanges nothing: source, heat and burn 0) or the other member of a group (it takes its holder's, the
+  !> source of the same state with the holder's gas: group_source)
+  logical function source_apart(blk, p, i, j, k)
+    use ICE_Advanced_Types_m
+    type(ICE_block_type), intent(inout) :: blk
+    integer(kind=I4),     intent(in)    :: p, i, j, k
+    source_apart = .false.
+    if (blk%cut_cls(i,j,k) == 2) then
+      blk%cond_phase(p)%source(:,i,j,k) = 0._R8
+      blk%cond_phase(p)%heat(i,j,k)     = 0._R8
+      blk%cond_phase(p)%burn(i,j,k)     = 0._R8
+      source_apart = .true.
+    else if (blk%cut_mate(1,i,j,k) /= 0) then
+      source_apart = any(blk%cut_hold(:,i,j,k) /= [i, j, k])
+    end if
+  end function source_apart
+
+
+  !> The other member of each group of family p takes its holder's source, heat, burn and relaxation time
+  subroutine group_source(grid, p)
+    use ICE_Advanced_Types_m
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    integer(kind=I4) :: g, h(4), m(4)
+    do g = 1, grid%cut%ngroup
+      h = grid%cut%grp_hold(:,g)
+      m = grid%cut%grp_mate(:,g)
+      grid%blk(m(1))%cond_phase(p)%source(:,m(2),m(3),m(4)) = grid%blk(h(1))%cond_phase(p)%source(:,h(2),h(3),h(4))
+      grid%blk(m(1))%cond_phase(p)%heat(m(2),m(3),m(4))     = grid%blk(h(1))%cond_phase(p)%heat(h(2),h(3),h(4))
+      grid%blk(m(1))%cond_phase(p)%burn(m(2),m(3),m(4))     = grid%blk(h(1))%cond_phase(p)%burn(h(2),h(3),h(4))
+      grid%blk(m(1))%cond_phase(p)%tau(m(2),m(3),m(4))      = grid%blk(h(1))%cond_phase(p)%tau(h(2),h(3),h(4))
+    enddo
+  end subroutine group_source
 
 
   !> Steady runs, a burning family: no cell steps further than its burn can take its drops' mass. The burn per unit
@@ -158,6 +202,9 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         tl = grid%blk(b)%cond_phase(p)%tau(i,j,k)
         s  = 0._R8
         call compute_source_ (grid%blk(b)%cond_phase(p)%prim(:,i,j,k), tl,     &
@@ -210,6 +257,9 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         if (.not. grid%blk(b)%cond_phase(p)%prim(1,i,j,k) > rho_empty) cycle
         if (ieee_is_finite(grid%blk(b)%cond_phase(p)%tau(i,j,k))) cycle
         s = 0._R8
@@ -335,9 +385,20 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4), intent(in)  :: p
-    integer(kind=I4) :: b, i, j, k, n
+    integer(kind=I4) :: b, i, j, k, n, g
     real(kind=R8)    :: mb, dt, held(ncond(p)), zero(ncond(p)), empty(ncond(p)), Ton, sm(6)
+    real(kind=R8), allocatable :: before(:,:)
     logical          :: gone
+
+    !> A mesh with cut-overlap boundaries: what each group's holder held before (the group's, per unit volume of
+    !> the group; its other member holds 0)
+    if (allocated(grid%cut)) then
+      allocate(before(6, grid%cut%ngroup))
+      do g = 1, grid%cut%ngroup
+        before(:,g) = grid%blk(grid%cut%grp_hold(1,g))%cond_phase(p)%removed(:,grid%cut%grp_hold(2,g), &
+                                                                             grid%cut%grp_hold(3,g), grid%cut%grp_hold(4,g))
+      enddo
+    end if
 
     n    = nbase(p)
     zero = 0._R8
@@ -353,6 +414,9 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         associate (q => grid%blk(b)%cond_phase(p)%prim(:,i,j,k), s => grid%blk(b)%cond_phase(p)%source(:,i,j,k))
           if (.not. (q(1) > empty(1) .and. q(n) > 0._R8)) cycle
           ! a drop that does not burn is not removed: it stays an inert drop, whatever its size
@@ -389,6 +453,25 @@ contains
     enddo
     !$OMP END PARALLEL
     end associate
+    if (allocated(grid%cut)) call fold_removed()
+
+  contains
+
+    !> Each group's holder takes what both members removed in this call, weighted by their volumes, per unit volume
+    !> of the group, and the other member's record is 0 again: the holder's whole gain when the two are alike
+    subroutine fold_removed()
+      integer(kind=I4) :: h(4), m(4)
+      real(kind=R8)    :: w, gain(6)
+      do g = 1, grid%cut%ngroup
+        h = grid%cut%grp_hold(:,g)
+        m = grid%cut%grp_mate(:,g)
+        w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
+        gain = grid%blk(h(1))%cond_phase(p)%removed(:,h(2),h(3),h(4)) - before(:,g)
+        grid%blk(h(1))%cond_phase(p)%removed(:,h(2),h(3),h(4)) = grid%blk(h(1))%cond_phase(p)%removed(:,h(2),h(3),h(4)) &
+          + w*(grid%blk(m(1))%cond_phase(p)%removed(:,m(2),m(3),m(4)) - gain)
+        grid%blk(m(1))%cond_phase(p)%removed(:,m(2),m(3),m(4)) = 0._R8
+      enddo
+    end subroutine fold_removed
 
   end subroutine burnout_switch
 
@@ -432,6 +515,9 @@ contains
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         r = 0._R8
         if (grid%blk(b)%cond_phase(p)%burn(i,j,k) > 0._R8) &
           r = gen_of(grid%blk(b)%cond_phase(p)%burn(i,j,k), grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), &
@@ -480,6 +566,7 @@ contains
     do p = 1, ngroups
       ps = obj_condensed(mat_of(p))%genFam
       if (ps == 0) cycle
+      if (allocated(grid%cut) .and. .not. steady) call birth_groups()
       !$OMP PARALLEL PRIVATE(b, i, j, k)
       do b = 1, grid%nb
         if (.not. is_local_block(b)) cycle
@@ -487,6 +574,9 @@ contains
         do k = 1, grid%blk(b)%dim(3)
         do j = 1, grid%blk(b)%dim(2)
         do i = 1, grid%blk(b)%dim(1)
+          if (allocated(grid%blk(b)%cut_cls)) then
+            if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+          end if
           if (all(grid%blk(b)%cond_phase(p)%gen_due(:,i,j,k) == 0._R8)) cycle
           if (steady) then
             grid%blk(b)%cond_phase(ps)%births_gen(:,i,j,k) = grid%blk(b)%cond_phase(ps)%births_gen(:,i,j,k) &
@@ -501,6 +591,27 @@ contains
       enddo
       !$OMP END PARALLEL
     enddo
+
+  contains
+
+    !> A mesh with cut-overlap boundaries, a time-accurate run: what the two members of each group of family p
+    !> generated, weighted by their volumes, is born at the group's holder for the group (add_birth), and both are
+    !> cleared, so that the cell loop leaves them; a group's other member takes no birth of its own
+    subroutine birth_groups()
+      integer(kind=I4) :: g, h(4), m(4)
+      real(kind=R8)    :: w, due(6)
+      do g = 1, grid%cut%ngroup
+        h = grid%cut%grp_hold(:,g)
+        m = grid%cut%grp_mate(:,g)
+        w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
+        due = grid%blk(h(1))%cond_phase(p)%gen_due(:,h(2),h(3),h(4))
+        due = due + w*(grid%blk(m(1))%cond_phase(p)%gen_due(:,m(2),m(3),m(4)) - due)
+        if (any(due /= 0._R8)) call add_birth(grid%blk(h(1)), ps, h(2), h(3), h(4), &
+                                              grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4))*due)
+        grid%blk(h(1))%cond_phase(p)%gen_due(:,h(2),h(3),h(4)) = 0._R8
+        grid%blk(m(1))%cond_phase(p)%gen_due(:,m(2),m(3),m(4)) = 0._R8
+      enddo
+    end subroutine birth_groups
 
   end subroutine gen_birth
 

@@ -158,6 +158,20 @@ module ICE_Advanced_Types_m
     integer                               :: ngroup = 0
     integer,  dimension(:,:), allocatable :: grp_hold, grp_mate   ! (4, ngroup)
     real(R8), dimension(:),   allocatable :: grp_vol
+    ! The cells that step as one (the time step on their open geometry): every group, then every cut cell in no
+    ! group. Unit u: its members (b, i, j, k) unit_c(:, 1:unit_n(u), u), the number of each member among the cut
+    ! cells (0 for an active member), unit_q(:, u), and its volume unit_v(u)
+    integer                                 :: nunit = 0
+    integer,  dimension(:),     allocatable :: unit_n
+    integer,  dimension(:,:,:), allocatable :: unit_c     ! (4, 2, nunit)
+    integer,  dimension(:,:),   allocatable :: unit_q     ! (2, nunit)
+    real(R8), dimension(:),     allocatable :: unit_v
+    ! The entries of grid%bc filled after the record loop of the ghost fill: the 106 records, whose donors may lie in
+    ! the owner's first ghost layer; then, once the retired cells are filled, the records whose own cell is a retired
+    ! cell (a connection on one is refused at set-up, a chimera record never stands beside a cut)
+    integer,  dimension(:),     allocatable :: post106, refill
+    ! The flux of each piece in the stage of one family, out of the owner's cell (ncond_max, npiece)
+    real(R8), dimension(:,:),   allocatable :: pc_F
   end type ICE_cut_type
 
   type, extends(bc_type) :: ICE_bc_type

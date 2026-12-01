@@ -35,6 +35,12 @@ numbered solutions and on a residual row (res-diter divides N: every run writes 
   coupled-vtk        the steady stream in a uniform gas at half its speed that drags it (one-way coupling, Stokes),
                      its solutions in vtk raw: the restart reads its own field in sol-format and the gas field,
                      an input, in ic-format (INPUT/gas.tec), as the first run did
+  cut-box            an MK cloud crossing the cut-overlap pair of test/verification/common.py (H inside G, every face
+                     of H a 105 face), time-accurate, first order, tecplot ascii: retired cells, cut cells and groups,
+                     whose two members hold one state (the set-up's merge leaves them as they are), and the class of
+                     each cell that the solution writes last and the restart reads and ignores
+  cut-side           the same on the pair whose blocks overlap between walls: a 106 face, and wall records of G whose
+                     cell is retired, their ghosts filled again once the retired cells are
 
 ICE_RESTART_RANKS=<n> runs every run on n MPI ranks (an MPI build; the ring's blocks, and its probe, then go to
 different ranks).
@@ -201,6 +207,23 @@ def wedge(work):
     ini_set(d, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
     ini_set(d, 'ICE-IO', sol_overwrite='false', sol_diter=5, res_diter=3, shell_diter=N)
     return d
+
+
+def cut(layout):
+    """An MK cloud crossing a cut-overlap pair (common.cut_pair at r = 1) of the given layout, RK2, first order"""
+    def cloud(x):
+        r2 = (x[0] - 0.45) ** 2 + (x[1] - 0.42) ** 2 + (x[2] - 0.5) ** 2
+        return ((1.0 - r2 / 0.2 ** 2) ** 2 if r2 < 0.2 ** 2 else 0.0), 0.5, -1.0, 0.3
+
+    def made(work):
+        sys.path.insert(0, str(TEST / 'verification'))
+        from common import cut_pair, write_cut_case
+        write_cut_case(work, cut_pair(layout, 1), cloud, 2 * N, 1e30, sol_diter=5,
+                       comment='ICE test/fast/restart-exact/run.py')
+        ini_set(work, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
+        ini_set(work, 'ICE-IO', res_diter=3)
+        return Path(work)
+    return made
 
 
 def in_format(make, fmt):
@@ -402,6 +425,9 @@ def main():
     fails += went_past_leg('past-transient-vtk', False, 'vtk raw')
     fails += killed_leg('killed')
     fails += leg('coupled-vtk', lambda w: stream(w, True, 'vtk raw', gas=True))
+    if RANKS == 1:
+        fails += leg('cut-box', cut('box'))
+        fails += leg('cut-side', cut('side'))
     print('[fast] %s: a run of 2N iterations and one of N restarted for N more write the same files (%d rank%s)'
           % ('PASS' if fails == 0 else 'FAIL', RANKS, '' if RANKS == 1 else 's'))
     sys.exit(1 if fails else 0)

@@ -144,6 +144,13 @@ ice_add_verification(LinearStrain      H-linear-strain     "verification;sources
 # case that exercises the j-direction fluxes.
 ice_add_verification(VortexCloud       I-vortex-cloud      "verification;sources;transport;2D")
 
+# A cloud on cut-overlap pairs (105, 106) at first order: a free stream kept on the 3-D pair and on a wedge pair and
+# the composite mass and momentum conserved while the cloud crosses the cut (and does cross it), with the MK, IG and
+# AG closures; no density floored in a translation and in a collision of two clouds, on the pair and on the cut block
+# alone; a steady run converged to its exact uniform state; a one-way drag relaxation on its closed form, in 2 thread
+# groups bit for bit as in one
+ice_add_verification(CutOverlap        Q-cut-overlap       "fast;verification;transport;cut;3D")
+
 # A coupled slab with drag = NoDrag and heat-transfer = NoHeat: the particles must keep
 # their initial state bit for bit although the gas moves and is hotter.
 ice_add_case(NAME NoExchangeMK DIR NoExchange/MK LABELS "fast;verification;MK;sources;2D")
@@ -348,6 +355,12 @@ ice_add_equiv3d(Equiv3DThreadsSD threads "ICE_EQ_EXTRA='--shock-detector Jameson
 ice_add_equiv3d(Equiv3DGroupsSD groups "ICE_EQ_EXTRA='--shock-detector Jameson'"
     "fast;implementation;3D;openmp")
 
+# The threads and groups legs on a cut-overlap pair at first order (ICE_EQ_CASE=cut): the cloud crosses the cut, so
+# the retired cells' fill, the pieces' fluxes, which the cut cells gather in the order of the cut file, and the groups
+# all run on 1 thread and on 2, 3, 4, 8, and in 2 groups of 4 and of 3 threads.
+ice_add_equiv3d(Equiv3DCutThreads threads "ICE_EQ_CASE=cut" "fast;implementation;3D;openmp;cut")
+ice_add_equiv3d(Equiv3DCutGroups  groups  "ICE_EQ_CASE=cut" "fast;implementation;3D;openmp;cut")
+
 # Each family alone against the three together: the ghost fill and the halo
 # must carry every family.
 ice_add_equiv3d(FamilyHalo3D family "" "fast;implementation;3D;multifamily")
@@ -435,15 +448,38 @@ ice_add_unit_test(ExchangeUnit unit/test_exchange.f90 "fast;unit;implementation"
 # size thick, 106 records with donors in the owner's first ghost layer): what is stored against what the generator
 # computed, the closure from what is stored, and changed copies refused or read in their own run (a closure defect of
 # 1e-8 and, on the 2-D pair, 1e-10 of the cell's side squared; a cut cell in no group within and beyond the round-off
-# of one half; an open volume within and beyond 1e-9 above its cell's; a coarse level's file holding 105)
+# of one half; an open volume within and beyond 1e-9 above its cell's; a coarse level's file holding 105; a periodic
+# record from a retired cell to one that is not, and on a face listed partly closed, refused, between two retired cells
+# read)
 ice_add_unit_test(CutReaderUnit unit/test_cut_reader.f90 "fast;unit;implementation;cut")
-foreach(_pair box thin side)
+foreach(_pair box thin side periodic)
     foreach(_file INPUT/part-bc.txt:bc INPUT/part-cut.txt:cut unit/mesh.txt:mesh unit/expect.txt:expect)
         string(REPLACE ":" ";" _split "${_file}")
         list(GET _split 0 _from)
         list(GET _split 1 _to)
         configure_file("${CMAKE_SOURCE_DIR}/test/Cut/MK-${_pair}/${_from}"
                        "${CMAKE_CURRENT_BINARY_DIR}/unit/CutReaderUnit/INPUT/${_pair}-${_to}.txt" COPYONLY)
+    endforeach()
+endforeach()
+
+# A cut-overlap mesh's exchange with a coupler and the step rules it reads, on the stored pairs of test/Cut: the class,
+# holder and volume of each cell (cut_class, holder_of, cell_volume); a birth rate at a group's holder over one step;
+# the group's exchange at its holder and 0 at its other member (fold_groups); a group's generated mass born at its
+# holder; a group's removals recorded at its holder; each setter stopped at a group's other member and at a retired
+# cell, in its own run; the step of the cut cells of a 2-D and a wedge pair whose owner's faces lie on node lines
+# (open whole, a face closed, the pieces over it) against their whole cells' step; the ghost fill of a pair with
+# wall records on retired cells: the retired cells from their donors, then those records' ghosts from them; and the
+# coupled paths: the burn's step bound of each member and the group's smaller one, the sources against the mesh read
+# without its cut file, the steady burn-out's diverted outflow, a group's steady births, the generated mass of a
+# group and of a retired cell, the step of an emptied group a birth fills, a retired cell the burn-out leaves
+ice_add_unit_test(CutExchangeUnit unit/test_cut_exchange.f90 "fast;unit;implementation;cut")
+foreach(_pair box aligned wedge side)
+    foreach(_file INPUT/part-bc.txt:bc INPUT/part-cut.txt:cut unit/mesh.txt:mesh unit/expect.txt:expect)
+        string(REPLACE ":" ";" _split "${_file}")
+        list(GET _split 0 _from)
+        list(GET _split 1 _to)
+        configure_file("${CMAKE_SOURCE_DIR}/test/Cut/MK-${_pair}/${_from}"
+                       "${CMAKE_CURRENT_BINARY_DIR}/unit/CutExchangeUnit/INPUT/${_pair}-${_to}.txt" COPYONLY)
     endforeach()
 endforeach()
 
