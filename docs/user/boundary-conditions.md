@@ -23,6 +23,8 @@ the same reconstruction and Riemann solver as an interior face.
 | `401` | Inlet, as ratios to the gas | [Inlets](boundaries/inlets-extrapolation.md#inlets) |
 | `402` | Inlet, absolute values | [Inlets](boundaries/inlets-extrapolation.md#inlets) |
 | `403` | Inlet, the speed as a ratio to the gas | [Inlets](boundaries/inlets-extrapolation.md#inlets) |
+| `411` | A `401` whose speed comes from an acceleration length | [Acceleration length](boundaries/inlets-extrapolation.md#acceleration-length) |
+| `413` | A `403` whose speed comes from an acceleration length | [Acceleration length](boundaries/inlets-extrapolation.md#acceleration-length) |
 
 Any other code stops ICE at setup.
 
@@ -32,7 +34,7 @@ Any other code stops ICE at setup.
 |---|---|
 | `101`, `201`, `102` | [Connections & Chimera](boundaries/connections.md) |
 | `200`, `300`, `301`, and directions with a single cell | [Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md) |
-| `400`–`403` | [Inlets & Extrapolation](boundaries/inlets-extrapolation.md) |
+| `400`–`403`, `411`, `413` | [Inlets & Extrapolation](boundaries/inlets-extrapolation.md) |
 | The records, and the copies of several families | [Boundary-Condition Records](reference/boundary-conditions.md) |
 
 With [grid levels](advanced/grid-levels.md), each level has its own file. With a

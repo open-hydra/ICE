@@ -1,5 +1,5 @@
 module ICE_Advanced_Types_m
-  use iso_fortran_env, only: I4 => int32, R8 => real64
+  use iso_fortran_env, only: I4 => int32, R8 => real64, I8 => int64
   use ICE_Base_Types_m
   use ICE_Parameters_m
   use ICE_Series_Data_m
@@ -114,6 +114,14 @@ module ICE_Advanced_Types_m
     real(R8) :: alpha, beta, radius
     logical  :: normal_dir = .false.                    ! Inlet direction `normal`: the inward face normal
     real(R8) :: gfixed = 0._R8                          ! 401: G, the fixed mass flux of the cell over every dispersed phase
+    real(R8) :: delta = 0._R8                           ! Acceleration length [m] of a 411 / 413 record (stored as
+                                                        !  401 / 403), > 0: the speed ratio of the drag law over it
+                                                        !  replaces kV (Lib_Ghost, Lib_Injection); 0 otherwise
+    ! The last speed ratio over delta (speed_ratio): the bits of its inputs (U, rho_g, mu_g, T_g, gamma, R, T_p, rho_p,
+    ! radius, delta, drag selector) and the ratio, reused while every input keeps its bits
+    logical      :: memo_set = .false.
+    integer(I8)  :: memo_key(11) = 0_I8
+    real(R8)     :: memo_ratio = 0._R8
     type(time_series_type) :: BCtime
   end type ICE_bc_type
 
