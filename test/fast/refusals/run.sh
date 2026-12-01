@@ -14,8 +14,10 @@
 #  a model needs and that neither input.ini nor the phase file gives, a constant
 #  left in [ICE-Physics], a key given together with its alias, a phase file whose
 #  materials, models or constants ICE cannot honour, a models file, a
-#  mesh with flat cells, a cut-overlap boundary code (105, 106) this version
-#  does not read, a probe variable no solution file names);
+#  mesh with flat cells, a cut-overlap mesh (boundary codes 105, 106 and the
+#  cut file), which this version reads and checks but does not solve on, and
+#  every cut file that does not fit its mesh or BC file, a probe variable no
+#  solution file names);
 #  the last one diverges at run time (a NaN source in one cell) and must be
 #  caught after the update. A solver that reports success on
 #  any of these would let a harness read a broken run as a pass.
@@ -77,7 +79,7 @@ refuse() {
   ok=1
   [[ $rc -ne 0 ]] || ok=0
   IFS=';' read -ra need <<< "$texts"
-  for t in "${need[@]}"; do grep -qF -- "$t" "$dir/log" || ok=0; done
+  for t in "${need[@]}"; do grep ${MATCH:--qF} -- "$t" "$dir/log" || ok=0; done
   if [[ $ok == 1 ]]; then
     echo "[fast] PASS: $label (exit $rc)"
   else
@@ -86,6 +88,9 @@ refuse() {
     fail=1
   fi
 }
+
+# refuse_lines: as refuse, each text a whole line of the output
+refuse_lines() { MATCH=-qxF refuse "$@"; }
 
 # put <section> <key = value>...: the keys into that section of input.ini, made when there is none
 put() {
@@ -115,12 +120,103 @@ refuse Doisneau/MK "inlet 401 without a gas"     "sed -i 's/ 402\$/ 401/' INPUT/
        "takes its speed from the gas"
 refuse Doisneau/MK "inlet 403 without a gas"     "sed -i 's/ 402\$/ 403/' INPUT/bc.txt" \
        "takes its speed from the gas"
-# A cut-overlap face (105, 106), which this version does not read: the first chimera record of Doisneau/IG-chimera
-# recoded, its payload (the lines of a 102) left as it is; stopped at its header, not read as more headers
-refuse Doisneau/IG-chimera "cut-overlap code 105" "sed -i '0,/ 102\$/s// 105/' INPUT/bc.txt" \
-       "[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
-refuse Doisneau/IG-chimera "cut-overlap code 106" "sed -i '0,/ 102\$/s// 106/' INPUT/bc.txt" \
-       "[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
+# Cut-overlap meshes (105, 106 and the cut file): the stored pairs of test/Cut (make_pairs.py) are read and checked, then
+# stopped, as this version does not solve on them; one record of a chimera mesh recoded 105 or 106 (its payload that of
+# a 102) is a file mixing the two overset couplings
+refuse_lines Cut/MK-box  "cut-overlap mesh: read, then stopped" ":" \
+       " Cut-overlap, INPUT/cut.txt: 172 cut cells, 72 groups, 80 retired cells, 858 pieces, 452 faces listed;[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
+refuse_lines Cut/MK-thin "cut-overlap 2-D mesh: read, then stopped" ":" \
+       " Cut-overlap, INPUT/cut.txt: 22 cut cells, 13 groups, 20 retired cells, 50 pieces, 84 faces listed;[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
+refuse_lines Cut/MK-side "cut-overlap mesh with 106 faces: read, then stopped" ":" \
+       " Cut-overlap, INPUT/cut.txt: 144 cut cells, 144 groups, 432 retired cells, 576 pieces, 456 faces listed;[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version"
+refuse_lines Doisneau/IG-chimera "chimera and cut-overlap records: 105" "sed -i '0,/ 102\$/s// 105/' INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt holds both chimera (102) and cut-overlap (105/106) records"
+refuse_lines Doisneau/IG-chimera "chimera and cut-overlap records: 106" "sed -i '0,/ 102\$/s// 106/' INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt holds both chimera (102) and cut-overlap (105/106) records"
+refuse_lines Cut/MK-box "chimera and cut-overlap records: 102" "sed -i '0,/ 105\$/s// 102/' INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt holds both chimera (102) and cut-overlap (105/106) records"
+refuse_lines Cut/MK-box "cut-overlap: two grid levels" "printf '\n[ICE-Multigrid]\nlevels = 2\n' >> input.ini" \
+       "[ERROR] ICE: [ICE-Multigrid] levels = 2 with cut-overlap boundaries (105/106): a cut-overlap mesh runs on one grid level (set levels = 1)"
+refuse_lines Cut/MK-box "cut-overlap: the cut file missing" "rm INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/bc.txt holds cut-overlap records (105/106) but INPUT/cut.txt is missing"
+refuse_lines Doisneau/MK "cut-overlap: a cut file beside no 105/106 record" "cp $ROOT/test/Cut/MK-box/INPUT/cut.txt INPUT/" \
+       "[ERROR] ICE: INPUT/cut.txt is present but INPUT/bc.txt holds no cut-overlap record (105/106)"
+refuse_lines Cut/MK-box "cut-overlap: format version 2" "sed -i '1s/ 1\$/ 2/' INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 1: format version 2, and this version reads CUT 1"
+refuse_lines Cut/MK-box "cut-overlap: a cell index past the block" "awk 'NR == 6 {\$2 = 16} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 6 (CELLS): the cell (block 1, cell 16 4 4) is not a cell of the mesh"
+# The first piece of cut cell (7, 4, 4), of G's cells 1/12 m wide, moved by 1e-8 h^2 = 1e-8/144 m2: ten times the
+# tolerance, whatever the size of the piece
+refuse_lines Cut/MK-box "cut-overlap: a cut cell that does not close" \
+       "awk 'NR == 784 {\$10 = sprintf(\"%.16E\", \$10 - 1e-8/144)} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: cut cell (block 1, cell 7 4 4) does not close: |open faces - pieces| = 1.000E-08 h^2 > 1e-9 h^2"
+refuse_lines Cut/MK-box "cut-overlap: an open volume above the cell's" \
+       "awk 'NR == 6 {\$7 = \"1.0E-03\"} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: cut cell (block 1, cell 7 4 4): open volume 1.000E-03 above the volume of the cell, 5.787E-04, by 7.280E-01 of it, more than 1e-9"
+refuse_lines Cut/MK-box "cut-overlap: a group two cells apart" "awk 'NR == 48 {\$3 = 2} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: group 1 is not two face neighbours with one small cut cell"
+refuse_lines Cut/MK-box "cut-overlap: a 105 donor that is retired" \
+       "awk 'NR == 1011 {\$2 = 8; \$3 = 5; \$4 = 5} {print}' INPUT/bc.txt > c && mv c INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 1009 (code 105): donor (block 1, cell 8 5 5) is a retired cell, or a group member that is not its holder"
+refuse_lines Cut/MK-side "cut-overlap: a 106 donor in an edge ghost cell" \
+       "awk 'NR == 243 {\$2 = 0; \$3 = 0} {print}' INPUT/bc.txt > c && mv c INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 241 (code 106): donor (block 2, cell 0 0 1) is neither an interior cell of block 2 nor a ghost cell of its first layer across one face, the only ghost cells ICE fills"
+refuse_lines Cut/MK-box "cut-overlap: a donor of a retired cell in an edge ghost cell" \
+       "awk 'NR == 1644 {\$2 = 0; \$3 = 0} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt RETIRED cell (block 1, cell 8 5 5): donor (block 2, cell 0 0 1) is neither an interior cell of block 2 nor a ghost cell of its first layer across one face, the only ghost cells ICE fills"
+# The rest of the file's rules, one row each: every cell listed in a cut block, once, a retired one in no group and
+# with its RETIRED lines, a group of two cells, every face listed once and a face of a cut or retired cell, every face
+# between a retired cell and an active or cut one listed closed, a piece on a 105 face of its owner cell, the weights of
+# the retired cells and of the ghost layers in [0, 1] (above 0 for a 105) and summing to 1. A cut-overlap run on more
+# than one MPI rank stops at set-up as well: that refusal has no row here, as this runner starts ICE on one rank
+refuse_lines Cut/MK-box "cut-overlap: a cell in a block that is no cut block" \
+       "awk 'NR == 6 {\$1 = 2} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 6 (CELLS): the cell (block 2, cell 7 4 4) is in block 2, the cut block of no pair of PAIRS"
+refuse_lines Cut/MK-box "cut-overlap: a cell listed twice" \
+       "awk 'NR == 6 {keep = \$0} NR == 7 {\$0 = keep} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 7 (CELLS): the cell (block 1, cell 7 4 4) is listed twice"
+refuse_lines Cut/MK-box "cut-overlap: a retired cell in a group" \
+       "awk 'NR == 62 {\$6 = 999} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 62 (CELLS): the retired cell (block 1, cell 8 5 5) is in a group"
+refuse_lines Cut/MK-box "cut-overlap: a group of one cell" \
+       "awk 'NR == 54 {\$6 = 0} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: group 1 is not two face neighbours with one small cut cell"
+refuse_lines Cut/MK-box "cut-overlap: a group of three cells" \
+       "awk 'NR == 6 {\$6 = 1} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: group 1 is not two face neighbours with one small cut cell"
+refuse_lines Cut/MK-box "cut-overlap: a face listed twice" \
+       "awk 'NR == 331 {keep = \$0} NR == 332 {\$0 = keep} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 332 (FACES): the face (block 1, cell 7 4 4, direction 1) is listed twice"
+refuse_lines Cut/MK-box "cut-overlap: a face of no cut or retired cell" \
+       "awk 'NR == 331 {\$3 = 1; \$4 = 1; \$5 = 1} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 331 (FACES): the face (block 1, cell 1 1 1, direction 1) is a face of no cut or retired cell"
+refuse_lines Cut/MK-box "cut-overlap: a face of a retired cell not listed" \
+       "awk 'NR == 373 {next} /^FACES/ {\$2 = \$2 - 1} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: the face (block 1, cell 7 5 5, direction 1) between the retired cell (block 1, cell 8 5 5) and the cell (block 1, cell 7 5 5) is not listed: a face between a retired cell and an active or cut one is listed, closed"
+refuse_lines Cut/MK-box "cut-overlap: a face of a retired cell listed open" \
+       "awk 'NR == 373 {\$6 = \"1.0E-04\"} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: the face (block 1, cell 7 5 5, direction 1) between the retired cell (block 1, cell 8 5 5) and the cell (block 1, cell 7 5 5) is listed open: a face between a retired cell and an active or cut one is listed, closed"
+refuse_lines Cut/MK-box "cut-overlap: a piece on a face that is not a 105 face" \
+       "awk 'NR == 784 {\$5 = 2} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 784 (PIECES): the owner cell (block 2, cell 1 1 1) holds no 105 record on its face 2"
+refuse_lines Cut/MK-box "cut-overlap: a retired cell without its RETIRED lines" \
+       "awk '/^RETIRED/ {\$2 = \$2 - 1} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt: the retired cell (block 1, cell 12 8 8) has no line in RETIRED"
+refuse_lines Cut/MK-box "cut-overlap: RETIRED weights that do not sum to 1" \
+       "awk 'NR == 1644 {\$5 = sprintf(\"%.16E\", \$5 + 1e-9)} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 1651 (RETIRED): the weights of the retired cell (block 1, cell 8 5 5) sum to 1 + 1.000E-09, not to 1 within 1e-12"
+refuse_lines Cut/MK-box "cut-overlap: a RETIRED weight outside [0, 1]" \
+       "awk 'NR == 1644 {\$5 = \"-0.5\"} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 1644 (RETIRED): a weight of the retired cell (block 1, cell 8 5 5) is -5.000E-01, not in [0, 1]"
+refuse_lines Cut/MK-box "cut-overlap: 105 weights that do not sum to 1" \
+       "awk 'NR == 1011 {\$5 = sprintf(\"%.16E\", \$5 + 1e-9)} {print}' INPUT/bc.txt > c && mv c INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 1009 (code 105): the weights of ghost layer 1 sum to 1 + 1.000E-09, not to 1 within 1e-12"
+refuse_lines Cut/MK-box "cut-overlap: a 105 weight that is not positive" \
+       "awk 'NR == 1011 {\$5 = \"0.0\"} {print}' INPUT/bc.txt > c && mv c INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 1009 (code 105): the weight of donor (block 1, cell 6 4 4) is 0.000E+00, not positive"
+refuse_lines Cut/MK-side "cut-overlap: a 106 weight outside [0, 1]" \
+       "awk 'NR == 243 {\$5 = \"1.5\"} {print}' INPUT/bc.txt > c && mv c INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 241 (code 106): the weight of donor (block 2, cell 1 1 1) is 1.500E+00, not in [0, 1]"
 # A probe variable no solution file names: stopped at set-up, the names accepted listed with the pressures per closure
 # (an MK family has no P)
 refuse Doisneau/MK "probes: an unknown variable" \

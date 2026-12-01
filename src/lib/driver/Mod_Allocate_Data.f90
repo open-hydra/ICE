@@ -67,11 +67,13 @@ contains
     implicit none
     type(ICE_block_type), intent(inout) :: blk
     integer(kind=I4),     intent(in)    :: nijk(3)
-    integer(kind=I4), optional, intent(in) :: b   !< Mesh block number: with thread groups, its group first-touches it
+    integer(kind=I4), optional, intent(in) :: b   !< Mesh block number, the block's ib: with thread groups, its group
+                                                  !< first-touches it
     integer(kind=I4) :: ni, nj, nk, p, k, g
 
     g = -1
     if (present(b)) g = block_group(b)
+    if (present(b)) blk%ib = b
 
     ni = nijk(1) ; nj = nijk(2) ; nk = nijk(3)
 
