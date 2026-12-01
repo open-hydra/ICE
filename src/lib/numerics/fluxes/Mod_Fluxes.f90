@@ -606,6 +606,14 @@ contains
     real(kind=R8),        intent(out) :: flux(nc)
     real(kind=R8) :: prim(nc,-1:2), length(-1:2), bf
 
+    !> A mesh with cut-overlap boundaries: a face the owner block covers whole carries nothing, and is not evaluated
+    if (allocated(blk%cut_cls)) then
+      if (.not. blk%dir(d)%f(i,j,k)%A > 0._R8) then
+        flux = 0._R8
+        return
+      end if
+    end if
+
     select case (d)
     case (1)
       bf = min(blk%cond_phase(p)%beta(i,j,k), blk%cond_phase(p)%beta(i+1,j,k))

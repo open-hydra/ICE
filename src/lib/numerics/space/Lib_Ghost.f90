@@ -63,21 +63,85 @@ contains
         end do
       end do
       !$OMP END PARALLEL
-      call report_no_entry()
-      return
+    else
+      !$OMP PARALLEL DEFAULT(NONE) SHARED(grid, lo, hi) PRIVATE(ii, i)
+      !$OMP DO SCHEDULE (dynamic, 64)
+      do ii = lo, hi
+        i = grid%local_bc_grp(ii)
+        call ghost_record(grid, i)
+      enddo
+      !$OMP END DO
+      !$OMP END PARALLEL
     end if
 
-    !$OMP PARALLEL DEFAULT(NONE) SHARED(grid, lo, hi) PRIVATE(ii, i)
-    !$OMP DO SCHEDULE (dynamic, 64)
-    do ii = lo, hi
-      i = grid%local_bc_grp(ii)
-      call ghost_record(grid, i)
-    enddo
-    !$OMP END DO
-    !$OMP END PARALLEL
+    !> A mesh with cut-overlap boundaries: what reads the first ghost layer the record loop completed
+    if (allocated(grid%cut)) call cut_ghost(grid, p)
     call report_no_entry()
 
   end subroutine compute_ghost
+
+
+  !> After the record loop of a mesh with cut-overlap boundaries (105, 106), family p or every family: the first
+  !> ghost of each 106 record, whose donors may lie in the owner's first ghost layer; then every retired cell, a
+  !> conservative blend of its donors in the owner block (cut file, RETIRED); then again the first ghost of each
+  !> record on a retired cell (a wall, inlet or outflow face of one), which the loop filled before it.
+  subroutine cut_ghost(grid, p)
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4), intent(in), optional :: p
+    integer(kind=I4) :: q, n, r, pm, p1, p2
+
+    p1 = 1 ; p2 = ngroups
+    if (present(p)) then
+      p1 = p ; p2 = p
+    end if
+    !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(q, n, r, pm)
+    !$OMP DO SCHEDULE (dynamic, 16)
+    do q = 1, size(grid%cut%post106)
+      n = grid%cut%post106(q)
+      if (grid%bc(n)%p < p1 .or. grid%bc(n)%p > p2) cycle
+      call ghost_chimera(grid%blk, grid%bc(n), 1, obj_condensed(mat_of(grid%bc(n)%p)))
+    enddo
+    !$OMP END DO
+    !$OMP DO SCHEDULE (dynamic, 16)
+    do r = 1, grid%cut%nret
+      do pm = p1, p2
+        call fill_retired(grid, r, pm)
+      enddo
+    enddo
+    !$OMP END DO
+    !$OMP DO SCHEDULE (dynamic, 16)
+    do q = 1, size(grid%cut%refill)
+      n = grid%cut%refill(q)
+      if (grid%bc(n)%p < p1 .or. grid%bc(n)%p > p2) cycle
+      call ghost_record(grid, n)
+    enddo
+    !$OMP END DO
+    !$OMP END PARALLEL
+
+  end subroutine cut_ghost
+
+
+  !> Retired cell r of family pm: cons = sum_c w_c cons(donor_c), its donors in the owner block, as ghost_chimera
+  subroutine fill_retired(grid, r, pm)
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: r, pm
+    integer(kind=I4) :: c, nv, d(4), t(4)
+    real(kind=R8)    :: consg(ncond_max)
+
+    nv = ncond(pm)
+    consg = 0._R8
+    do c = grid%cut%ret_first(r), grid%cut%ret_first(r+1) - 1
+      d = grid%cut%ret_d(:, c)
+      consg(1:nv) = consg(1:nv) + grid%cut%ret_w(c) * &
+                    model_prim_2_cons(pm, grid%blk(d(1))%cond_phase(pm)%prim(1:nv,d(2),d(3),d(4)), &
+                                      obj_condensed(mat_of(pm)))
+    enddo
+    t = grid%cut%ret(:, r)
+    grid%blk(t(1))%cond_phase(pm)%prim(1:nv,t(2),t(3),t(4)) = model_cons_2_prim(pm, consg(1:nv), obj_condensed(mat_of(pm)))
+
+  end subroutine fill_retired
 
 
   !> The records with an acceleration length that took the speed ratio 1 in this fill, the gas not entering the domain
@@ -290,6 +354,10 @@ contains
           call ghost_chimera(grid%blk, grid%bc(i), 1, obj_condensed(mat_of(pm)))
 
 
+        case (105) !> owner face of a cut overlap: first ghost layer from the cut block's active cells and groups
+          call ghost_chimera(grid%blk, grid%bc(i), 1, obj_condensed(mat_of(pm)))
+
+
       end select
 
 
@@ -369,7 +437,7 @@ contains
           grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig2,jg2,kg2) = &
             grid%blk(bs)%cond_phase(pm)%prim(1:ncond(pm),is,js,ks)
 
-        case (102) !> chimera: second ghost layer from its own donors
+        case (102, 105, 106) !> chimera, cut overlap: second ghost layer from its own donors
           call ghost_chimera(grid%blk, grid%bc(i), 2, obj_condensed(mat_of(pm)))
 
         case (200, 300, 301, 401:403) !> symmetry, wall and inlet faces: the second ghost follows the rule of the
@@ -527,8 +595,9 @@ contains
 
   !> Chimera ghost cell of layer g: conservative blend of the donor cells found by
   !> ATLAS BCB, cons(ghost) = sum_c w_c * cons(donor_c), as MOSE's Ghost_Chimera does.
-  !> Donors are interior cells, so this only reads interior data and is safe inside
-  !> the OMP loops over bc entries.
+  !> In the record loop the donors are interior cells, so this only reads interior data and is safe inside
+  !> the OMP loops over bc entries; the donors of a 106 record may be ghosts of the owner's first layer, filled
+  !> after that loop (cut_ghost).
   subroutine ghost_chimera(blk, bc, g, mat)
     implicit none
     type(ICE_block_type), intent(inout) :: blk(:)

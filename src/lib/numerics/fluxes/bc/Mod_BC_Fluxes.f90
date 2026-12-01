@@ -68,6 +68,10 @@ contains
     end if
     call exchange_conn_flux(grid, p)
 
+    !> A mesh with cut-overlap boundaries: the flux of every piece, once, before the cells take it (the owner's
+    !> 105 cells in bound_cell, the cut cells below)
+    if (allocated(grid%cut)) call piece_fluxes(grid, p)
+
     !> Thread groups: each thread its static share of its own group's boundary cells
     if (n_tgroups > 1) then
       !$OMP PARALLEL DEFAULT(NONE) SHARED(grid, p) PRIVATE(tid, g, m, s, a, z, jj)
@@ -97,7 +101,65 @@ contains
       error stop 1
     endif
 
+    !> The cut cells take their pieces' fluxes, after the boundary cells: a cut cell can be one
+    if (allocated(grid%cut)) call piece_cells(grid, p)
+
   end subroutine compute_bound
+
+
+  !> The flux of each piece of family p, out of the owner's cell into the cut cell through the piece's area vector:
+  !> the Riemann flux of the two cells' states (the cut cell's is its group's), first order.
+  subroutine piece_fluxes(grid, p)
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    use ICE_Lib_Riemann
+    use ICE_Config_Types_m, only: obj_condensed
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    integer(kind=I4) :: q, nc, h(5), g(4)
+    real(kind=R8)    :: area
+
+    nc = ncond(p)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, h, g, area) SCHEDULE(DYNAMIC, 64)
+    do q = 1, grid%cut%npiece
+      area = norm2(grid%cut%pc_S(:,q))
+      if (.not. area > 0._R8) then
+        grid%cut%pc_F(1:nc,q) = 0._R8
+        cycle
+      end if
+      h = grid%cut%pc_h(:,q)
+      g = grid%cut%pc_g(:,q)
+      grid%cut%pc_F(1:nc,q) = riemann(grid%blk(h(1))%cond_phase(p)%prim(1:nc,h(2),h(3),h(4)), &
+                                      grid%blk(g(1))%cond_phase(p)%prim(1:nc,g(2),g(3),g(4)), &
+                                      grid%cut%pc_S(:,q)/area, obj_condensed(mat_of(p))) * area
+    enddo
+    !$OMP END PARALLEL DO
+
+  end subroutine piece_fluxes
+
+
+  !> Each cut cell of family p gains the fluxes of its pieces, in the order of the cut file
+  subroutine piece_cells(grid, p)
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    integer(kind=I4) :: q, r, nc, c(4)
+
+    nc = ncond(p)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, r, c) SCHEDULE(DYNAMIC, 16)
+    do q = 1, grid%cut%ncut
+      c = grid%cut%cut(:,q)
+      do r = grid%cut%cell_first(q), grid%cut%cell_first(q+1) - 1
+        grid%blk(c(1))%cond_phase(p)%residual(1:nc,c(2),c(3),c(4)) = &
+          grid%blk(c(1))%cond_phase(p)%residual(1:nc,c(2),c(3),c(4)) + grid%cut%pc_F(1:nc,grid%cut%cell_pc(r))
+      enddo
+    enddo
+    !$OMP END PARALLEL DO
+
+  end subroutine piece_cells
 
 
   !> The boundary fluxes of boundary cell c of family p, its records in face order: the
@@ -110,7 +172,7 @@ contains
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
     integer(kind=I4),      intent(in)    :: c
-    integer(kind=I4) :: n, r, b, i, j, k
+    integer(kind=I4) :: n, r, b, i, j, k, q
     real(kind=R8)    :: flux(ncond_max)
 
     do r = grid%bcells(p)%first(c), grid%bcells(p)%first(c+1) - 1
@@ -123,6 +185,15 @@ contains
       if (grid%bc(n)%type == 200 .and. trim(obj_time_scheme%model(p)) == 'MK') cycle
 
       select case (grid%bc(n)%type)
+        case (105)
+          !> An owner face of a cut overlap: what leaves the cell through its pieces (piece_fluxes)
+          flux(1:ncond(p)) = 0._R8
+          do q = grid%cut%rec_first((n - p)/ngroups + 1), grid%cut%rec_first((n - p)/ngroups + 2) - 1
+            flux(1:ncond(p)) = flux(1:ncond(p)) - grid%cut%pc_F(1:ncond(p), grid%cut%rec_pc(q))
+          enddo
+        case (106)
+          !> A cut block's face inside the owner: the pieces of its cut cells carry what crosses the cut
+          cycle
         case (101, 201)
           !> A connection face's flux is its owner record's, computed before the cells (compute_bound).
           !>  Every conserved component is in the global frame, so what enters the owner's cell leaves the
@@ -359,6 +430,9 @@ contains
       do k = 1, nk
       do j = 1, nj
       do i = 1, ni
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         associate (q => grid%blk(b)%cond_phase(p)%prim(:,i,j,k))
           flag(i,j,k) = q(1) > empty1 .and. q(n) > 0._R8
           if (flag(i,j,k)) flag(i,j,k) = q(n-1) >= Ton
@@ -435,7 +509,7 @@ contains
         do r = grid%bcells(p)%first(c), grid%bcells(p)%first(c+1) - 1
           m = grid%bcells(p)%rec(r)
           select case (grid%bc(m)%type)
-            case (101, 201, 102)
+            case (101, 201, 102, 105, 106)
               cycle
             case (200)
               if (trim(obj_time_scheme%model(p)) == 'MK') cycle

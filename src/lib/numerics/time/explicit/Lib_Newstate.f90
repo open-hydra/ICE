@@ -86,6 +86,9 @@ contains
         do k = k1, k2
         do j = merge(j1, 1, k == k1), merge(j2, grid%blk(b)%dim(2), k == k2)
         do i = merge(i1, 1, k == k1 .and. j == j1), merge(i2, grid%blk(b)%dim(1), k == k2 .and. j == j2)
+            if (allocated(grid%blk(b)%cut_cls)) then
+              if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+            end if
             call state_update_(grid%blk(b)%cond_phase(p)%prim(:,i,j,k),     &
                                grid%blk(b)%cond_phase(p)%prim_old(:,i,j,k), &
                                grid%blk(b)%cond_phase(p)%residual(:,i,j,k), &
@@ -116,6 +119,9 @@ contains
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
 
+        if (allocated(grid%blk(b)%cut_cls)) then
+          if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+        end if
         call state_update_(grid%blk(b)%cond_phase(p)%prim(:,i,j,k),     &
                            grid%blk(b)%cond_phase(p)%prim_old(:,i,j,k), &
                            grid%blk(b)%cond_phase(p)%residual(:,i,j,k), &
@@ -145,8 +151,26 @@ contains
                      'density is floored before this check, counted and warned)'
       error stop 1
     endif
+    !> A group's members, updated alike from equal states, hold the holder's state
+    if (allocated(grid%cut)) call group_copy(grid, p)
 
   end subroutine state_update
+
+
+  !> The other member of each group of family p takes the state of the group's holder
+  subroutine group_copy(grid, p)
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    integer(kind=I4) :: g, h(4), m(4)
+
+    do g = 1, grid%cut%ngroup
+      h = grid%cut%grp_hold(:,g)
+      m = grid%cut%grp_mate(:,g)
+      grid%blk(m(1))%cond_phase(p)%prim(:,m(2),m(3),m(4)) = grid%blk(h(1))%cond_phase(p)%prim(:,h(2),h(3),h(4))
+    enddo
+
+  end subroutine group_copy
 
 
   subroutine state_update_(prim, prim_old, residual, srk, prim_status, floored, mat)

@@ -13,13 +13,24 @@ change an input or a build.
   cell in a cut block, the closure of every cut cell (1e-9 of its size squared, the size ATLAS measures it in), its
   open volume, the groups of small cut cells and the volume of their active members, the listed faces (every face
   between a retired cell and an active or cut one listed, closed), the donors of the ghost cells and of the retired
-  cells (none of them retired); the volumes and faces of the cut cells are replaced by those of their open part. The
-  setup then stops with `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`: this
-  version does not solve on such a mesh. A file that does not fit stops it before, naming the file, the line or the
-  record, and the cell; so do more than one grid level or MPI rank, and a BC file holding both chimera (`102`) and
-  cut-overlap records. The unit test `CutReaderUnit`, rows of the `Refusals` test, and three stored pairs in
-  `test/Cut` written by `make_pairs.py` (`write_cut_pair` in `test/verification/common.py`). The `BCmix` line of the
-  timers names `105` and `106`.
+  cells (none of them retired); the volumes and faces of the cut cells are replaced by those of their open part. A
+  file that does not fit stops the setup, naming the file, the line or the record, and the cell; so do more than one
+  grid level or MPI rank, and a BC file holding both chimera (`102`) and cut-overlap records. The unit test
+  `CutReaderUnit`, rows of the `Refusals` test, and stored pairs in `test/Cut` written by `make_pairs.py`
+  (`write_cut_pair` in `test/verification/common.py`). The `BCmix` line of the timers names `105` and `106`.
+- Such a mesh is solved at first order: one flux per piece between the owner's cell and the cut cell, the retired
+  cells filled from the owner and never updated, the ghosts that read them filled again after them, one residual, step
+  and state per group, the step of a cut cell on its open geometry (its open faces and its pieces). The solution ends
+  with `cut_class`, which a restart ignores. `ICE_Mod_Exchange` gains `cut_class`, `holder_of`, `cell_volume` and
+  `fold_groups`: a group's exchange is read at its holder per unit volume of the group, and a birth, absorption or
+  removal at a retired cell or at a group's other cell stops ICE. `space-reconstruction = MUSCL` on such a mesh stops
+  the setup; so do `irs = true` (implicit residual smoothing), which a reading of `input.ini` during the run that sets
+  it stops at the next step, and a connection or periodic record (`101`, `201`) whose cell is retired on one side
+  only, or, between cells that are not retired, whose face the cut file lists. The verification case `CutOverlap` (free stream and conservation across the cut
+  with the MK, IG and AG closures, no density floored, a steady run, a one-way drag relaxation), the unit test
+  `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the
+  coupled paths: sources, step bounds, burn-out, generated mass and births), the legs `Equiv3DCutThreads`,
+  `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs` leg of `IniError`.
 
 ## [2.0.2] - 2026-12-09
 

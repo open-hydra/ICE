@@ -16,7 +16,7 @@ the same reconstruction and Riemann solver as an interior face.
 | `101` | Connection | The ghost cells come from the neighbouring block; the flux through the face is computed once, for both blocks |
 | `201` | Periodic | As `101` |
 | `102` | Chimera | Each ghost layer is a weighted blend of donor cells of an overlapping block ([Connections & Chimera](boundaries/connections.md#chimera)) |
-| `105`, `106` | Cut-overlap | Read and checked with the cut file `INPUT/<prefix>cut.txt`, then ICE stops at setup with `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`: this version does not solve on such a mesh |
+| `105`, `106` | Cut-overlap | A face of an owner block inside the block it cuts (`105`), and a face of the cut block inside the owner (`106`), with the cut file `INPUT/<prefix>cut.txt`: the flux crosses the cut through pieces ([Connections & Chimera](boundaries/connections.md#cut-overlap)) |
 | `200` | Axisymmetry | The side faces of an axisymmetric wedge ([Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md#axisymmetry-200)) |
 | `300` | Symmetry | Reflects the cloud, or lets it leave ([Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md#symmetry-and-walls-300-301)) |
 | `301` | Wall | As `300` |
@@ -33,7 +33,7 @@ Any other code stops ICE at setup.
 
 | Codes | Page |
 |---|---|
-| `101`, `201`, `102` | [Connections & Chimera](boundaries/connections.md) |
+| `101`, `201`, `102`, `105`, `106` | [Connections & Chimera](boundaries/connections.md) |
 | `200`, `300`, `301`, and directions with a single cell | [Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md) |
 | `400`–`403`, `411`, `413` | [Inlets & Extrapolation](boundaries/inlets-extrapolation.md) |
 | The records, and the copies of several families | [Boundary-Condition Records](reference/boundary-conditions.md) |
