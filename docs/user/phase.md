@@ -43,8 +43,8 @@ Without the phase file every family is made of one material.
 Each family takes its initial state from `ic.tec` ([Initial Conditions](initial-conditions.md#variable-order)) and
 its inlets from its own copy of the boundary table ([Several families](reference/boundary-conditions.md#several-families)).
 
-A material whose line asks for solidification adds two variables to each of its families
-([Solidification](../theory/solidification.md)).
+A material with `solidification = on` adds two variables to each of its families
+([Solidification](configure/solidification.md)).
 
 ## Constants and tabulated properties
 

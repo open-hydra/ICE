@@ -19,8 +19,9 @@ mod
 bin
 *.exe
 
-# Test output files
+# Test output files (log* also matches the Log & Timing page of the guide)
 log*
+!docs/user/log.md
 error*
 OUTPUT
 test/fast/*/work
