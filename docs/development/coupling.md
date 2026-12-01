@@ -3,6 +3,7 @@
 ICE can run inside a larger code that owns the gas, such as hydra-MI2, and next to other condensed-phase solvers.
 Everything that crosses ICE's boundary goes through one module, `ICE_Mod_Exchange`
 (`src/lib/coupling/Mod_Exchange.f90`). A coupler needs no other part of ICE to exchange mass, momentum and energy.
+To give ICE and its gas one time step, it also needs [`ICE_Mod_Step`](#one-time-step-for-every-solver).
 
 ## The routes
 
@@ -87,6 +88,48 @@ sequenceDiagram
 
 Read `exchange_rate` after an ICE step and before the next one. With several stages, the rates are weighted as the
 update weighs the stages. Over the step, the gas therefore receives exactly what the family lost.
+
+## One time step for every solver
+
+In a time-accurate run, a coupler can advance its gas and ICE over the same step. Two calls of `ICE_Mod_Step`
+(`src/lib/coupling/Mod_Step.f90`) make it possible:
+
+| Call | What it does |
+|---|---|
+| `next_step(domain)` | returns the largest step ICE and the gas can take together; the state does not change |
+| `give_step(domain, dt, why)` | makes the next iteration take the step `dt`, at most `next_step`'s. It holds for one iteration |
+
+```fortran
+! after set_gas in every cell
+dt = min(gas_step, next_step(domain))
+call give_step(domain, dt, why)
+if (len(why) > 0) error stop why
+! one ICE step over dt, then the gas over the same dt with exchange_rate and take_removed
+```
+
+Over the step, the gas then receives exactly what the drops lost. `give_step` refuses a step that is not a positive
+finite number, and any step in a steady run, where each cell has its own.
+
+`next_step` has the limits of any ICE step (`cfl`, `dt-max`, `tau-factor`) and one more. Each solver takes its step
+with the other's state held, so the step must also be short for the **gas** to relax to the drops. With a heavy load,
+the gas relaxes faster than they do, and a longer step makes the exchange oscillate, then grow. In each cell, the step
+is at most
+
+$$
+\Delta t \le \frac{f}{\max_p r_p + \sum_p r_{g,p}},
+$$
+
+with $f$ the `tau-factor`, $r_p$ the rate at which the drops of family $p$ relax to the gas, and $r_{g,p}$ the rate at
+which they make the gas relax to them. It holds for both the slip and the temperature difference:
+
+| | $r_p$ | $r_{g,p}$ |
+|---|---|---|
+| Slip | $1/\tau_p$ | $\rho_p/(\rho_g\,\tau_p)$ |
+| Temperature | $h\,n_p/(\rho_p c_p)$ | $h\,n_p/(\rho_g c_{v,g})$ |
+
+Here $h$ is the heat one drop exchanges per kelvin, by conduction (with the heat law's Nusselt number) and radiation.
+For one family and Stokes drag, the first row gives $f\,\tau/(1 + \rho_p/\rho_g)$. `tau-factor = 0` switches off this
+limit and that of the drops.
 
 ## What a family gives the gas
 

@@ -5,7 +5,7 @@ module ICE_Mod_Sources
 
   implicit none
   private
-  public :: compute_source, burnout_switch, gen_accumulate, gen_birth, bound_burn_dt, prime_tau
+  public :: compute_source, burnout_switch, gen_accumulate, gen_birth, bound_burn_dt, prime_tau, gas_relaxation_step
   !> compute_source_ for the unit test; cell_surface for the unit test and the probes
   public :: compute_source_, cell_surface
 
@@ -227,6 +227,90 @@ contains
     !$OMP END PARALLEL
 
   end subroutine prime_tau
+
+
+  !> The relaxation time of drops of radius Rp and density rho_mat at the speed slip in a gas of density rho_g, with the
+  !> drag coefficient Cd (infinite without drag).
+  pure real(R8) function drag_time(Cd, rho_mat, Rp, rho_g, slip)
+    implicit none
+    real(kind=R8), intent(in) :: Cd, rho_mat, Rp, rho_g, slip
+
+    if (Cd == 0._R8) then
+      drag_time = ieee_value(1._R8, ieee_positive_inf)
+    else
+      drag_time = 8._R8*rho_mat*Rp / (3._R8*rho_g*Cd*slip + 1e-20)
+    endif
+
+  end function drag_time
+
+
+  !> The largest step [s] over which the gas and the drops of a cell can relax to each other when each takes its step
+  !> with the other's state held: tau_factor over the rate of their slip, and over that of their temperature
+  !> difference. Each rate is the drops' own (the fastest family's) plus the gas's (the sum over the families), which
+  !> grows with the load of drops: for one family and Stokes drag, tau/(1 + rho_p/rho_g). Heat takes the heat law's
+  !> Nusselt number and the radiation. Smallest over the cells of this rank; huge with tau_factor = 0, which bounds no
+  !> step by the relaxation. Outside parallel regions.
+  real(R8) function gas_relaxation_step(grid, tau_factor) result(dt)
+    use ICE_Global_m
+    use ICE_Parameters_m,     only: pi, sigma_SB
+    use ICE_Advanced_Types_m, only: ICE_domain_type
+    use ICE_Config_Types_m,   only: obj_condensed, obj_time_scheme
+    use ICE_Lib_Drag,         only: drag
+    use ICE_Lib_Properties,   only: mat_cp, mat_emiss
+    implicit none
+    type(ICE_domain_type), intent(in) :: grid
+    real(kind=R8),         intent(in) :: tau_factor
+    real(kind=R8), allocatable :: own(:,:,:,:), gas(:,:,:,:)   ! (slip | temperature, cell) [1/s]
+    real(kind=R8)    :: rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, rp_, rg, h, n, v, T, cvg, rate
+    integer(kind=I4) :: b, p, i, j, k, nb_
+    logical          :: boiling
+
+    dt = huge(dt)
+    if (.not. tau_factor > 0._R8) return
+
+    do b = 1, grid%nb
+      if (.not. is_local_block(b)) cycle
+      associate (d => grid%blk(b)%dim, g => grid%blk(b)%gas_phase)
+      allocate(own(2,d(1),d(2),d(3)), gas(2,d(1),d(2),d(3)), source=0._R8)
+
+      do p = 1, ngroups
+        nb_ = nbase(p)
+        associate (c => grid%blk(b)%cond_phase(p), mat => obj_condensed(mat_of(p)))
+        !$OMP PARALLEL DO COLLAPSE(3) schedule(runtime) DEFAULT(SHARED) &
+        !$OMP PRIVATE(i, j, k, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, boiling, rp_, rg, h, n, v, T, cvg)
+        do k = 1, d(3)
+        do j = 1, d(2)
+        do i = 1, d(1)
+          rp_ = c%prim(1,i,j,k)
+          n   = c%prim(nb_,i,j,k)
+          if (.not. (rp_ > rho_empty .and. n > 0._R8)) cycle
+          T   = c%prim(nb_-1,i,j,k)
+          rg  = g%prim(1,i,j,k)
+          cvg = g%R(i,j,k)/(g%gam(i,j,k) - 1._R8)
+          call cell_surface(c%prim(:,i,j,k), g%prim(:,i,j,k), g%R(i,j,k), g%gam(i,j,k), g%k(i,j,k), g%mu(i,j,k), mat, &
+                            nb_, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, boiling)
+          ! the slip
+          v = 1._R8/drag_time(drag(Re, Ma, g%gam(i,j,k), Ts/g%prim(5,i,j,k), obj_time_scheme%dragSelect), rho_mat, Rp, &
+                              rg, norm2(g%prim(2:4,i,j,k) - c%prim(2:4,i,j,k)))
+          own(1,i,j,k) = max(own(1,i,j,k), v)
+          gas(1,i,j,k) = gas(1,i,j,k) + v*rp_/rg
+          ! the temperature difference: h [W/K] of one drop, by conduction and radiation
+          h = 2._R8*Nu*g%k(i,j,k)*pi*Rp + &
+              16._R8*mat_emiss(mat, Ts)*sigma_SB*pi*Rp*Rp*max(g%prim(5,i,j,k), Ts)**3
+          own(2,i,j,k) = max(own(2,i,j,k), h*n/(rp_*mat_cp(mat, T)))
+          gas(2,i,j,k) = gas(2,i,j,k) + h*n/(rg*cvg)
+        enddo ; enddo ; enddo
+        !$OMP END PARALLEL DO
+        end associate
+      enddo
+
+      rate = maxval(own + gas)
+      if (rate > 0._R8) dt = min(dt, tau_factor/rate)
+      deallocate(own, gas)
+      end associate
+    enddo
+
+  end function gas_relaxation_step
 
 
   !> The fraction of a cell's bulk density its mass source removes in one step, dt |S_1|/rho_p (0 in an empty cell)
@@ -650,11 +734,7 @@ contains
     if (present(burnt)) burnt = burnt_
 
     !> Particles relaxation time (infinite without drag, so every relaxation term vanishes exactly)
-    if (Cd == 0._R8) then
-      cond_tau = ieee_value(1._R8, ieee_positive_inf)
-    else
-      cond_tau = 8._R8*rho_mat*Rp / (3._R8*gas_prim(1)*Cd*norm2(gas_prim(2:4)-cond_prim(2:4)) + 1e-20)
-    endif
+    cond_tau = drag_time(Cd, rho_mat, Rp, gas_prim(1), norm2(gas_prim(2:4)-cond_prim(2:4)))
     !> Use only for Vie validation test
     !> cond_tau = 5.0_R8
     force(6) = cond_tau

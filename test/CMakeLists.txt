@@ -435,6 +435,10 @@ ice_add_unit_test(MusclBoundsUnit unit/test_muscl_bounds.f90 "fast;unit;implemen
 # and in force, where a birth goes, what a burning material generates; and ICE's own generated mass, born the same way
 ice_add_unit_test(ExchangeUnit unit/test_exchange.f90 "fast;unit;implementation")
 
+# The time step ICE shares with a coupler (ICE_Mod_Step): the step of the next iteration, in a CFL ramp too, with the
+# state and the counters untouched; a step given for one iteration, or refused
+ice_add_unit_test(StepUnit unit/test_step.f90 "fast;unit;implementation")
+
 # The step of the empty cells of a family a source fills (bound_empty_dt): steady, at most what the source's speed, the
 # family's occupied cells and the cell's own width allow; time-accurate, the global step at most the source's; without
 # a source, compute_dt's steps, bit for bit
