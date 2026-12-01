@@ -204,6 +204,59 @@ contains
   end subroutine cut_dt
 
 
+  !> The sum over the faces of unit u's members along the directions the mesh resolves (the face between the two
+  !> members left out) and over their pieces of |S_f| times a speed along n_f, the sum cut_dt takes: with prim,
+  !> |u . n_f| + a(n_f) of that state; with umax, sum_c umax_c |n_f,c|, which bounds |u . n_f| for every velocity
+  !> whose components are at most umax_c in magnitude. 2 V over it is the unit's step at cfl 1 (bound_empty_dt).
+  real(kind=R8) function unit_rate (grid, u, prim, umax) result(rate)
+    use ICE_Global_m,         only: ndir
+    use ICE_Advanced_Types_m, only: ICE_domain_type
+    use ICE_Lib_Model,        only: wavespeed_make
+    implicit none
+    type(ICE_domain_type),   intent(in) :: grid
+    integer(kind=I4),        intent(in) :: u
+    real(kind=R8), optional, intent(in) :: prim(:), umax(3)
+    integer(kind=I4) :: e, d, q, r, c(4), o(4), lo(3), up(3)
+    real(kind=R8)    :: area
+
+    rate = 0._R8
+    do e = 1, grid%cut%unit_n(u)
+      c = grid%cut%unit_c(:,e,u)
+      o = 0
+      if (grid%cut%unit_n(u) == 2) o = grid%cut%unit_c(:,3-e,u)
+      do d = 1, ndir
+        lo = c(2:4) ; lo(d) = lo(d) - 1
+        up = c(2:4) ; up(d) = up(d) + 1
+        if (.not. all(o(2:4) == lo)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(lo(1),lo(2),lo(3))%A, &
+                                                             grid%blk(c(1))%dir(d)%f(lo(1),lo(2),lo(3))%N)
+        if (.not. all(o(2:4) == up)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(c(2),c(3),c(4))%A, &
+                                                             grid%blk(c(1))%dir(d)%f(c(2),c(3),c(4))%N)
+      enddo
+      q = grid%cut%unit_q(e,u)
+      if (q == 0) cycle
+      do r = grid%cut%cell_first(q), grid%cut%cell_first(q+1) - 1
+        area = norm2(grid%cut%pc_S(:,grid%cut%cell_pc(r)))
+        if (area > 0._R8) rate = rate + face_rate(area, grid%cut%pc_S(:,grid%cut%cell_pc(r))/area)
+      enddo
+    enddo
+
+  contains
+
+    !> |S_f| times the speed along n_f
+    real(kind=R8) function face_rate(A, N)
+      real(kind=R8), intent(in) :: A, N(3)
+      face_rate = 0._R8
+      if (.not. A > 0._R8) return
+      if (present(prim)) then
+        face_rate = (abs(dot_product(prim(2:4), N)) + wavespeed_make(prim, N))*A
+      else
+        face_rate = sum(umax*abs(N))*A
+      end if
+    end function face_rate
+
+  end function unit_rate
+
+
   !> A group of a mesh with cut-overlap boundaries steps as one: after the bounds, both members take the smaller of
   !> their two steps. Outside parallel regions.
   subroutine group_dt_min (grid, p)
@@ -244,7 +297,9 @@ contains
   !> the source's step in the empty cells it fills; the minimum over the ranks follows, with the step's own.
   !> A family no source fills and that does not burn keeps compute_dt's steps, bit for bit. A steady run's bound takes
   !> this rank's cells: a source on another rank fills this rank's cells through a connection face unbounded.
-  !> Outside parallel regions.
+  !> A mesh with cut-overlap boundaries: a cut cell and a group's members (a unit of cut_dt) step on their open geometry,
+  !> 2 V over unit_rate at the source's state or at the family's largest speed, V the unit's volume (compute_dt_'s rule
+  !> on a parallelepiped cut nowhere); a retired cell is left out. Outside parallel regions.
   subroutine bound_empty_dt (p, cfl, grid, empties)
     use ICE_Global_m,         only: rho_empty, ndir
     use ICE_Advanced_Types_m, only: ICE_domain_type
@@ -254,7 +309,7 @@ contains
     real(kind=R8),         intent(in)    :: cfl
     type(ICE_domain_type), intent(inout) :: grid
     logical, optional,     intent(in)    :: empties
-    integer(kind=I4) :: b, i, j, k, d
+    integer(kind=I4) :: b, i, j, k, d, u, e, c(4)
     real(kind=R8)    :: floor_dt, src_dt, dts, s(4), umax(3), rate
     real(kind=R8), allocatable :: prim_s(:)
     logical          :: filled, any_src
@@ -294,12 +349,35 @@ contains
         prim_s = cp%prim(:,i,j,k)
         prim_s(2:4) = s(2:4)/s(1)
         umax = max(umax, abs(prim_s(2:4)))
+        if (in_unit(b, i, j, k)) cycle
         dts = 1e+5
         call compute_dt_(prim_s, grid%blk(b)%M(i,j,k)%c, dts)
         src_dt = min(src_dt, dts*cfl)
       enddo ; enddo ; enddo
       end associate
     enddo
+    ! the empty members of the units a source fills: the unit's step at the source's state
+    if (allocated(grid%cut)) then
+      do u = 1, grid%cut%nunit
+        do e = 1, grid%cut%unit_n(u)
+          c = grid%cut%unit_c(:,e,u)
+          if (.not. is_local_block(c(1))) cycle
+          associate (cp => grid%blk(c(1))%cond_phase(p))
+          if (cp%prim(1,c(2),c(3),c(4)) > rho_empty) cycle
+          s = 0._R8
+          if (allocated(cp%births_gen)) s = s + cp%births_gen(1:4,c(2),c(3),c(4))
+          if (allocated(cp%imports))    s = s + cp%imports(1:4,c(2),c(3),c(4))
+          if (.not. s(1) > 0._R8) cycle
+          prim_s = cp%prim(:,c(2),c(3),c(4))
+          prim_s(2:4) = s(2:4)/s(1)
+          rate = unit_rate(grid, u, prim=prim_s)
+          dts = 1e+5
+          if (rate > 0._R8) dts = min(dts, 2._R8*grid%cut%unit_v(u)/rate)
+          src_dt = min(src_dt, dts*cfl)
+          end associate
+        enddo
+      enddo
+    end if
     if (.not. filled) return
     if (obj_time_scheme%time_accurate) then
       grid%dtglobal = min(grid%dtglobal, src_dt)
@@ -316,6 +394,7 @@ contains
           if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
         end if
         if (cp%prim(1,i,j,k) > rho_empty) cycle
+        if (in_unit(b, i, j, k)) cycle
         rate = 0._R8
         do d = 1, ndir
           rate = rate + sum(umax*abs(grid%blk(b)%M(i,j,k)%c(d,1:3)))
@@ -326,6 +405,33 @@ contains
       enddo ; enddo ; enddo
       end associate
     enddo
+    ! the empty members of the units: the unit's step at the family's largest speed
+    if (allocated(grid%cut)) then
+      do u = 1, grid%cut%nunit
+        rate = -1._R8
+        do e = 1, grid%cut%unit_n(u)
+          c = grid%cut%unit_c(:,e,u)
+          if (.not. is_local_block(c(1))) cycle
+          associate (cp => grid%blk(c(1))%cond_phase(p))
+          if (cp%prim(1,c(2),c(3),c(4)) > rho_empty) cycle
+          if (rate < 0._R8) rate = unit_rate(grid, u, umax=umax)
+          dts = floor_dt
+          if (rate > 0._R8) dts = min(dts, cfl*2._R8*grid%cut%unit_v(u)/rate)
+          cp%dt(c(2),c(3),c(4)) = min(cp%dt(c(2),c(3),c(4)), dts)
+          end associate
+        enddo
+      enddo
+    end if
+
+  contains
+
+    !> Cell (bb, ii, jj, kk) of a mesh with cut-overlap boundaries is a cut cell or a member of a group
+    logical function in_unit(bb, ii, jj, kk)
+      integer(kind=I4), intent(in) :: bb, ii, jj, kk
+      in_unit = .false.
+      if (.not. allocated(grid%blk(bb)%cut_cls)) return
+      in_unit = grid%blk(bb)%cut_cls(ii,jj,kk) == 1 .or. grid%blk(bb)%cut_mate(1,ii,jj,kk) /= 0
+    end function in_unit
 
   end subroutine bound_empty_dt
 
