@@ -42,9 +42,12 @@
 !>   S5 compute_source then gen_accumulate, time-accurate, a Beckstead family: the holder generates nu-gen times its
 !>      burn (to 1e-15), the other member (a stale burn before) the same bit for bit, a retired cell (a stale burn
 !>      before) nothing
-!>   S6 bound_empty_dt, steady, a group emptied with a birth rate at its holder, the occupied cells at a step of 1 and
-!>      the retired cells, occupied, at compute_dt's 0: each member at cfl over its rate at the family's largest speed
-!>      (to 1e-14), the occupied cells and the retired ones as they were
+!>   S6 bound_empty_dt, a group and a lone cut cell emptied with a birth rate at the holder and at the cell, the
+!>      occupied cells at a step of 1 and the retired cells, occupied, at compute_dt's 0. Steady: each unit (the
+!>      group's two members, the lone cell) at cfl times 2 V over the sum, over its open faces (the one between the
+!>      members left out) and its pieces, of sum_c umax_c |S_c|, umax the family's largest speed (to 1e-14), below 1;
+!>      the occupied cells and the retired ones as they were. Time-accurate: the global step the smaller of the two
+!>      units' cfl times 2 V over the sum of |u.S| at the source's velocity (to 1e-14)
 !>   S7 the steady burn-out of a group, one cell, through compute_residual: from S3's state divert_burnout,
 !>      gen_accumulate, compute_residual, gen_birth and add_births of the generation family, fold_groups. On a group
 !>      whose holder is the smaller member and on one whose holder is the larger: the mass the group loses through its
@@ -57,7 +60,8 @@
 !> Prints every assertion and exits non-zero if any failed.
 program test_cut_exchange
   use, intrinsic :: iso_fortran_env, only: R8 => real64
-  use ICE_Global_m,          only: ngroups, ncond, nbase, mat_of, solid_of, ICE_phase_prefix, nrk, burn_dt_factor
+  use ICE_Global_m,          only: ngroups, ncond, nbase, mat_of, solid_of, ICE_phase_prefix, nrk, burn_dt_factor, &
+                                   ndir
   use ICE_Advanced_Types_m,  only: ICE_domain_type
   use ICE_Config_Types_m,    only: obj_condensed, obj_time_scheme, obj_space_scheme, condensed_phase_t, COMB_DIRECT
   use ICE_Mod_Allocate_Data, only: Allocate_Block
@@ -949,8 +953,8 @@ contains
   !> S6
   subroutine empty_bound()
     type(ICE_domain_type), target :: grid
-    real(R8) :: pk(6), umax(3), rate, want, worst
-    integer  :: g, h(4), m(4), c(4), e, d, b, r, nbad_occ, nbad_ret
+    real(R8) :: pk(6), umax(3), want(2), got(3), worst, wsrc
+    integer  :: g, h(4), m(4), c(4), lone(4), q, b, r, nbad_occ, nbad_ret
 
     call build('box', grid, .true.)
     obj_time_scheme%time_accurate = .false.
@@ -959,26 +963,34 @@ contains
     g = 8
     h = grid%cut%grp_hold(:, g)
     m = grid%cut%grp_mate(:, g)
+    ! a cut cell in no group
+    lone = 0
+    do q = 1, grid%cut%ncut
+      c = grid%cut%cut(:, q)
+      if (all(grid%blk(c(1))%cut_mate(:, c(2), c(3), c(4)) == 0)) then
+        lone = c
+        exit
+      endif
+    enddo
     grid%blk(h(1))%cond_phase(1)%prim(1, h(2), h(3), h(4)) = 0._R8
     grid%blk(m(1))%cond_phase(1)%prim(1, m(2), m(3), m(4)) = 0._R8
+    grid%blk(lone(1))%cond_phase(1)%prim(1, lone(2), lone(3), lone(4)) = 0._R8
     call clear_import_rates(grid, 1)
     pk = [1._R8, 0.01_R8, 0._R8, 0._R8, 3.e5_R8, 1.e9_R8]
     call add_birth_rate(grid%blk(h(1)), 1, h(2), h(3), h(4), pk)
+    call add_birth_rate(grid%blk(lone(1)), 1, lone(2), lone(3), lone(4), pk)
     call bound_empty_dt(1, 0.5_R8, grid)
     ! the family's largest speed, each component's: the drops' (1, 0.5, 0.25), above the source's 0.01
     umax = [1._R8, 0.5_R8, 0.25_R8]
-    worst = 0._R8
-    do e = 1, 2
-      c = merge(h, m, e == 1)
-      rate = 0._R8
-      do d = 1, 3
-        rate = rate + sum(umax*abs(grid%blk(c(1))%M(c(2), c(3), c(4))%c(d, 1:3)))
-      enddo
-      want = 0.5_R8/rate
-      worst = max(worst, abs(grid%blk(c(1))%cond_phase(1)%dt(c(2), c(3), c(4)) - want)/want)
-    enddo
-    call check(worst <= 1.e-14_R8, 'S6 bound_empty_dt: both members of the emptied group at cfl over their rate '// &
-               '(off by '//e3(worst)//')')
+    want(1) = 0.5_R8*2._R8*(grid%blk(h(1))%vol(h(2), h(3), h(4)) + grid%blk(m(1))%vol(m(2), m(3), m(4)))/ &
+              unit_sum(grid, reshape([h, m], [4, 2]), umax)
+    want(2) = 0.5_R8*2._R8*grid%blk(lone(1))%vol(lone(2), lone(3), lone(4))/unit_sum(grid, reshape(lone, [4, 1]), umax)
+    got = [grid%blk(h(1))%cond_phase(1)%dt(h(2), h(3), h(4)), grid%blk(m(1))%cond_phase(1)%dt(m(2), m(3), m(4)), &
+           grid%blk(lone(1))%cond_phase(1)%dt(lone(2), lone(3), lone(4))]
+    worst = max(abs(got(1) - want(1))/want(1), abs(got(2) - want(1))/want(1), abs(got(3) - want(2))/want(2))
+    call check(lone(1) > 0 .and. worst <= 1.e-14_R8 .and. all(got < 1._R8), 'S6 bound_empty_dt, steady: the '// &
+               'emptied group''s members at '//e3(want(1))//', the lone cut cell at '//e3(want(2))//', cfl times 2 V '// &
+               'over their faces'' and pieces'' sum_c umax_c |S_c| (off by '//e3(worst)//')')
     nbad_occ = 0
     do b = 1, grid%nb
       nbad_occ = nbad_occ + count(grid%blk(b)%cond_phase(1)%dt /= 1._R8)
@@ -988,8 +1000,20 @@ contains
       c = grid%cut%ret(:, r)
       if (grid%blk(c(1))%cond_phase(1)%dt(c(2), c(3), c(4)) /= 0._R8) nbad_ret = nbad_ret + 1
     enddo
-    call check(nbad_occ == 2 + grid%cut%nret .and. nbad_ret == 0, 'S6 the occupied cells keep their step, the '// &
+    call check(nbad_occ == 3 + grid%cut%nret .and. nbad_ret == 0, 'S6 the occupied cells keep their step, the '// &
                'retired cells 0')
+    ! time-accurate: the source's own step over the units' open geometry, at its velocity (0.01, 0, 0)
+    obj_time_scheme%time_accurate = .true.
+    grid%dtglobal = huge(1._R8)
+    call bound_empty_dt(1, 0.5_R8, grid)
+    wsrc = min(0.5_R8*2._R8*(grid%blk(h(1))%vol(h(2), h(3), h(4)) + grid%blk(m(1))%vol(m(2), m(3), m(4)))/ &
+               unit_sum(grid, reshape([h, m], [4, 2]), abs(pk(2:4)/pk(1))), &
+               0.5_R8*2._R8*grid%blk(lone(1))%vol(lone(2), lone(3), lone(4))/ &
+               unit_sum(grid, reshape(lone, [4, 1]), abs(pk(2:4)/pk(1))))
+    call check(near(grid%dtglobal, wsrc, 1.e-14_R8), 'S6 bound_empty_dt, time-accurate: the global step '// &
+               e3(grid%dtglobal)//', the smaller unit''s cfl times 2 V over sum |u.S| at the source''s velocity ('// &
+               e3(wsrc)//')')
+    obj_time_scheme%time_accurate = .false.
   end subroutine empty_bound
 
 
@@ -1071,6 +1095,37 @@ contains
   end subroutine group_burnout
 
 
+  !> Over the cells cs(:, 1:n) of one unit (a group's two members or a lone cut cell): the sum, over their faces along
+  !> the directions the mesh resolves (the one between two of them left out) and over their pieces, of sum_c w_c |S_c|,
+  !> S the open area vector
+  real(R8) function unit_sum(grid, cs, w)
+    type(ICE_domain_type), intent(in) :: grid
+    integer,               intent(in) :: cs(:, :)
+    real(R8),              intent(in) :: w(3)
+    integer :: e, o, d, p, lo(3)
+    logical :: inner_lo, inner_up
+    unit_sum = 0._R8
+    do e = 1, size(cs, 2)
+      do d = 1, ndir
+        lo = cs(2:4, e)
+        lo(d) = lo(d) - 1
+        inner_lo = .false. ; inner_up = .false.
+        do o = 1, size(cs, 2)
+          if (o == e) cycle
+          inner_lo = inner_lo .or. all(cs(2:4, o) == lo)
+          inner_up = inner_up .or. (all(cs(2:4, o) == cs(2:4, e) + merge(1, 0, [1, 2, 3] == d)))
+        enddo
+        associate (f => grid%blk(cs(1, e))%dir(d)%f)
+          if (.not. inner_lo) unit_sum = unit_sum + f(lo(1), lo(2), lo(3))%A*sum(w*abs(f(lo(1), lo(2), lo(3))%N))
+          if (.not. inner_up) unit_sum = unit_sum + f(cs(2, e), cs(3, e), cs(4, e))%A* &
+                                                    sum(w*abs(f(cs(2, e), cs(3, e), cs(4, e))%N))
+        end associate
+      enddo
+      do p = 1, grid%cut%npiece
+        if (all(grid%cut%pc_g(:, p) == cs(:, e))) unit_sum = unit_sum + sum(w*abs(grid%cut%pc_S(:, p)))
+      enddo
+    enddo
+  end function unit_sum
 
 
   !> One leg, in this process: the setter at a cell it must refuse. Prints the line the stop must print (EXPECT ...)
