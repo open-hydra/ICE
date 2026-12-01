@@ -470,8 +470,10 @@ endforeach()
 # (open whole, a face closed, the pieces over it) against their whole cells' step; the ghost fill of a pair with
 # wall records on retired cells: the retired cells from their donors, then those records' ghosts from them; and the
 # coupled paths: the burn's step bound of each member and the group's smaller one, the sources against the mesh read
-# without its cut file, the steady burn-out's diverted outflow, a group's steady births, the generated mass of a
-# group and of a retired cell, the step of an emptied group a birth fills, a retired cell the burn-out leaves
+# without its cut file, the steady burn-out's diverted outflow (a group's as one cell's: what its residual loses is
+# what the coupler and the generation family receive, whichever member holds it), a group's steady births, the
+# generated mass of a group and of a retired cell, the step of an emptied group a birth fills, a retired cell the
+# burn-out leaves
 ice_add_unit_test(CutExchangeUnit unit/test_cut_exchange.f90 "fast;unit;implementation;cut")
 foreach(_pair box aligned wedge side)
     foreach(_file INPUT/part-bc.txt:bc INPUT/part-cut.txt:cut unit/mesh.txt:mesh unit/expect.txt:expect)

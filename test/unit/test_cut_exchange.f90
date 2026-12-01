@@ -31,9 +31,12 @@
 !>      read without its cut file: exchange_rate at each group's holder and at every cell outside the groups bit for
 !>      bit that of the cell without the cut file, at the other member 0, at a retired cell (stale before) 0
 !>   S3 divert_burnout, steady, every cell's drops burning at a tenth of d-burnout (f = 1), from a residual of 0:
-!>      each non-retired cell burns what flows out of it through its open faces of the block and its faces 400 (rho
-!>      u.S summed over them, to 1e-13), takes back in its residual what leaves through the faces 400, nothing more;
-!>      the owner's 105 faces carry nothing to its burn; a retired cell burns nothing
+!>      each non-retired cell outside a group burns what flows out of it through its open faces of the block and its
+!>      faces 400 (rho u.S summed over them, to 1e-13) over its volume; the two members of a group, one cell, what
+!>      flows out of both through those faces but the one between them, over the group's volume, both alike; each
+!>      cell takes back in its residual what leaves through the faces 400, nothing more but, in a group, the flux of
+!>      the face between its members (out of one, into the other); the owner's 105 faces carry nothing to its burn; a
+!>      retired cell burns nothing
 !>   S4 gen_birth, steady, then add_births: the two members of a group gain dt times what both generated weighted by
 !>      their volumes over the group's (to 1e-14), alike bit for bit
 !>   S5 compute_source then gen_accumulate, time-accurate, a Beckstead family: the holder generates nu-gen times its
@@ -42,6 +45,12 @@
 !>   S6 bound_empty_dt, steady, a group emptied with a birth rate at its holder, the occupied cells at a step of 1 and
 !>      the retired cells, occupied, at compute_dt's 0: each member at cfl over its rate at the family's largest speed
 !>      (to 1e-14), the occupied cells and the retired ones as they were
+!>   S7 the steady burn-out of a group, one cell, through compute_residual: from S3's state divert_burnout,
+!>      gen_accumulate, compute_residual, gen_birth and add_births of the generation family, fold_groups. On a group
+!>      whose holder is the smaller member and on one whose holder is the larger: the mass the group loses through its
+!>      residual's source (the holder's residual change less the members' face fluxes, over dt, times the group's
+!>      volume) is what the coupler reads as burnt (- source times cell_volume, to 1e-13); nu-gen times it is what the
+!>      generation family's group gains and what exchange_rate reports generated (to 1e-13)
 !> Legs, each its own run of this program with the leg as its argument, on MK-box: add_birth, add_birth_rate,
 !> add_absorption_rate and add_removal_rate at a group's other member and at a retired cell: exit status not 0 and the
 !> line of the stop, its block the block's index.
@@ -56,7 +65,7 @@ program test_cut_exchange
   use ICE_IO_BC,             only: Setup_BC
   use ICE_IO_Cut,            only: Setup_Cut
   use ICE_Lib_Model,         only: assign_all, model_prim_2_cons
-  use ICE_Lib_Residual,      only: add_births
+  use ICE_Lib_Residual,      only: add_births, compute_residual
   use ICE_Lib_Newstate,      only: state_copy, state_update
   use ICE_Mod_Sources,       only: gen_birth, burnout_switch, compute_source, compute_source_, gen_accumulate, &
                                    bound_burn_dt
@@ -102,6 +111,7 @@ program test_cut_exchange
   call steady_births()
   call accumulate()
   call empty_bound()
+  call group_burnout()
 
   call leg_stopped('birth-partner',  'add_birth',           'member')
   call leg_stopped('birth-retired',  'add_birth',           'retired')
@@ -727,8 +737,8 @@ contains
   subroutine diverted()
     type(ICE_domain_type), target :: grid
     type(condensed_phase_t) :: keep
-    real(R8) :: q(6), out, bout, fm, worst, wres, x
-    integer  :: b, i, j, k, d, c(3), nc, nbad, nbad_res, nret, nh, r, t(4)
+    real(R8) :: q(6), out, bout, fm, worst, wres, x, o2, b2, fin
+    integer  :: b, i, j, k, c(3), mt(3), nc, nbad, nbad_res, nret, nh, ng, r, t(4)
 
     keep = obj_condensed(1)
     obj_condensed(1)%dBurn = 1.e-5_R8
@@ -745,29 +755,38 @@ contains
     call compute_ghost(grid, 1)
     call divert_save(grid, 1)
     call divert_burnout(grid, 1)
-    nc = 0 ; nbad = 0 ; nbad_res = 0 ; nh = 0
+    nc = 0 ; nbad = 0 ; nbad_res = 0 ; nh = 0 ; ng = 0
     worst = 0._R8 ; wres = 0._R8
     do b = 1, grid%nb
       do k = 1, grid%blk(b)%dim(3) ; do j = 1, grid%blk(b)%dim(2) ; do i = 1, grid%blk(b)%dim(1)
         if (allocated(grid%blk(b)%cut_cls)) then
           if (grid%blk(b)%cut_cls(i, j, k) == 2) cycle
         endif
-        ! u > 0 along every direction: the face above each cell is its outflow; the block's last faces are G's 400
-        ! faces (block 1) or H's 105 faces (block 2, carried as they are)
-        out = 0._R8 ; bout = 0._R8
-        do d = 1, 3
-          c = [i, j, k]
-          fm = q(1)*dot_product(q(2:4), grid%blk(b)%dir(d)%f(c(1), c(2), c(3))%N)*grid%blk(b)%dir(d)%f(c(1), c(2), c(3))%A
-          if (c(d) < grid%blk(b)%dim(d)) then
-            out = out + fm
-          elseif (b == 1) then
-            out = out + fm
-            bout = bout + fm
-          endif
-        enddo
+        c = [i, j, k]
+        mt = 0
+        if (allocated(grid%blk(b)%cut_mate)) mt = grid%blk(b)%cut_mate(:, i, j, k)
+        call outflow(grid, q, b, c, mt, out, bout, fin)
         nc = nc + 1
-        if (b == 2 .and. any([i, j, k] == grid%blk(b)%dim)) nh = nh + 1
+        if (b == 2 .and. any(c == grid%blk(b)%dim)) nh = nh + 1
         x = grid%blk(b)%cond_phase(1)%burn(i, j, k)
+        if (any(mt /= 0)) then
+          ! a member of a group: the group's outflow over the group's volume; its residual the flux of the face between
+          ! the members besides, out of the lower one (the holder), into the upper one
+          ng = ng + 1
+          call outflow(grid, q, b, mt, c, o2, b2, fm)
+          fm = (out + o2)/grid%blk(b)%cut_vgrp(i, j, k)
+          worst = max(worst, abs(x - fm)/fm)
+          if (.not. abs(x - fm) <= 1.e-13_R8*fm) nbad = nbad + 1
+          if (all(grid%blk(b)%cut_hold(:, i, j, k) == c)) then
+            fm = bout - fin
+          else
+            fm = bout + fin
+          endif
+          x = grid%blk(b)%cond_phase(1)%residual(1, i, j, k)
+          wres = max(wres, abs(x - fm)/max(abs(bout), abs(fin)))
+          if (.not. abs(x - fm) <= 1.e-13_R8*max(abs(bout), abs(fin))) nbad_res = nbad_res + 1
+          cycle
+        endif
         if (out > 0._R8) then
           fm = out/grid%blk(b)%vol(i, j, k)
           worst = max(worst, abs(x - fm)/fm)
@@ -784,11 +803,13 @@ contains
         endif
       enddo ; enddo ; enddo
     enddo
-    call check(nc > 0 .and. nbad == 0, 'S3 divert_burnout: each of the '//trim(i2s(nc))//' non-retired cells burns '// &
-               'its outflow through its open faces and its faces 400, the '//trim(i2s(nh))//' cells of the owner '// &
-               'at its downstream 105 faces nothing through them (worst '//e3(worst)//', '//trim(i2s(nbad))//' off)')
-    call check(nbad_res == 0, 'S3 the residuals: what leaves through the faces 400 taken back, 0 elsewhere (worst '// &
-               e3(wres)//', '//trim(i2s(nbad_res))//' off)')
+    call check(nc > 0 .and. ng > 0 .and. nbad == 0, 'S3 divert_burnout: each of the '//trim(i2s(nc))// &
+               ' non-retired cells burns its outflow through its open faces and its faces 400, the '//trim(i2s(ng))// &
+               ' members of groups their group''s but the face between them over its volume, the '//trim(i2s(nh))// &
+               ' cells of the owner at its downstream 105 faces nothing through them (worst '//e3(worst)//', '// &
+               trim(i2s(nbad))//' off)')
+    call check(nbad_res == 0, 'S3 the residuals: what leaves through the faces 400 taken back, the face between a '// &
+               'group''s members carried, 0 elsewhere (worst '//e3(wres)//', '//trim(i2s(nbad_res))//' off)')
     nret = 0
     do r = 1, grid%cut%nret
       t = grid%cut%ret(:, r)
@@ -798,6 +819,43 @@ contains
     call check(nret == 0, 'S3 a retired cell burns nothing ('//trim(i2s(nret))//' do)')
     obj_condensed(1) = keep
   end subroutine diverted
+
+
+  !> S3's drops q, u > 0 along every direction: the face above cell cc of block bb along each direction is its outflow,
+  !> rho u.S; the block's last faces are G's 400 faces (block 1) or H's 105 faces (block 2, carried as they are). ou:
+  !> over its faces but the one to cell mm (the other member of its group, 0 0 0 outside one), bo: over its faces 400,
+  !> fi: the flux of the face between cc and mm from the lower cell to the upper one
+  subroutine outflow(grid, q, bb, cc, mm, ou, bo, fi)
+    type(ICE_domain_type), intent(in) :: grid
+    real(R8), intent(in)  :: q(6)
+    integer,  intent(in)  :: bb, cc(3), mm(3)
+    real(R8), intent(out) :: ou, bo, fi
+    integer  :: d, e(3)
+    ou = 0._R8 ; bo = 0._R8 ; fi = 0._R8
+    do d = 1, 3
+      e = 0
+      e(d) = 1
+      if (all(mm == cc - e)) fi = face_out(grid, q, bb, d, mm)
+      if (all(mm == cc + e)) then
+        fi = face_out(grid, q, bb, d, cc)
+        cycle
+      endif
+      if (cc(d) < grid%blk(bb)%dim(d)) then
+        ou = ou + face_out(grid, q, bb, d, cc)
+      elseif (bb == 1) then
+        ou = ou + face_out(grid, q, bb, d, cc)
+        bo = bo + face_out(grid, q, bb, d, cc)
+      endif
+    enddo
+  end subroutine outflow
+
+  real(R8) function face_out(grid, q, bb, d, cc)
+    type(ICE_domain_type), intent(in) :: grid
+    real(R8), intent(in) :: q(6)
+    integer,  intent(in) :: bb, d, cc(3)
+    face_out = q(1)*dot_product(q(2:4), grid%blk(bb)%dir(d)%f(cc(1), cc(2), cc(3))%N)* &
+               grid%blk(bb)%dir(d)%f(cc(1), cc(2), cc(3))%A
+  end function face_out
 
 
   !> S4
@@ -924,6 +982,86 @@ contains
     call check(nbad_occ == 2 + grid%cut%nret .and. nbad_ret == 0, 'S6 the occupied cells keep their step, the '// &
                'retired cells 0')
   end subroutine empty_bound
+
+
+  !> S7
+  subroutine group_burnout()
+    type(ICE_domain_type), target :: grid
+    type(condensed_phase_t) :: keep
+    type(exchange_t) :: x
+    real(R8) :: q(6), vh, vm, vg, rsum(2), loss, burnt, gen, genx, dt1, dt2, worst
+    integer  :: g, h(4), m(4), e, sel(2)
+    character(len=24), parameter :: what(2) = ['the holder the smaller', 'the holder the larger ']
+
+    keep = obj_condensed(1)
+    obj_condensed(1)%dBurn = 1.e-5_R8
+    obj_time_scheme%time_accurate = .false.
+    obj_space_scheme%space_reconstruction = 'first-order'
+    call build('box', grid, .true.)
+    call build_local_bc_index(grid)
+    ! S3's drops: a tenth of d-burnout's diameter about, above T-ign, f = 1 everywhere
+    q = [0.1_R8, 1._R8, 0.5_R8, 0.25_R8, 3000._R8, 1.e15_R8]
+    call fill(grid, 1, q)
+    call assign_all(1)
+    call assign_limiter('IORD')
+    call assign_riemann('Saurel', .false.)
+    ! a group whose holder is the smaller member, and one whose holder is the larger
+    sel = 0
+    do g = 1, grid%cut%ngroup
+      h = grid%cut%grp_hold(:, g)
+      m = grid%cut%grp_mate(:, g)
+      vh = grid%blk(h(1))%vol(h(2), h(3), h(4))
+      vm = grid%blk(m(1))%vol(m(2), m(3), m(4))
+      if (vh < vm .and. sel(1) == 0) sel(1) = g
+      if (vh > vm .and. sel(2) == 0) sel(2) = g
+    enddo
+    call check(all(sel > 0), 'S7 MK-box has a group whose holder is the smaller member (group '//trim(i2s(sel(1)))// &
+               ') and one whose holder is the larger (group '//trim(i2s(sel(2)))//')')
+    if (any(sel == 0)) return
+    call compute_ghost(grid, 1)
+    call divert_save(grid, 1)
+    call divert_burnout(grid, 1)
+    call gen_accumulate(grid, 1, 1)
+    ! the members' face fluxes, before compute_residual
+    do e = 1, 2
+      h = grid%cut%grp_hold(:, sel(e))
+      m = grid%cut%grp_mate(:, sel(e))
+      rsum(e) = grid%blk(h(1))%cond_phase(1)%residual(1, h(2), h(3), h(4)) + &
+                grid%blk(m(1))%cond_phase(1)%residual(1, m(2), m(3), m(4))
+    enddo
+    call compute_residual(grid, 1)
+    call gen_birth(grid)
+    call add_births(grid, 2)
+    call fold_groups(grid)
+    do e = 1, 2
+      g = sel(e)
+      h = grid%cut%grp_hold(:, g)
+      m = grid%cut%grp_mate(:, g)
+      vh = grid%blk(h(1))%vol(h(2), h(3), h(4))
+      vm = grid%blk(m(1))%vol(m(2), m(3), m(4))
+      vg = grid%cut%grp_vol(g)
+      dt1 = grid%blk(h(1))%cond_phase(1)%dt(h(2), h(3), h(4))
+      dt2 = grid%blk(h(1))%cond_phase(2)%dt(h(2), h(3), h(4))
+      ! what the group's residual loses through its source, per unit time
+      loss = -(grid%blk(h(1))%cond_phase(1)%residual(1, h(2), h(3), h(4))/dt1*vg - rsum(e))
+      x = exchange_rate(grid%blk(h(1)), 1, h(2), h(3), h(4))
+      burnt = (x%mass + x%generated)*cell_volume(grid%blk(h(1)), h(2), h(3), h(4))
+      genx  = x%generated*cell_volume(grid%blk(h(1)), h(2), h(3), h(4))
+      gen   = grid%blk(h(1))%cond_phase(2)%residual(1, h(2), h(3), h(4))/dt2*vg
+      worst = max(abs(burnt - loss)/loss, abs(gen - obj_condensed(1)%nuGen*loss)/(obj_condensed(1)%nuGen*loss), &
+                  abs(genx - obj_condensed(1)%nuGen*loss)/(obj_condensed(1)%nuGen*loss))
+      call check(loss > 0._R8 .and. worst <= 1.e-13_R8 .and. &
+                 all(grid%blk(h(1))%cond_phase(2)%residual(:, h(2), h(3), h(4)) == &
+                     grid%blk(m(1))%cond_phase(2)%residual(:, m(2), m(3), m(4))), &
+                 'S7 group '//trim(i2s(g))//', '//trim(what(e))//' (V_h/V_m '//e3(vh/vm)//'): the group loses '// &
+                 e3(loss)//' kg/s through its residual''s source, the coupler reads '//e3(burnt)//' burnt, the '// &
+                 'generation family''s group gains '//e3(gen)//' and exchange_rate reports '//e3(genx)// &
+                 ' generated, nu-gen times the loss (off by '//e3(worst)//')')
+    enddo
+    obj_condensed(1) = keep
+  end subroutine group_burnout
+
+
 
 
   !> One leg, in this process: the setter at a cell it must refuse. Prints the line the stop must print (EXPECT ...)
