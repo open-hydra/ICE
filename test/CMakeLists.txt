@@ -431,6 +431,22 @@ ice_add_unit_test(MusclBoundsUnit unit/test_muscl_bounds.f90 "fast;unit;implemen
 # and in force, where a birth goes, what a burning material generates; and ICE's own generated mass, born the same way
 ice_add_unit_test(ExchangeUnit unit/test_exchange.f90 "fast;unit;implementation")
 
+# The cut file of a cut-overlap mesh (Setup_Cut) on the stored pairs of test/Cut (3-D, 2-D one cell 1e-3 of the cell
+# size thick, 106 records with donors in the owner's first ghost layer): what is stored against what the generator
+# computed, the closure from what is stored, and changed copies refused or read in their own run (a closure defect of
+# 1e-8 and, on the 2-D pair, 1e-10 of the cell's side squared; a cut cell in no group within and beyond the round-off
+# of one half; an open volume within and beyond 1e-9 above its cell's; a coarse level's file holding 105)
+ice_add_unit_test(CutReaderUnit unit/test_cut_reader.f90 "fast;unit;implementation;cut")
+foreach(_pair box thin side)
+    foreach(_file INPUT/part-bc.txt:bc INPUT/part-cut.txt:cut unit/mesh.txt:mesh unit/expect.txt:expect)
+        string(REPLACE ":" ";" _split "${_file}")
+        list(GET _split 0 _from)
+        list(GET _split 1 _to)
+        configure_file("${CMAKE_SOURCE_DIR}/test/Cut/MK-${_pair}/${_from}"
+                       "${CMAKE_CURRENT_BINARY_DIR}/unit/CutReaderUnit/INPUT/${_pair}-${_to}.txt" COPYONLY)
+    endforeach()
+endforeach()
+
 # The step of the empty cells of a family a source fills (bound_empty_dt): steady, at most what the source's speed, the
 # family's occupied cells and the cell's own width allow; time-accurate, the global step at most the source's; without
 # a source, compute_dt's steps, bit for bit

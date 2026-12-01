@@ -80,6 +80,19 @@ module ICE_Advanced_Types_m
   type, extends(block_type) :: ICE_block_type
     type(ICE_gas_phase_type),                 allocatable :: gas_phase
     type(ICE_cond_phase_type), dimension(:),  allocatable :: cond_phase
+    integer :: ib = 0                                   ! The block's number in the mesh (Allocate_Block)
+    ! On a mesh with cut-overlap boundaries (105, 106) only, on every block (Setup_Cut):
+    ! cut_cls: 0 an active cell, 1 a cut cell (its vol is that of its open part), 2 a retired cell (inside the owner
+    ! block: filled from it, never updated)
+    integer,  dimension(:,:,:),   allocatable :: cut_cls
+    ! cut_hold: the i j k of the cell that holds its group, for both members; the cell itself outside a group; 0 when
+    ! retired. cut_mate: the i j k of the other member of its group; 0 outside one
+    integer,  dimension(:,:,:,:), allocatable :: cut_hold, cut_mate
+    ! cut_vgrp: the volume of its group, for both members; vol elsewhere
+    real(R8), dimension(:,:,:),   allocatable :: cut_vgrp
+    ! cut_x: the position a cell stands for, (3, 0:ni+1, 0:nj+1, 0:nk+1): the open centroid of a cut cell, the
+    ! centroid of a group for both members, the position the cut file gives a retired cell; NaN where none is set
+    real(R8), dimension(:,:,:,:), allocatable :: cut_x
   end type ICE_block_type
 
   !> The boundary cells of one family that this rank owns, each with its records
@@ -108,7 +121,47 @@ module ICE_Advanced_Types_m
     integer,  dimension(:),   allocatable :: tg_first
   end type ICE_conn_faces_type
 
+  !> What the cut file of a mesh with cut-overlap boundaries (105, 106) holds beyond the blocks' arrays (Setup_Cut,
+  !> from INPUT/<prefix>cut.txt). grid%cut is allocated on such a mesh only: the test of every branch of the cut.
+  type :: ICE_cut_type
+    ! The pairs: (owner block H, cut block G), and the mean ratio h_H / h_G at the cut
+    integer                               :: npair = 0
+    integer,  dimension(:,:), allocatable :: pair        ! (2, npair)
+    real(R8), dimension(:),   allocatable :: ratio       ! (npair)
+    ! The listed faces: (block, direction d, i, j, k), the face between index i and i+1 along d, and the centroid of
+    ! its open part (of the whole face when closed); their area and normal are those of the blocks' face arrays
+    integer                               :: nface = 0
+    integer,  dimension(:,:), allocatable :: face        ! (5, nface)
+    real(R8), dimension(:,:), allocatable :: face_x      ! (3, nface)
+    ! The pieces: the owner's cell and its 105 face (b, i, j, k, f), the cut cell (b, i, j, k), the area vector,
+    ! pointing out of the owner, and the centroid
+    integer                               :: npiece = 0
+    integer,  dimension(:,:), allocatable :: pc_h        ! (5, npiece)
+    integer,  dimension(:,:), allocatable :: pc_g        ! (4, npiece)
+    real(R8), dimension(:,:), allocatable :: pc_S, pc_x  ! (3, npiece)
+    ! The pieces of the 105 record of boundary cell n of grid%bc (entries (n-1)*ngroups+1 to n*ngroups):
+    ! rec_pc(rec_first(n):rec_first(n+1)-1), in the order of the file
+    integer,  dimension(:),   allocatable :: rec_first, rec_pc
+    ! The cut cells (b, i, j, k) in the order of the file, and the pieces of cut cell c:
+    ! cell_pc(cell_first(c):cell_first(c+1)-1), in the order of the file
+    integer                               :: ncut = 0
+    integer,  dimension(:,:), allocatable :: cut         ! (4, ncut)
+    integer,  dimension(:),   allocatable :: cell_first, cell_pc
+    ! The retired cells (b, i, j, k) and their donors in the owner block: donor q of retired cell r is
+    ! ret_d(:, q), q = ret_first(r) to ret_first(r+1)-1, (b, i, j, k), of weight ret_w(q)
+    integer                               :: nret = 0
+    integer,  dimension(:,:), allocatable :: ret         ! (4, nret)
+    integer,  dimension(:),   allocatable :: ret_first
+    integer,  dimension(:,:), allocatable :: ret_d
+    real(R8), dimension(:),   allocatable :: ret_w
+    ! The groups: the member that holds the group and the other one (b, i, j, k), and the group's volume
+    integer                               :: ngroup = 0
+    integer,  dimension(:,:), allocatable :: grp_hold, grp_mate   ! (4, ngroup)
+    real(R8), dimension(:),   allocatable :: grp_vol
+  end type ICE_cut_type
+
   type, extends(bc_type) :: ICE_bc_type
+    integer  :: nrec = 0                                ! The number of its record in the BC file
     integer  :: p                                       ! Particle group index
     real(R8) :: massflux, velocity, temperature
     real(R8) :: alpha, beta, radius
@@ -152,6 +205,7 @@ module ICE_Advanced_Types_m
     integer, dimension(:),   allocatable :: tg_bc
     integer, dimension(:,:), allocatable :: tg_bc_first
     type(ICE_conn_faces_type), dimension(:), allocatable :: conn   ! one per family: the connection faces' fluxes
+    type(ICE_cut_type), allocatable :: cut   ! a mesh with cut-overlap boundaries (105, 106) only (Setup_Cut)
   end type ICE_domain_type
 
   type :: ICE_simulation_type
