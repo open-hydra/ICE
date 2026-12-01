@@ -8,9 +8,18 @@ change an input or a build.
 
 ### Added
 
-- Boundary codes `105` and `106` (cut-overlap) stop the setup with
-  `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`, at the record's header, instead
-  of a parse error of its payload; two rows of the `Refusals` test.
+- Boundary codes `105` and `106` (cut-overlap) and the cut file `INPUT/<prefix>cut.txt` that ATLAS writes beside the BC
+  file are read and checked against the mesh and the BC file (`ICE_IO_Cut`): the format version, every index, every
+  cell in a cut block, the closure of every cut cell (1e-9 of its size squared, the size ATLAS measures it in), its
+  open volume, the groups of small cut cells and the volume of their active members, the listed faces (every face
+  between a retired cell and an active or cut one listed, closed), the donors of the ghost cells and of the retired
+  cells (none of them retired); the volumes and faces of the cut cells are replaced by those of their open part. The
+  setup then stops with `[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version`: this
+  version does not solve on such a mesh. A file that does not fit stops it before, naming the file, the line or the
+  record, and the cell; so do more than one grid level or MPI rank, and a BC file holding both chimera (`102`) and
+  cut-overlap records. The unit test `CutReaderUnit`, rows of the `Refusals` test, and three stored pairs in
+  `test/Cut` written by `make_pairs.py` (`write_cut_pair` in `test/verification/common.py`). The `BCmix` line of the
+  timers names `105` and `106`.
 
 ## [2.0.2] - 2026-12-09
 

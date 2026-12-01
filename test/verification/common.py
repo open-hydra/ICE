@@ -202,6 +202,360 @@ def write_bc(path, nx, ny, nz, mode='extrapolation', inlets=None, code=402, fami
     Path(path).write_text('\n'.join(rows) + '\n')
 
 
+# ---------------------------------------------------------------------------
+#  Cut-overlap pairs: the files ATLAS's BCB writes for two overlapping blocks (bc.txt with the records 105 and 106,
+#  cut.txt), computed in closed form for axis-aligned blocks
+# ---------------------------------------------------------------------------
+
+CUT_SMALL = 0.5 - 1e-12    # a cut cell of a smaller open fraction joins a face neighbour (the writer's rule)
+
+
+class CutAxis(object):
+    """One index direction of a block: the uniform nodes lo + (hi - lo) i / n, i = 0..n, as write_tec_blocks prints
+    them (the values ICE reads), and the centres of its cells, those of the ghost cells (index < 1 or > n) on the same
+    lattice."""
+
+    def __init__(self, lo, hi, n):
+        self.nodes = [float('%.15E' % (lo + (hi - lo) * i / n)) for i in range(n + 1)]
+        self.lo, self.hi, self.n = self.nodes[0], self.nodes[-1], n
+        self.h = (self.hi - self.lo) / n
+
+    def cell(self, i):
+        return self.nodes[i - 1], self.nodes[i]
+
+    def centre(self, i):
+        if 1 <= i <= self.n:
+            return 0.5 * (self.nodes[i - 1] + self.nodes[i])
+        return self.lo + (i - 0.5) * self.h
+
+
+def _overlap(a0, a1, b0, b1):
+    return max(0.0, min(a1, b1) - max(a0, b0))
+
+
+def _face_cells(f, n):
+    """The cells (i, j, k) of face f of a block of n cells, in the order bc.txt lists them"""
+    d = (f - 1) // 2
+    at = 1 if f % 2 == 1 else n[d]
+    if d == 0:
+        return [(at, j, k) for k in range(1, n[2] + 1) for j in range(1, n[1] + 1)]
+    if d == 1:
+        return [(i, at, k) for k in range(1, n[2] + 1) for i in range(1, n[0] + 1)]
+    return [(i, j, at) for j in range(1, n[1] + 1) for i in range(1, n[0] + 1)]
+
+
+def _ghost(cell, f, layer, n):
+    """Ghost cell `layer` (1, 2) of the boundary cell `cell` across its face f"""
+    d = (f - 1) // 2
+    g = list(cell)
+    g[d] = 1 - layer if f % 2 == 1 else n[d] + layer
+    return g
+
+
+def _key(c):
+    """(k, j, i): the order in which the writer takes cells, and its rule for the holder of a group"""
+    return (c[2], c[1], c[0])
+
+
+def _donors(axes, P, rule, cls=None, hold=None):
+    """The writer's donor weights of the point P in the lattice of the cell centres of a block (axes): trilinear over
+    the 8 centres around P (4 on a block one cell thick), zero weights left out; rule 'owner' (106 ghost cells, retired
+    cells) keeps the interior cells and the ghost cells of the first layer across one face; rule 'cut' (105 ghost
+    cells) keeps the interior cells that are not retired, a member of a group standing for its holder; the kept
+    weights summed per donor and divided by their sum. [((i, j, k), w)] in (k, j, i) order, as the writer lists them."""
+    n = [ax.n for ax in axes]
+    two_d = n[2] == 1
+    base, s = [], []
+    for a in range(3):
+        if two_d and a == 2:
+            base.append(1)
+            s.append(0.0)
+            continue
+        ax = axes[a]
+        i0 = min(max(int(math.floor((P[a] - ax.centre(0)) / ax.h)), 0), n[a])
+        t = (P[a] - ax.centre(i0)) / ax.h
+        if abs(t) <= 1e-12:
+            t = 0.0
+        if abs(t - 1.0) <= 1e-12:
+            t = 1.0
+        if not 0.0 <= t <= 1.0:
+            raise ValueError('point %s beyond the first ghost layer of the donor block' % (P,))
+        base.append(i0)
+        s.append(t)
+    out, wsum = [], 0.0
+    for m in range(8):
+        a, b, c = m % 2, (m // 2) % 2, m // 4
+        if two_d and c == 1:
+            continue
+        w = (s[0] if a else 1.0 - s[0]) * (s[1] if b else 1.0 - s[1]) * (1.0 if two_d else (s[2] if c else 1.0 - s[2]))
+        if w == 0.0:
+            continue
+        v = (base[0] + a, base[1] + b, base[2] + c)
+        out_of = sum(1 for e in range(3) if v[e] < 1 or v[e] > n[e])
+        if rule == 'owner':
+            if out_of > 1 or (out_of == 1 and not any(v[e] in (0, n[e] + 1) for e in range(3))):
+                continue
+        else:
+            if out_of > 0 or cls.get(v, 0) == 2:
+                continue
+            v = hold.get(v, v)
+        for q, (u, _) in enumerate(out):
+            if u == v:
+                out[q] = (u, out[q][1] + w)
+                break
+        else:
+            out.append((v, w))
+        wsum += w
+    if not out:
+        raise ValueError('no donor for the point %s' % (P,))
+    return sorted([(v, w / wsum) for v, w in out], key=lambda d: (d[0][2], d[0][1], d[0][0]))
+
+
+def cut_pair(layout='box', r=1, thin=False):
+    """A cut-overlap pair of axis-aligned blocks, G (block 1, the cut block) and H (block 2, the owner, finer), and
+    everything ATLAS's BCB writes for it, by the writer's rules: the classes (retired: inside H; cut: crossed by a 105
+    face of H), open volumes and centroids, the listed faces (a face of a cut cell that H covers in part or whole),
+    the pieces (a 105 facelet of H in a cut cell, its area vector out of H), the groups (a cut cell of open fraction
+    below CUT_SMALL with the face neighbour farthest along the sum of its pieces), the donors of the 105 and 106 ghost
+    cells and of the retired cells.
+
+    layout 'box': G = [-0.25, 1] x [0, 1]^2 of cells 1/(12 r), H = [0.27, 0.27 + 8/15] x [0.29, 0.69] x [0.31, 0.71]
+      of cells 0.8 of G's, inside G, every face of H a 105 face, G's faces extrapolation (400);
+    layout 'side': G = [0, 1] x [0.14, 1] x [0, 1], H = [0, 1] x [0, 0.47] x [0, 1] (cells 12 r x 10 r x 12 r and
+      15 r x 7 r x 15 r): the blocks overlap in y between walls (300) of both, G's face 3 a 106 face inside H (the
+      second 106 ghost layer within half a cell of H's face 3: donors in H's first ghost layer), H's face 4 a 105 face.
+    thin: one cell in z for both, 1e-3 of G's cell size thick, the z faces 0 (a 2-D mesh)."""
+    if layout == 'box':
+        G = [(-0.25, 1.0, 15 * r), (0.0, 1.0, 12 * r), (0.0, 1.0, 12 * r)]
+        H = [(0.27, 0.27 + 8.0 / 15.0, 8 * r), (0.29, 0.69, 6 * r), (0.31, 0.71, 6 * r)]
+        codes = {1: dict.fromkeys(range(1, 7), 400), 2: dict.fromkeys(range(1, 7), 105)}
+    elif layout == 'side':
+        G = [(0.0, 1.0, 12 * r), (0.14, 1.0, 10 * r), (0.0, 1.0, 12 * r)]
+        H = [(0.0, 1.0, 15 * r), (0.0, 0.47, 7 * r), (0.0, 1.0, 15 * r)]
+        codes = {1: {1: 300, 2: 300, 3: 106, 4: 400, 5: 300, 6: 300},
+                 2: {1: 300, 2: 300, 3: 300, 4: 105, 5: 300, 6: 300}}
+    else:
+        raise ValueError('layout is box or side')
+    if thin:
+        t = 1e-3 * (G[0][1] - G[0][0]) / G[0][2]
+        G[2] = H[2] = (0.0, t, 1)
+        for b in (1, 2):
+            codes[b][5] = codes[b][6] = 0
+    G = [CutAxis(*a) for a in G]
+    H = [CutAxis(*a) for a in H]
+    nG = [a.n for a in G]
+    nH = [a.n for a in H]
+    Hlo = [a.lo for a in H]
+    Hhi = [a.hi for a in H]
+    cellsG = [(i, j, k) for k in range(1, nG[2] + 1) for j in range(1, nG[1] + 1) for i in range(1, nG[0] + 1)]
+
+    def centre(axes, c):
+        return [axes[a].centre(c[a]) for a in range(3)]
+
+    # ---- volumes, the part of each cell of G inside H
+    V, Vo, xo, cls = {}, {}, {}, {}
+    for c in cellsG:
+        ext = [G[a].cell(c[a]) for a in range(3)]
+        V[c] = (ext[0][1] - ext[0][0]) * (ext[1][1] - ext[1][0]) * (ext[2][1] - ext[2][0])
+        ov = [_overlap(ext[a][0], ext[a][1], Hlo[a], Hhi[a]) for a in range(3)]
+        vin = ov[0] * ov[1] * ov[2]
+        if vin == 0.0:
+            continue
+        if vin == V[c]:
+            cls[c] = 2
+            continue
+        xin = [0.5 * (max(ext[a][0], Hlo[a]) + min(ext[a][1], Hhi[a])) for a in range(3)]
+        cls[c] = 1
+        Vo[c] = V[c] - vin
+        xo[c] = [(V[c] * 0.5 * (ext[a][0] + ext[a][1]) - vin * xin[a]) / Vo[c] for a in range(3)]
+
+    # ---- pieces: the 105 facelets of H in the cut cells of G
+    pieces, psum = [], {}
+    for f in range(1, 7):
+        if codes[2][f] != 105:
+            continue
+        d = (f - 1) // 2
+        tg = [a for a in range(3) if a != d]
+        p = H[d].lo if f % 2 == 1 else H[d].hi
+        sg = -1.0 if f % 2 == 1 else 1.0
+        for hc in _face_cells(f, nH):
+            hx = {a: H[a].cell(hc[a]) for a in tg}
+            found = False
+            for c in cellsG:
+                ext = [G[a].cell(c[a]) for a in range(3)]
+                if not ext[d][0] < p < ext[d][1]:
+                    continue
+                ov = [_overlap(ext[a][0], ext[a][1], hx[a][0], hx[a][1]) for a in tg]
+                if ov[0] * ov[1] == 0.0:
+                    continue
+                S = [0.0, 0.0, 0.0]
+                S[d] = sg * ov[0] * ov[1]
+                xp = [0.0, 0.0, 0.0]
+                xp[d] = p
+                for a in tg:
+                    xp[a] = 0.5 * (max(ext[a][0], hx[a][0]) + min(ext[a][1], hx[a][1]))
+                if cls.get(c) != 1:
+                    raise ValueError('a piece in the cell %s of G, which is not cut' % (c,))
+                pieces.append(((2,) + hc + (f,), (1,) + c, S, xp))
+                psum[c] = [psum.get(c, [0.0] * 3)[a] + S[a] for a in range(3)]
+                found = True
+            if not found:
+                raise ValueError('the 105 facelet %s %d of H lies in no cut cell' % (hc, f))
+    for c in cls:
+        if cls[c] == 1 and c not in psum:
+            raise ValueError('the cut cell %s of G holds no piece' % (c,))
+
+    # ---- groups: a small cut cell with the free face neighbour (active, or cut and not small) farthest along the
+    #      sum of its pieces; the first of the six (-i, +i, -j, +j, -k, +k) within 1e-9 of the best
+    taken, groups = set(), []
+    for c in cellsG:
+        if cls.get(c) != 1 or not Vo[c] / V[c] < CUT_SMALL:
+            continue
+        cand = []
+        for e in range(6):
+            nb = list(c)
+            nb[e // 2] += -1 if e % 2 == 0 else 1
+            nb = tuple(nb)
+            if not all(1 <= nb[a] <= nG[a] for a in range(3)) or nb in taken:
+                continue
+            if not (cls.get(nb, 0) == 0 or (cls[nb] == 1 and Vo[nb] / V[nb] >= CUT_SMALL)):
+                continue
+            x = centre(G, nb)
+            cand.append((nb, sum((x[a] - xo[c][a]) * psum[c][a] for a in range(3))))
+        if not cand:
+            raise ValueError('the small cut cell %s of G has no free neighbour' % (c,))
+        best = max(sc for _, sc in cand)
+        nb = next(nb for nb, sc in cand if sc >= best - 1e-9 * abs(best))
+        taken.update((c, nb))
+        groups.append((c, nb))
+    groups.sort(key=lambda g: _key(min(g, key=_key)))
+    gid, hold = {}, {}
+    for g, (a, b) in enumerate(groups, 1):
+        h = min((a, b), key=_key)
+        for m in (a, b):
+            gid[m] = g
+            hold[m] = h
+
+    # ---- faces of the cut cells that H covers, in part (open) or whole (closed)
+    faces = {}
+    for c in cellsG:
+        if cls.get(c) != 1:
+            continue
+        for d in range(3):
+            tg = [a for a in range(3) if a != d]
+            for side in (0, 1):
+                idx = list(c)
+                idx[d] = c[d] - 1 + side
+                key = (d + 1,) + tuple(idx)
+                if key in faces:
+                    continue
+                q = G[d].nodes[idx[d]]
+                if not Hlo[d] <= q <= Hhi[d]:
+                    continue
+                ext = {a: G[a].cell(c[a]) for a in tg}
+                ov = [_overlap(ext[a][0], ext[a][1], Hlo[a], Hhi[a]) for a in tg]
+                cov = ov[0] * ov[1]
+                if cov == 0.0:
+                    continue
+                A = (ext[tg[0]][1] - ext[tg[0]][0]) * (ext[tg[1]][1] - ext[tg[1]][0])
+                Ao = A - cov
+                xf = [0.0, 0.0, 0.0]
+                xf[d] = q
+                for a in tg:
+                    cf = 0.5 * (ext[a][0] + ext[a][1])
+                    cc = 0.5 * (max(ext[a][0], Hlo[a]) + min(ext[a][1], Hhi[a]))
+                    xf[a] = (A * cf - cov * cc) / Ao if Ao > 0.0 else cf
+                S = [0.0, 0.0, 0.0]
+                S[d] = Ao
+                faces[key] = (S, xf)
+
+    # ---- donors: retired cells and 106 ghost cells from H, 105 ghost cells from G
+    retired = [(c, _donors(H, centre(G, c), 'owner')) for c in cellsG if cls.get(c) == 2]
+    rec = {}
+    for b, axes, n, other, rule in ((1, G, nG, H, 'owner'), (2, H, nH, G, 'cut')):
+        for f in range(1, 7):
+            if codes[b][f] not in (105, 106):
+                continue
+            for bc in _face_cells(f, n):
+                layers = []
+                for layer in (1, 2):
+                    P = centre(axes, _ghost(bc, f, layer, n))
+                    if rule == 'cut':
+                        inG = tuple(min(max(int(math.floor((P[a] - G[a].lo) / G[a].h)) + 1, 1), nG[a])
+                                    for a in range(3))
+                        if cls.get(inG) == 2:
+                            raise ValueError('a 105 ghost cell of H over a retired cell of G')
+                        layers.append(_donors(other, P, rule, cls, hold))
+                    else:
+                        layers.append(_donors(other, P, rule))
+                rec[(b,) + bc + (f,)] = layers
+
+    # ---- the mean size ratio h_H / h_G (cube roots of the volumes; on a 2-D mesh the side in the plane)
+    if thin:
+        ratio = math.sqrt((H[0].h * H[1].h) / (G[0].h * G[1].h))
+    else:
+        ratio = ((H[0].h * H[1].h * H[2].h) / (G[0].h * G[1].h * G[2].h)) ** (1.0 / 3.0)
+
+    cells = {}
+    for c in cellsG:
+        if cls.get(c) == 1:
+            cells[c] = (1, gid.get(c, 0), Vo[c], xo[c])
+        elif cls.get(c) == 2:
+            cells[c] = (2, 0, 0.0, centre(G, c))
+        elif c in gid:
+            cells[c] = (0, gid[c], V[c], centre(G, c))
+    return dict(G=G, H=H, codes=codes, cells=cells, faces=faces, pieces=pieces, retired=retired, rec=rec,
+                ratio=ratio, ngroups=len(groups), hold=hold)
+
+
+def cut_pair_blocks(pair):
+    """The node lists (x, y, z) of G and H, for write_tec_blocks"""
+    return [tuple(ax.nodes for ax in pair[b]) for b in ('G', 'H')]
+
+
+def write_cut_pair(case_dir, pair, comment='a cut-overlap pair in closed form'):
+    """INPUT/bc.txt and INPUT/cut.txt of a pair (cut_pair) in case_dir, in ATLAS's formats; returns the
+    lines of each, as written"""
+    E = '%24.16E'
+    bc = []
+    for b, key in ((1, 'G'), (2, 'H')):
+        n = [ax.n for ax in pair[key]]
+        for f in range(1, 7):
+            code = pair['codes'][b][f]
+            for c in _face_cells(f, n):
+                bc.append('%8d%8d%8d%8d%8d%8d' % ((b,) + c + (f, code)))
+                if code in (105, 106):
+                    layers = pair['rec'][(b,) + c + (f,)]
+                    bc.append('%8d%8d' % (len(layers[0]), len(layers[1])))
+                    for layer in layers:
+                        for v, w in layer:
+                            bc.append(('%8d%8d%8d%8d' + E) % ((3 - b,) + tuple(v) + (w,)))
+    cut = ['CUT%8d' % 1, '# ' + comment, 'PAIRS%8d' % 1, ('%8d%8d' + E + '%8d') % (2, 1, pair['ratio'], 0)]
+    cells = sorted(pair['cells'], key=_key)
+    cut.append('CELLS%8d' % len(cells))
+    for c in cells:
+        cl, g, v, x = pair['cells'][c]
+        cut.append(('%8d' * 6 + E * 4) % ((1,) + c + (cl, g, v) + tuple(x)))
+    faces = sorted(pair['faces'], key=lambda f: (f[0], f[3], f[2], f[1]))
+    cut.append('FACES%8d' % len(faces))
+    for fk in faces:
+        S, xf = pair['faces'][fk]
+        cut.append(('%8d' * 5 + E * 6) % ((1,) + fk + tuple(S) + tuple(xf)))
+    cut.append('PIECES%8d' % len(pair['pieces']))
+    for h, g, S, xp in pair['pieces']:
+        cut.append(('%8d' * 9 + E * 6) % (h + g + tuple(S) + tuple(xp)))
+    cut.append('RETIRED%8d' % len(pair['retired']))
+    for c, don in pair['retired']:
+        cut.append(('%8d' * 5) % ((1,) + c + (len(don),)))
+        for v, w in don:
+            cut.append(('%8d%8d%8d%8d' + E) % ((2,) + tuple(v) + (w,)))
+    d = Path(case_dir) / 'INPUT'
+    d.mkdir(parents=True, exist_ok=True)
+    (d / 'bc.txt').write_text('\n'.join(bc) + '\n')
+    (d / 'cut.txt').write_text('\n'.join(cut) + '\n')
+    return bc, cut
+
+
 
 def write_ini(path, sections):
 

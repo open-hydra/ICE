@@ -903,15 +903,15 @@ contains
     implicit none
     type(ICE_domain_type), intent(in) :: grid
     ! Type 0 is a face without a condition (the k faces of a 2-D case).
-    integer, parameter :: codes(11) = [0, 101, 102, 200, 201, 300, 301, 400, 401, 402, 403]
-    real(R8) :: cmax(12), csum(12)
+    integer, parameter :: codes(13) = [0, 101, 102, 105, 106, 200, 201, 300, 301, 400, 401, 402, 403]
+    real(R8) :: cmax(14), csum(14)
     integer  :: i, n, c, t
-    character(len=8) :: label(12)
+    character(len=8) :: label(14)
 
     cmax = 0.0_R8
     do n = 1, grid%n_local_bc
       i = grid%local_bc_idx(n)
-      t = 12
+      t = 14
       do c = 1, size(codes)
         if (grid%bc(i)%type == codes(c)) then
           t = c
@@ -921,15 +921,15 @@ contains
       cmax(t) = cmax(t) + 1.0_R8
     end do
     csum = cmax
-    call mpi_allreduce_max_r8_array(cmax, 12)
-    call mpi_allreduce_sum_r8_array(csum, 12)
+    call mpi_allreduce_max_r8_array(cmax, 14)
+    call mpi_allreduce_sum_r8_array(csum, 14)
     if (.not. mpi_is_root) return
     do c = 1, size(codes)
       write(label(c), '(I0)') codes(c)
     end do
-    label(12) = 'other'
-    write(*,'(A,12(1X,A,1X,I0,A,I0))') ' ICE BCmix  |', &
-      (trim(label(c)), nint(cmax(c)), '/', nint(csum(c)), c = 1, 12)
+    label(14) = 'other'
+    write(*,'(A,14(1X,A,1X,I0,A,I0))') ' ICE BCmix  |', &
+      (trim(label(c)), nint(cmax(c)), '/', nint(csum(c)), c = 1, 14)
   end subroutine report_bc_mix
 
 

@@ -9,7 +9,7 @@ module ICE_IO_BC
 
   public :: Setup_BC, Print_BC_Summary
 
-  integer :: nconn = 0, nsym = 0, nio = 0, next = 0, nchim = 0, naxi = 0
+  integer :: nconn = 0, nsym = 0, nio = 0, next = 0, nchim = 0, naxi = 0, ncut = 0
   !> The 411 and 413 records of the file and the range of their delta [m]
   integer  :: n411 = 0, n413 = 0
   real(R8) :: delta_lo = 0._R8, delta_hi = 0._R8
@@ -58,6 +58,9 @@ contains
   !      0        planar 2-D face        ghost = copy of the interior cell, no boundary flux
   !      101/201  connection / periodic
   !      102      chimera
+  !      105/106  cut-overlap: a face of the owner block H inside the cut block G (105), a face of G inside H
+  !               (106); the payload of a 102, the rest in INPUT/<prefix>cut.txt (ICE_IO_Cut), read on the
+  !               fine level only
   !      200      wedge side face        ghosts mirrored; boundary flux for IG/AG (the hoop
   !                                      pressure), none for MK
   !      300      symmetry
@@ -93,7 +96,7 @@ contains
     bc  => grid%bc
     nbc => grid%n_bf
 
-    nconn = 0; nsym = 0; nio = 0; next = 0; nchim = 0; naxi = 0
+    nconn = 0; nsym = 0; nio = 0; next = 0; nchim = 0; naxi = 0; ncut = 0
     n411 = 0; n413 = 0; delta_lo = huge(1._R8); delta_hi = 0._R8
 
     if (ngroups <= 0) error stop 'Setup_BC: ngroups not set'
@@ -211,10 +214,16 @@ contains
               if (ios == 0) call need_integers(level, nline, nrec, code, cs, &
                 [character(len=3) :: 'bs', 'is', 'js', 'ks', 'fs', 'd11', 'd12', 'd21', 'd22'])
 
-            case (102)               ! chimera
+            case (102, 105, 106)     ! chimera, cut-overlap
               !> Payload: `nchi_g1 nchi_g2`, then nchi_g1 + nchi_g2 donor lines `b i j k weight`,
-              !  ghost layer 1 first. Weights are normalised per layer by ATLAS.
-              nchim = nchim + 1
+              !  ghost layer 1 first. Weights are normalised per layer by ATLAS. The donors of a
+              !  cut-overlap record follow the rules of the cut, which Setup_Cut checks with the cut file
+              !  (a 106 donor may be a ghost cell of the owner's first layer)
+              if (code == 102) then
+                nchim = nchim + 1
+              else
+                ncut = ncut + 1
+              endif
               nchi = IEMPTY
               call next_line(unitfile, line, ios, nline)
               if (ios == 0) read(line,*,iostat=ios) nchi
@@ -230,10 +239,10 @@ contains
                   call need_integers(level, nline, nrec, code, donorID(s,1:4), [character(len=7) :: 'donor b', &
                                      'donor i', 'donor j', 'donor k'])
                   call need_reals(level, nline, nrec, code, weight(s:s), ['weight'])
-                  call check_cell(grid, level, nline, nrec, code, 'its donor', donorID(s,1), donorID(s,2), &
-                                  donorID(s,3), donorID(s,4), 0)
+                  if (code == 102) call check_cell(grid, level, nline, nrec, code, 'its donor', donorID(s,1), &
+                                                   donorID(s,2), donorID(s,3), donorID(s,4), 0)
                 enddo
-                if (ios == 0) then
+                if (ios == 0 .and. code == 102) then
                   if (sum(weight(1:nchi(1))) < 0.5_R8 .or. &
                       sum(weight(nchi(1)+1:sum(nchi))) < 0.5_R8) nzero_chim = nzero_chim + 1
                 endif
@@ -340,13 +349,14 @@ contains
             bc(idx)%radius      = radius
             bc(idx)%gfixed      = gfix
             bc(idx)%delta       = delta
+            bc(idx)%nrec        = nrec
             if (code == 101 .or. code == 201) then
               bc(idx)%bs = cs(1); bc(idx)%is = cs(2); bc(idx)%js = cs(3)
               bc(idx)%ks = cs(4); bc(idx)%fs = cs(5)
               bc(idx)%d11 = cs(6); bc(idx)%d12 = cs(7)
               bc(idx)%d21 = cs(8); bc(idx)%d22 = cs(9)
             endif
-            if (code == 102) then
+            if (code == 102 .or. code == 105 .or. code == 106) then
               bc(idx)%ni              = nchi
               bc(idx)%donorID         = donorID
               bc(idx)%volume_fraction = weight
@@ -358,6 +368,14 @@ contains
     enddo
 
     close(unitfile)
+
+    !> One overset coupling per phase: the two copies of chimera (102) and the cut of cut-overlap (105, 106) do not
+    !  mix in one file
+    if (nchim > 0 .and. ncut > 0) then
+      if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: '//trim(bc_filename(level))//' holds both chimera (102) and '// &
+        'cut-overlap (105/106) records'
+      error stop 1
+    endif
 
     if (nzero_chim > 0) then
       write(*,'(A,I0,A)') '  [ICE::Setup_BC] ', nzero_chim, &
@@ -554,6 +572,7 @@ contains
   !  number of copies of the table, which has to be known before records can be
   !  attributed to families.
   integer(I4) function Count_BC_Records(level) result(nrec)
+    use ICE_Mod_MPI, only: mpi_is_root
     implicit none
     integer(I4), intent(in) :: level
     integer(I4) :: unitfile, ios, s, nskip, nline
@@ -580,18 +599,19 @@ contains
       select case (code)
       case (101, 201, 401:403, 411, 413)
         nskip = 1
-      case (102)
+      case (102, 105, 106)
+        !> A cut-overlap mesh runs on one grid level: a coarse level's file never holds 105 or 106
+        if (code /= 102 .and. level > 1) then
+          if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by '// &
+            'this version'
+          error stop 1
+        endif
         nchi = IEMPTY
         call next_line(unitfile, line, ios, nline)
         if (ios == 0) read(line,*,iostat=ios) nchi
         if (ios /= 0) call line_error(level, nline, nrec, code, line)
         call need_integers(level, nline, nrec, code, nchi, [character(len=7) :: 'nchi_g1', 'nchi_g2'])
         nskip = sum(nchi)
-      case (105, 106)
-        !> Cut-overlap faces: this version does not read them. Stopped at the header, before
-        !  their payload would be read as headers
-        write(*,'(A)') '[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version'
-        error stop 1
       end select
 
       do s = 1, nskip
@@ -921,6 +941,7 @@ contains
       if (nio   > 0) write(*,'(A,T35,I0)') '   Inflow',        nio
       if (next  > 0) write(*,'(A,T35,I0)') '   Extrapolation', next
       if (nchim > 0) write(*,'(A,T35,I0)') '   Chimera',       nchim
+      if (ncut  > 0) write(*,'(A,T35,I0)') '   Cut-overlap',   ncut
   end subroutine Print_BC_Summary
 
   !> Which file a level reads. ATLAS BCB writes <prefix>bc.txt for the fine level and

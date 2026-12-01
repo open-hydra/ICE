@@ -17,6 +17,7 @@ contains
     use ICE_Mod_Allocate_Data
     use ICE_Mod_Metrics
     use ICE_IO_BC,          only: Setup_BC
+    use ICE_IO_Cut,         only: Setup_Cut
     use ICE_Setup_Materials, only: Setup_Materials
     use ICE_Lib_Heat,       only: heat_formula
     use ICE_IO_Probes,      only: Setup_Probes, Restart_Probes
@@ -109,6 +110,15 @@ contains
                           [(product(sim%domain(1)%blk(b)%dim), b = 1, sim%domain(1)%nb)])
     call build_ghost_schedule(sim%domain(1), 1)
     call build_local_bc_index(sim%domain(1))
+
+    ! A mesh with cut-overlap boundaries (105, 106): its cut file read, checked and stored, the open
+    ! volumes and faces in place of the whole ones (a mesh without them is left as it is). This version does not solve
+    ! on such a mesh: it stops once the file has passed every check
+    call Setup_Cut(sim%domain(1))
+    if (allocated(sim%domain(1)%cut)) then
+      if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: boundary code 105/106 (cut-overlap) is not supported by this version'
+      error stop 1
+    end if
 
     ! Setup gaseous phase (fine level only)
     if (coupled) call setup_gas(sim%domain(1), sim%OCP)
