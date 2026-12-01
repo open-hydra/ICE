@@ -26,11 +26,12 @@ change an input or a build.
   removal at a retired cell or at a group's other cell stops ICE. `space-reconstruction = MUSCL` on such a mesh stops
   the setup; so do `irs = true` (implicit residual smoothing), which a reading of `input.ini` during the run that sets
   it stops at the next step, and a connection or periodic record (`101`, `201`) whose cell is retired on one side
-  only, or, between cells that are not retired, whose face the cut file lists. The verification case `CutOverlap` (free stream and conservation across the cut
-  with the MK, IG and AG closures, no density floored, a steady run, a one-way drag relaxation), the unit test
-  `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the
-  coupled paths: sources, step bounds, burn-out, generated mass and births), the legs `Equiv3DCutThreads`,
-  `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs` leg of `IniError`.
+  only, or, between cells that are not retired, whose face the cut file lists. The verification case `CutOverlap`
+  (free stream and conservation across the cut with the MK, IG and AG closures, no density floored, a steady run, a
+  one-way drag relaxation), the unit test `CutExchangeUnit` (the exchange, the step of cut cells against their whole
+  cells' on a 2-D and a wedge pair, and the coupled paths: sources, step bounds, a steady burn-out that takes a group
+  as one cell, generated mass and births), the legs `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side`
+  legs of `RestartExact` and the `cut-irs` leg of `IniError`.
 
 ## [2.0.2] - 2026-12-09
 

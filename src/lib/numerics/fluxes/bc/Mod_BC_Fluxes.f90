@@ -385,12 +385,16 @@ contains
   !> cell fed only by cells at f = 1 holds nothing at the fixed point, as the switch leaves it. A flag that is only 0
   !> or 1 cycled with MUSCL (a cell at the threshold flipped, and the faces around it followed); f moves the diverted
   !> flux smoothly with the drops' size. A connection (101/201) or chimera (102) face carries its flux as it is: the
-  !> cell across it tests itself. After compute_flux, before compute_residual: the residual of each flagged cell and of
-  !> each cell next to one is rebuilt from the one divert_save kept, the interior faces in compute_flux's order
-  !> (tile_sweep), a flagged cell's faces at first order in the measure of the larger f of its two cells, a face whose
-  !> flux leaves a flagged cell carried in the measure 1 - f by both its cells (a cell none of whose faces touches a
-  !> flagged cell gets compute_flux's residual bit for bit; a flux is never added and taken off again, which would
-  !> leave its round-off in an empty cell; at f = 1 every face is a full diversion's, bit for bit).
+  !> cell across it tests itself; so does a piece of a cut-overlap mesh (105, its owner's cell across it). A group of a
+  !> cut-overlap mesh is one cell: f is its holder's, the face between its two members carries compute_flux's flux,
+  !> and the members' sinks, summed, enter both members' source and burn per unit volume of the group (what its
+  !> residual, the fold and the generation family read alike). After compute_flux, before compute_residual: the
+  !> residual of each flagged cell and of each cell next to one is rebuilt from the one divert_save kept, the interior
+  !> faces in compute_flux's order (tile_sweep), a flagged cell's faces at first order in the measure of the larger f of
+  !> its two cells, a face whose flux leaves a flagged cell carried in the measure 1 - f by both its cells (a cell none
+  !> of whose faces touches a flagged cell gets compute_flux's residual bit for bit; a flux is never added and taken
+  !> off again, which would leave its round-off in an empty cell; at f = 1 every face is a full diversion's, bit for
+  !> bit).
   subroutine divert_burnout (grid, p)
     use ICE_Global_m
     use ICE_Advanced_Types_m
@@ -404,8 +408,8 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: b, i, j, k, n, nc, ni, nj, nk, c, r, m, nf
-    real(kind=R8)    :: F(ncond(p)), Ton, mb, zero(ncond(p)), empty(ncond(p)), empty1
+    integer(kind=I4) :: b, i, j, k, n, nc, ni, nj, nk, c, r, m, nf, g, h(4), o(4)
+    real(kind=R8)    :: F(ncond(p)), Ton, mb, zero(ncond(p)), empty(ncond(p)), empty1, sg(ncond(p))
     real(kind=R8), allocatable :: sink(:,:,:,:), frac(:,:,:)
     logical,       allocatable :: flag(:,:,:), redo(:,:,:)
 
@@ -445,6 +449,16 @@ contains
           end if
         end associate
       enddo ; enddo ; enddo
+      ! a group: its holder's f for both members
+      if (allocated(grid%cut)) then
+        do g = 1, grid%cut%ngroup
+          if (grid%cut%grp_hold(1,g) /= b) cycle
+          h = grid%cut%grp_hold(:,g)
+          o = grid%cut%grp_mate(:,g)
+          frac(o(2),o(3),o(4)) = frac(h(2),h(3),h(4))
+          flag(o(2),o(3),o(4)) = flag(h(2),h(3),h(4))
+        enddo
+      end if
       if (.not. any(flag)) then
         deallocate(flag, frac)
         cycle
@@ -529,11 +543,28 @@ contains
       do j = 1, nj
       do i = 1, ni
         if (.not. flag(i,j,k)) cycle
+        if (allocated(grid%blk(b)%cut_mate)) then
+          if (grid%blk(b)%cut_mate(1,i,j,k) /= 0) cycle
+        end if
         grid%blk(b)%cond_phase(p)%source(1:nc,i,j,k) = grid%blk(b)%cond_phase(p)%source(1:nc,i,j,k) &
                                                        + sink(:,i,j,k)/grid%blk(b)%vol(i,j,k)
         grid%blk(b)%cond_phase(p)%burn(i,j,k) = grid%blk(b)%cond_phase(p)%burn(i,j,k) &
                                                 - sink(1,i,j,k)/grid%blk(b)%vol(i,j,k)
       enddo ; enddo ; enddo
+      ! a group: the sum of its members' sinks over the group's volume, to both members
+      if (allocated(grid%cut)) then
+        do g = 1, grid%cut%ngroup
+          if (grid%cut%grp_hold(1,g) /= b) cycle
+          h = grid%cut%grp_hold(:,g)
+          o = grid%cut%grp_mate(:,g)
+          if (.not. flag(h(2),h(3),h(4))) cycle
+          sg = (sink(:,h(2),h(3),h(4)) + sink(:,o(2),o(3),o(4)))/grid%cut%grp_vol(g)
+          grid%blk(b)%cond_phase(p)%source(1:nc,h(2),h(3),h(4)) = grid%blk(b)%cond_phase(p)%source(1:nc,h(2),h(3),h(4)) + sg
+          grid%blk(b)%cond_phase(p)%source(1:nc,o(2),o(3),o(4)) = grid%blk(b)%cond_phase(p)%source(1:nc,o(2),o(3),o(4)) + sg
+          grid%blk(b)%cond_phase(p)%burn(h(2),h(3),h(4)) = grid%blk(b)%cond_phase(p)%burn(h(2),h(3),h(4)) - sg(1)
+          grid%blk(b)%cond_phase(p)%burn(o(2),o(3),o(4)) = grid%blk(b)%cond_phase(p)%burn(o(2),o(3),o(4)) - sg(1)
+        enddo
+      end if
       deallocate(flag, frac, sink, redo)
     enddo
 
@@ -542,11 +573,16 @@ contains
     !> The flux of the face of direction dd between cell (il,jl,kl) and its upper neighbour, as compute_flux evaluates
     !> it, or at first order in the measure w, the larger f of its two cells (the reconstruction's stencil would reach
     !> the cell beyond, which the diversion empties); 1 - f of it when it leaves a diverted cell (the lower cell when
-    !> it is positive, the upper one when negative)
+    !> it is positive, the upper one when negative). The face between the two members of a group: compute_flux's flux,
+    !> whole
     function part(dd, il, jl, kl) result(Ff)
       integer(kind=I4), intent(in) :: dd, il, jl, kl
       real(kind=R8) :: Ff(nc), Fm(nc), w
       integer(kind=I4) :: iu, ju, ku
+      if (inner(dd, il, jl, kl)) then
+        call face_flux(grid%blk(b), b, p, nc, dd, il, jl, kl, Ff)
+        return
+      end if
       iu = il ; ju = jl ; ku = kl
       select case (dd)
         case (1) ; iu = il + 1
@@ -583,14 +619,26 @@ contains
 
     !> The flagged cell (ic,jc,kc), on the lower side (s = 1) or the upper side (s = -1) of the face of direction dd
     !> between cell (il,jl,kl) and its upper neighbour: f of the flux of its own state on both sides, to its sink when
-    !> it points out of the cell
+    !> it points out of the cell; nothing through the face between the two members of a group
     subroutine own_out(dd, il, jl, kl, s, ic, jc, kc)
       integer(kind=I4), intent(in) :: dd, il, jl, kl, s, ic, jc, kc
       real(kind=R8) :: Fo(nc)
+      if (inner(dd, il, jl, kl)) return
       Fo = riemann(grid%blk(b)%cond_phase(p)%prim(1:nc,ic,jc,kc), grid%blk(b)%cond_phase(p)%prim(1:nc,ic,jc,kc), &
                    grid%blk(b)%dir(dd)%f(il,jl,kl)%N, obj_condensed(mat_of(p)))*grid%blk(b)%dir(dd)%f(il,jl,kl)%A
       if (s*Fo(1) > 0._R8) sink(:,ic,jc,kc) = sink(:,ic,jc,kc) - frac(ic,jc,kc)*s*Fo
     end subroutine own_out
+
+    !> The face of direction dd between cell (il,jl,kl) and its upper neighbour joins the two members of a group
+    logical function inner(dd, il, jl, kl)
+      integer(kind=I4), intent(in) :: dd, il, jl, kl
+      integer(kind=I4) :: up(3)
+      inner = .false.
+      if (.not. allocated(grid%blk(b)%cut_mate)) return
+      up = [il, jl, kl]
+      up(dd) = up(dd) + 1
+      inner = all(grid%blk(b)%cut_mate(:,il,jl,kl) == up)
+    end function inner
 
   end subroutine divert_burnout
 
