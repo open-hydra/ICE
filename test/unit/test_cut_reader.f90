@@ -515,12 +515,18 @@ contains
     error stop 2
   end subroutine first_106_donor
 
-  !> lines(p) becomes text, the lines from p on one further
+  !> lines(p) becomes text, the lines from p on one further (through an allocated copy: a cut file's lines do not
+  !> fit a compiler's stack temporary)
   subroutine insert(lines, p, text)
     character(len=512), allocatable, intent(inout) :: lines(:)
     integer, intent(in) :: p
     character(len=512), intent(in) :: text
-    lines = [character(len=512) :: lines(1:p - 1), text, lines(p:)]
+    character(len=512), allocatable :: grown(:)
+    allocate(grown(size(lines) + 1))
+    grown(1:p - 1) = lines(1:p - 1)
+    grown(p) = text
+    grown(p + 1:) = lines(p:)
+    call move_alloc(grown, lines)
   end subroutine insert
 
   !> The count of the section header at line p raised by n
