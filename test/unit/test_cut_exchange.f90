@@ -3,8 +3,10 @@
 !> Setup_BC and Setup_Cut on its mesh as test_cut_reader reads them. Two MK families: 1 burns (Beckstead, without a
 !> residue, generating into 2), 2 is inert.
 !>   X1 cut_class, holder_of and cell_volume on MK-box against its unit/expect.txt: the class, the holder (0 0 0 for a
-!>      retired cell), the group's volume at a holder, the cell's own volume elsewhere (the open one of a cut cell); on
-!>      the same mesh read without its cut file 0, the cell itself and its volume
+!>      retired cell), at a holder the group's volume, the sum of its two members' volumes as ICE holds them (the open
+!>      one of a cut member, the mesh's of an active one) bit for bit, the file's sum within 1e-9 of it, the cell's own
+!>      volume elsewhere (the open one of a cut cell); on the same mesh read without its cut file 0, the cell itself and
+!>      its volume
 !>   X2 add_birth_rate at a group's holder, then add_births and one Euler update (state_update): the group gains the
 !>      rate times its volume times dt (to 1e-15 of it), its two members hold the same state bit for bit, the cells
 !>      of the other groups do not move
@@ -250,11 +252,12 @@ contains
     type(ICE_domain_type), target :: grid, plain
     character(len=512) :: line
     character(len=8)   :: tag
-    integer  :: u, ios, c(4), cls, hold(3), mate(3), h(3), bad(3), i, j, k, b
-    real(R8) :: v, vg, x(3), want
+    integer  :: u, ios, c(4), cls, hold(3), mate(3), h(3), bad(3), i, j, k, b, nfile, nsum
+    real(R8) :: v, vg, x(3), want, worst
 
     call build('box', grid, .true.)
     bad = 0
+    nfile = 0 ; nsum = 0 ; worst = 0._R8
     open(newunit=u, file='INPUT/box-expect.txt', status='old', action='read')
     do
       read(u, '(A)', iostat=ios) line
@@ -268,14 +271,22 @@ contains
         if (any(h /= hold)) bad(2) = bad(2) + 1
         want = v
         if (cls /= 1) want = blk%vol(c(2), c(3), c(4))
-        if (any(mate /= 0) .and. all(hold == c(2:4))) want = vg
+        if (any(mate /= 0) .and. all(hold == c(2:4))) then
+          want = blk%vol(c(2), c(3), c(4)) + blk%vol(mate(1), mate(2), mate(3))
+          nsum = nsum + 1
+          worst = max(worst, abs(vg/want - 1._R8))
+          if (.not. abs(vg/want - 1._R8) <= 1.e-9_R8) nfile = nfile + 1
+        endif
         if (cell_volume(blk, c(2), c(3), c(4)) /= want) bad(3) = bad(3) + 1
       end associate
     enddo
     close(u)
     call check(bad(1) == 0, 'X1 cut_class: the class of every cell of the cut file')
     call check(bad(2) == 0, 'X1 holder_of: the holder of every cell of the cut file, 0 0 0 for a retired cell')
-    call check(bad(3) == 0, 'X1 cell_volume: the group''s at a holder, the cell''s own elsewhere')
+    call check(bad(3) == 0, 'X1 cell_volume: at the '//trim(i2s(nsum))//' holders the sum of the members'' volumes '// &
+               'as ICE holds them, bit for bit, the cell''s own elsewhere ('//trim(i2s(bad(3)))//' off)')
+    call check(nsum > 0 .and. nfile == 0, 'X1 the file''s group volumes within 1e-9 of those sums (worst '// &
+               e3(worst)//')')
     call build('box', plain, .false.)
     bad = 0
     do b = 1, plain%nb
