@@ -139,22 +139,23 @@ contains
   end subroutine piece_fluxes
 
 
-  !> Each cut cell of family p gains the fluxes of its pieces, in the order of the cut file
+  !> Each cut cell of family p gains the fluxes of its pieces, in the order of the cut file.
+  !> Scalar indices: a private index array in this loop is miscompiled by ifx at -O2/-O3 -xHost.
   subroutine piece_cells(grid, p)
     use ICE_Global_m
     use ICE_Advanced_Types_m
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: q, r, nc, c(4)
+    integer(kind=I4) :: q, r, nc, cb, ci, cj, ck
 
     nc = ncond(p)
-    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, r, c) SCHEDULE(DYNAMIC, 16)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, r, cb, ci, cj, ck) SCHEDULE(DYNAMIC, 16)
     do q = 1, grid%cut%ncut
-      c = grid%cut%cut(:,q)
+      cb = grid%cut%cut(1,q) ; ci = grid%cut%cut(2,q) ; cj = grid%cut%cut(3,q) ; ck = grid%cut%cut(4,q)
       do r = grid%cut%cell_first(q), grid%cut%cell_first(q+1) - 1
-        grid%blk(c(1))%cond_phase(p)%residual(1:nc,c(2),c(3),c(4)) = &
-          grid%blk(c(1))%cond_phase(p)%residual(1:nc,c(2),c(3),c(4)) + grid%cut%pc_F(1:nc,grid%cut%cell_pc(r))
+        grid%blk(cb)%cond_phase(p)%residual(1:nc,ci,cj,ck) = &
+          grid%blk(cb)%cond_phase(p)%residual(1:nc,ci,cj,ck) + grid%cut%pc_F(1:nc,grid%cut%cell_pc(r))
       enddo
     enddo
     !$OMP END PARALLEL DO
