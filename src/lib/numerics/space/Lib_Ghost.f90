@@ -84,17 +84,19 @@ contains
   !> After the record loop of a mesh with cut-overlap boundaries (105, 106), family p or every family: the first
   !> ghost of each 106 record, whose donors may lie in the owner's first ghost layer; then every retired cell, a
   !> conservative blend of its donors in the owner block (cut file, RETIRED); then again the first ghost of each
-  !> record on a retired cell (a wall, inlet or outflow face of one), which the loop filled before it.
+  !> record on a retired cell (a wall, inlet or outflow face of one), which the loop filled before it (an inlet whose
+  !> gas does not enter, which the record loop counted, is not counted again).
   subroutine cut_ghost(grid, p)
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4), intent(in), optional :: p
-    integer(kind=I4) :: q, n, r, pm, p1, p2
+    integer(kind=I4) :: q, n, r, pm, p1, p2, nkeep
 
     p1 = 1 ; p2 = ngroups
     if (present(p)) then
       p1 = p ; p2 = p
     end if
+    nkeep = n_no_entry
     !$OMP PARALLEL DEFAULT(SHARED) PRIVATE(q, n, r, pm)
     !$OMP DO SCHEDULE (dynamic, 16)
     do q = 1, size(grid%cut%post106)
@@ -118,6 +120,7 @@ contains
     enddo
     !$OMP END DO
     !$OMP END PARALLEL
+    n_no_entry = nkeep
 
   end subroutine cut_ghost
 

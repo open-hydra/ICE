@@ -223,18 +223,19 @@ contains
     if (allocated(nfrozen)) nf = nfrozen(p)
     do b = 1, grid%nb
       if (.not. is_local_block(b)) cycle
-      call add_cells(grid%blk(b)%cond_phase(p), grid%blk(b)%dim, allocated(grid%blk(b)%cut_cls))
+      call add_cells(grid%blk(b)%cond_phase(p), grid%blk(b)%dim, allocated(grid%blk(b)%cut_cls), b)
     enddo
     if (allocated(grid%cut)) call add_groups()
 
   contains
 
-    !> Adds what is in force on the cells of cp, the family's state in one block of dimensions dims, times their dt;
+    !> Adds what is in force on the cells of cp, the family's state in block bb of dimensions dims, times their dt;
     !> on a block of a mesh with cut-overlap boundaries (cut), not on a retired cell nor on a member of a group
-    subroutine add_cells(cp, dims, cut)
+    subroutine add_cells(cp, dims, cut, bb)
       type(ICE_cond_phase_type), intent(inout) :: cp
       integer(kind=I4),          intent(in)    :: dims(:)
       logical,                   intent(in)    :: cut
+      integer(kind=I4),          intent(in)    :: bb
       integer(kind=I4) :: i, j, k, ien, inum
       real(kind=R8)    :: dt
       logical          :: ext, gen
@@ -250,7 +251,7 @@ contains
       do j = 1, dims(2)
       do i = 1, dims(1)
         if (cut) then
-          if (apart(grid%blk(b), i, j, k)) cycle
+          if (apart(grid%blk(bb), i, j, k)) cycle
         end if
         dt = cp%dt(i,j,k)
         if (ext) cp%residual(:,i,j,k) = cp%residual(:,i,j,k) + cp%imports(:,i,j,k)*dt
