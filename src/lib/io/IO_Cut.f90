@@ -443,8 +443,12 @@ contains
     do b = 1, nb
       grid%blk(b)%cut_vgrp = grid%blk(b)%vol
     enddo
+    ! a group's volume: the sum of its members' volumes as ICE holds them (the open one of a cut member, the mesh's of
+    ! an active one, which the file gives within 1e-9), so that every weighting by vol over it is exact
     do g = 1, ng
       b = grid%cut%grp_hold(1, g)
+      grid%cut%grp_vol(g) = grid%blk(b)%vol(grid%cut%grp_hold(2, g), grid%cut%grp_hold(3, g), grid%cut%grp_hold(4, g)) &
+                          + grid%blk(b)%vol(grid%cut%grp_mate(2, g), grid%cut%grp_mate(3, g), grid%cut%grp_mate(4, g))
       grid%blk(b)%cut_vgrp(grid%cut%grp_hold(2, g), grid%cut%grp_hold(3, g), grid%cut%grp_hold(4, g)) = grid%cut%grp_vol(g)
       grid%blk(b)%cut_vgrp(grid%cut%grp_mate(2, g), grid%cut%grp_mate(3, g), grid%cut%grp_mate(4, g)) = grid%cut%grp_vol(g)
     enddo
@@ -557,8 +561,8 @@ contains
       if (any([grid%bc(ee)%i, grid%bc(ee)%j, grid%bc(ee)%k] /= h5(2:4))) record_of = 0
     end function record_of
 
-    !> Group gg, the lines order(gfirst(gg):gfirst(gg+1)-1) of CELLS: a pair as the file must give it; then its holder,
-    !> its other member and its volume, the sum of the two volumes of the file
+    !> Group gg, the lines order(gfirst(gg):gfirst(gg+1)-1) of CELLS: a pair as the file must give it; then its holder
+    !> and its other member
     subroutine check_group(gg)
       integer(I4), intent(in) :: gg
       integer(I4) :: a1, a2
@@ -587,7 +591,6 @@ contains
         grid%cut%grp_hold(:, gg) = cl_c(:, a1)
         grid%cut%grp_mate(:, gg) = cl_c(:, a2)
       endif
-      grid%cut%grp_vol(gg) = cl_v(a1) + cl_v(a2)
     end subroutine check_group
 
     !> The open fraction of the cell of line cc of CELLS: of the file over ICE's volume for a cut cell, 1 otherwise
