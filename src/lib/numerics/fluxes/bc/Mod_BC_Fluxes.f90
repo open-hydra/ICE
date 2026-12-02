@@ -8,7 +8,7 @@ module ICE_Mod_BC_Fluxes
 
   implicit none
   private
-  public :: compute_ghost, fill_second_ghost, compute_bound, divert_save, divert_burnout
+  public :: compute_ghost, fill_second_ghost, compute_bound, divert_save, divert_burnout, piece_fluxes, piece_cells
 
   !> divert_save's residuals, per block (allocated on the first call)
   type :: res_keep_t
