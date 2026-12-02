@@ -428,7 +428,7 @@ contains
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4), intent(in)  :: p
     integer(kind=I4) :: b, i, j, k, n
-    real(kind=R8)    :: mb, dt, held(ncond(p)), zero(ncond(p)), empty(ncond(p)), Ton, sm(6)
+    real(kind=R8)    :: mb, dt, held(ncond(p)), zero(ncond(p)), empty(ncond(p)), Ton, sm(6), q(ncond(p)), s1
     logical          :: gone
 
     n    = nbase(p)
@@ -438,14 +438,16 @@ contains
     ! the temperature from which the drops burn: as the burning branches of compute_source_ test it
     Ton = mat%Tign
     if (mat%combSelect == COMB_DIRECT) Ton = mat%Tboil*(1._R8 - 1.e-10_R8)
-    !$OMP PARALLEL PRIVATE(b, i, j, k, mb, dt, held, gone, sm)
+    ! the cell's state is copied in and out: an associate name inside the loop is shared by the threads under ifx
+    !$OMP PARALLEL PRIVATE(b, i, j, k, mb, dt, held, gone, sm, q, s1)
     do b = 1, grid%nb
       if (.not. is_local_block(b)) cycle
       !$OMP DO COLLAPSE(3) schedule(runtime)
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
-        associate (q => grid%blk(b)%cond_phase(p)%prim(:,i,j,k), s => grid%blk(b)%cond_phase(p)%source(:,i,j,k))
+          q  = grid%blk(b)%cond_phase(p)%prim(:,i,j,k)
+          s1 = grid%blk(b)%cond_phase(p)%source(1,i,j,k)
           if (.not. (q(1) > empty(1) .and. q(n) > 0._R8)) cycle
           ! a drop that does not burn is not removed: it stays an inert drop, whatever its size
           if (q(n-1) < Ton) cycle
@@ -453,7 +455,7 @@ contains
           mb = m_burnout
           if (mat%dBurn > 0._R8) mb = pi/6._R8*mat_rho(mat, q(n-1))*mat%dBurn**3
           gone = q(1) <= mb*q(n)
-          if (s(1) < 0._R8) gone = gone .or. q(1) <= -s(1)*dt
+          if (s1 < 0._R8) gone = gone .or. q(1) <= -s1*dt
           if (.not. (gone .and. dt > 0._R8)) cycle
           held = prim_2_cons(q, mat)
           ! the remnant burns at once. The mass it generates is born with its velocity, at its temperature, with
@@ -473,9 +475,8 @@ contains
           ! the drops are gone: ICE's empty state but for the velocity, which stays, since the MK flux upwinds at the
           ! mean of two cells' normal velocities and an emptied cell at rest halves its inflow; the temperature too goes
           ! to the empty state, below T-ign, or the empty state's one large drop would burn
-          q(1)  = empty(1)
-          q(5:) = empty(5:)
-        end associate
+          grid%blk(b)%cond_phase(p)%prim(1,i,j,k)  = empty(1)
+          grid%blk(b)%cond_phase(p)%prim(5:,i,j,k) = empty(5:)
       enddo ; enddo ; enddo
       !$OMP END DO nowait
     enddo

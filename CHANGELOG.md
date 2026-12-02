@@ -110,6 +110,7 @@ change an input or a build.
   file cannot be read.
 
 ### Fixed
+- Burnout removal with ifx and OpenMP: every burnt-out cell is emptied (some were missed, the books off by 0.3 %).
 
 - MUSCL face values stay between the two cells of the face on cells of different lengths (as in MOSE): before, a
   longer cell could overshoot its neighbour.
