@@ -140,24 +140,29 @@ contains
     logical,               intent(in)    :: tau_limit
     type(ICE_domain_type), intent(inout) :: grid
     real(kind=R8),         intent(inout) :: dtmin
-    integer(kind=I4) :: u, e, d, q, r, c(4), o(4), lo(3), up(3), nb
+    integer(kind=I4) :: u, e, d, q, r, cb, ci, cj, ck, ob, oi, oj, ok, lo(3), up(3), nb
     real(kind=R8)    :: rate, dt, tau, area, prim(ncond_max)
 
     !$omp do schedule(dynamic, 16)
     do u = 1, grid%cut%nunit
       nb = size(grid%blk(grid%cut%unit_c(1,1,u))%cond_phase(p)%prim, 1)
-      c  = grid%cut%unit_c(:,1,u)
-      prim(1:nb) = grid%blk(c(1))%cond_phase(p)%prim(:,c(2),c(3),c(4))
+      cb = grid%cut%unit_c(1,1,u) ; ci = grid%cut%unit_c(2,1,u)
+      cj = grid%cut%unit_c(3,1,u) ; ck = grid%cut%unit_c(4,1,u)
+      prim(1:nb) = grid%blk(cb)%cond_phase(p)%prim(:,ci,cj,ck)
       rate = 0._R8
       do e = 1, grid%cut%unit_n(u)
-        c = grid%cut%unit_c(:,e,u)
-        o = 0
-        if (grid%cut%unit_n(u) == 2) o = grid%cut%unit_c(:,3-e,u)
+        cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
+        cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
+        ob = 0 ; oi = 0 ; oj = 0 ; ok = 0
+        if (grid%cut%unit_n(u) == 2) then
+          ob = grid%cut%unit_c(1,3-e,u) ; oi = grid%cut%unit_c(2,3-e,u)
+          oj = grid%cut%unit_c(3,3-e,u) ; ok = grid%cut%unit_c(4,3-e,u)
+        end if
         do d = 1, ndir
-          lo = c(2:4) ; lo(d) = lo(d) - 1
-          up = c(2:4) ; up(d) = up(d) + 1
-          if (.not. all(o(2:4) == lo)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(lo(1),lo(2),lo(3)))
-          if (.not. all(o(2:4) == up)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(c(2),c(3),c(4)))
+          lo = [ci, cj, ck] ; lo(d) = lo(d) - 1
+          up = [ci, cj, ck] ; up(d) = up(d) + 1
+          if (.not. all([oi, oj, ok] == lo)) rate = rate + face_rate(grid%blk(cb)%dir(d)%f(lo(1),lo(2),lo(3)))
+          if (.not. all([oi, oj, ok] == up)) rate = rate + face_rate(grid%blk(cb)%dir(d)%f(ci,cj,ck))
         enddo
         q = grid%cut%unit_q(e,u)
         if (q == 0) cycle
@@ -172,22 +177,24 @@ contains
       dt = dt * cfl
       if (grid%iter <= cfl_rampa_iter) dt = dt * grid%iter / cfl_rampa_iter
       dt = min(dt, dt_max)
-      c = grid%cut%unit_c(:,1,u)
+      cb = grid%cut%unit_c(1,1,u) ; ci = grid%cut%unit_c(2,1,u)
+      cj = grid%cut%unit_c(3,1,u) ; ck = grid%cut%unit_c(4,1,u)
       if (tau_limit) then
-        tau = grid%blk(c(1))%cond_phase(p)%tau(c(2),c(3),c(4))
+        tau = grid%blk(cb)%cond_phase(p)%tau(ci,cj,ck)
         if (prim(1) > rho_empty .and. ieee_is_finite(tau) .and. tau > 0._R8) dt = min(dt, tau_factor*tau)
       endif
       do e = 1, grid%cut%unit_n(u)
-        c = grid%cut%unit_c(:,e,u)
-        grid%blk(c(1))%cond_phase(p)%dt(c(2),c(3),c(4)) = dt
+        cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
+        cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
+        grid%blk(cb)%cond_phase(p)%dt(ci,cj,ck) = dt
       enddo
       dtmin = min(dtmin, dt)
     enddo
     !$omp end do nowait
     !$omp do schedule(static)
     do r = 1, grid%cut%nret
-      c = grid%cut%ret(:,r)
-      grid%blk(c(1))%cond_phase(p)%dt(c(2),c(3),c(4)) = 0._R8
+      cb = grid%cut%ret(1,r) ; ci = grid%cut%ret(2,r) ; cj = grid%cut%ret(3,r) ; ck = grid%cut%ret(4,r)
+      grid%blk(cb)%cond_phase(p)%dt(ci,cj,ck) = 0._R8
     enddo
     !$omp end do nowait
 
@@ -216,21 +223,25 @@ contains
     type(ICE_domain_type),   intent(in) :: grid
     integer(kind=I4),        intent(in) :: u
     real(kind=R8), optional, intent(in) :: prim(:), umax(3)
-    integer(kind=I4) :: e, d, q, r, c(4), o(4), lo(3), up(3)
+    integer(kind=I4) :: e, d, q, r, cb, ci, cj, ck, ob, oi, oj, ok, lo(3), up(3)
     real(kind=R8)    :: area
 
     rate = 0._R8
     do e = 1, grid%cut%unit_n(u)
-      c = grid%cut%unit_c(:,e,u)
-      o = 0
-      if (grid%cut%unit_n(u) == 2) o = grid%cut%unit_c(:,3-e,u)
+      cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
+      cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
+      ob = 0 ; oi = 0 ; oj = 0 ; ok = 0
+      if (grid%cut%unit_n(u) == 2) then
+        ob = grid%cut%unit_c(1,3-e,u) ; oi = grid%cut%unit_c(2,3-e,u)
+        oj = grid%cut%unit_c(3,3-e,u) ; ok = grid%cut%unit_c(4,3-e,u)
+      end if
       do d = 1, ndir
-        lo = c(2:4) ; lo(d) = lo(d) - 1
-        up = c(2:4) ; up(d) = up(d) + 1
-        if (.not. all(o(2:4) == lo)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(lo(1),lo(2),lo(3))%A, &
-                                                             grid%blk(c(1))%dir(d)%f(lo(1),lo(2),lo(3))%N)
-        if (.not. all(o(2:4) == up)) rate = rate + face_rate(grid%blk(c(1))%dir(d)%f(c(2),c(3),c(4))%A, &
-                                                             grid%blk(c(1))%dir(d)%f(c(2),c(3),c(4))%N)
+        lo = [ci, cj, ck] ; lo(d) = lo(d) - 1
+        up = [ci, cj, ck] ; up(d) = up(d) + 1
+        if (.not. all([oi, oj, ok] == lo)) rate = rate + face_rate(grid%blk(cb)%dir(d)%f(lo(1),lo(2),lo(3))%A, &
+                                                             grid%blk(cb)%dir(d)%f(lo(1),lo(2),lo(3))%N)
+        if (.not. all([oi, oj, ok] == up)) rate = rate + face_rate(grid%blk(cb)%dir(d)%f(ci,cj,ck)%A, &
+                                                             grid%blk(cb)%dir(d)%f(ci,cj,ck)%N)
       enddo
       q = grid%cut%unit_q(e,u)
       if (q == 0) cycle
@@ -264,16 +275,18 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: g, h(4), m(4)
+    integer(kind=I4) :: g, hb, hi, hj, hk, mb, mi, mj, mk
     real(kind=R8)    :: dt
 
     if (.not. allocated(grid%cut)) return
     do g = 1, grid%cut%ngroup
-      h = grid%cut%grp_hold(:,g)
-      m = grid%cut%grp_mate(:,g)
-      dt = min(grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4)), grid%blk(m(1))%cond_phase(p)%dt(m(2),m(3),m(4)))
-      grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4)) = dt
-      grid%blk(m(1))%cond_phase(p)%dt(m(2),m(3),m(4)) = dt
+      hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+      hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+      mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+      mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+      dt = min(grid%blk(hb)%cond_phase(p)%dt(hi,hj,hk), grid%blk(mb)%cond_phase(p)%dt(mi,mj,mk))
+      grid%blk(hb)%cond_phase(p)%dt(hi,hj,hk) = dt
+      grid%blk(mb)%cond_phase(p)%dt(mi,mj,mk) = dt
     enddo
 
   end subroutine group_dt_min
@@ -309,7 +322,7 @@ contains
     real(kind=R8),         intent(in)    :: cfl
     type(ICE_domain_type), intent(inout) :: grid
     logical, optional,     intent(in)    :: empties
-    integer(kind=I4) :: b, i, j, k, d, u, e, c(4)
+    integer(kind=I4) :: b, i, j, k, d, u, e, cb, ci, cj, ck
     real(kind=R8)    :: floor_dt, src_dt, dts, s(4), umax(3), rate
     real(kind=R8), allocatable :: prim_s(:)
     logical          :: filled, any_src
@@ -360,15 +373,16 @@ contains
     if (allocated(grid%cut)) then
       do u = 1, grid%cut%nunit
         do e = 1, grid%cut%unit_n(u)
-          c = grid%cut%unit_c(:,e,u)
-          if (.not. is_local_block(c(1))) cycle
-          associate (cp => grid%blk(c(1))%cond_phase(p))
-          if (cp%prim(1,c(2),c(3),c(4)) > rho_empty) cycle
+          cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
+          cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
+          if (.not. is_local_block(cb)) cycle
+          associate (cp => grid%blk(cb)%cond_phase(p))
+          if (cp%prim(1,ci,cj,ck) > rho_empty) cycle
           s = 0._R8
-          if (allocated(cp%births_gen)) s = s + cp%births_gen(1:4,c(2),c(3),c(4))
-          if (allocated(cp%imports))    s = s + cp%imports(1:4,c(2),c(3),c(4))
+          if (allocated(cp%births_gen)) s = s + cp%births_gen(1:4,ci,cj,ck)
+          if (allocated(cp%imports))    s = s + cp%imports(1:4,ci,cj,ck)
           if (.not. s(1) > 0._R8) cycle
-          prim_s = cp%prim(:,c(2),c(3),c(4))
+          prim_s = cp%prim(:,ci,cj,ck)
           prim_s(2:4) = s(2:4)/s(1)
           rate = unit_rate(grid, u, prim=prim_s)
           dts = 1e+5
@@ -410,14 +424,15 @@ contains
       do u = 1, grid%cut%nunit
         rate = -1._R8
         do e = 1, grid%cut%unit_n(u)
-          c = grid%cut%unit_c(:,e,u)
-          if (.not. is_local_block(c(1))) cycle
-          associate (cp => grid%blk(c(1))%cond_phase(p))
-          if (cp%prim(1,c(2),c(3),c(4)) > rho_empty) cycle
+          cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
+          cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
+          if (.not. is_local_block(cb)) cycle
+          associate (cp => grid%blk(cb)%cond_phase(p))
+          if (cp%prim(1,ci,cj,ck) > rho_empty) cycle
           if (rate < 0._R8) rate = unit_rate(grid, u, umax=umax)
           dts = floor_dt
           if (rate > 0._R8) dts = min(dts, cfl*2._R8*grid%cut%unit_v(u)/rate)
-          cp%dt(c(2),c(3),c(4)) = min(cp%dt(c(2),c(3),c(4)), dts)
+          cp%dt(ci,cj,ck) = min(cp%dt(ci,cj,ck), dts)
           end associate
         enddo
       enddo

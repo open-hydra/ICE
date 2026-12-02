@@ -158,14 +158,16 @@ contains
     use ICE_Advanced_Types_m
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: g, h(4), m(4)
+    integer(kind=I4) :: g, hb, hi, hj, hk, mb, mi, mj, mk
     do g = 1, grid%cut%ngroup
-      h = grid%cut%grp_hold(:,g)
-      m = grid%cut%grp_mate(:,g)
-      grid%blk(m(1))%cond_phase(p)%source(:,m(2),m(3),m(4)) = grid%blk(h(1))%cond_phase(p)%source(:,h(2),h(3),h(4))
-      grid%blk(m(1))%cond_phase(p)%heat(m(2),m(3),m(4))     = grid%blk(h(1))%cond_phase(p)%heat(h(2),h(3),h(4))
-      grid%blk(m(1))%cond_phase(p)%burn(m(2),m(3),m(4))     = grid%blk(h(1))%cond_phase(p)%burn(h(2),h(3),h(4))
-      grid%blk(m(1))%cond_phase(p)%tau(m(2),m(3),m(4))      = grid%blk(h(1))%cond_phase(p)%tau(h(2),h(3),h(4))
+      hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+      hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+      mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+      mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+      grid%blk(mb)%cond_phase(p)%source(:,mi,mj,mk) = grid%blk(hb)%cond_phase(p)%source(:,hi,hj,hk)
+      grid%blk(mb)%cond_phase(p)%heat(mi,mj,mk)     = grid%blk(hb)%cond_phase(p)%heat(hi,hj,hk)
+      grid%blk(mb)%cond_phase(p)%burn(mi,mj,mk)     = grid%blk(hb)%cond_phase(p)%burn(hi,hj,hk)
+      grid%blk(mb)%cond_phase(p)%tau(mi,mj,mk)      = grid%blk(hb)%cond_phase(p)%tau(hi,hj,hk)
     enddo
   end subroutine group_source
 
@@ -560,16 +562,18 @@ contains
     !> Each group's holder takes what both members removed in this call, weighted by their volumes, per unit volume
     !> of the group, and the other member's record is 0 again: the holder's whole gain when the two are alike
     subroutine fold_removed()
-      integer(kind=I4) :: h(4), m(4)
+      integer(kind=I4) :: hb, hi, hj, hk, mb, mi, mj, mk
       real(kind=R8)    :: w, gain(6)
       do g = 1, grid%cut%ngroup
-        h = grid%cut%grp_hold(:,g)
-        m = grid%cut%grp_mate(:,g)
-        w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
-        gain = grid%blk(h(1))%cond_phase(p)%removed(:,h(2),h(3),h(4)) - before(:,g)
-        grid%blk(h(1))%cond_phase(p)%removed(:,h(2),h(3),h(4)) = grid%blk(h(1))%cond_phase(p)%removed(:,h(2),h(3),h(4)) &
-          + w*(grid%blk(m(1))%cond_phase(p)%removed(:,m(2),m(3),m(4)) - gain)
-        grid%blk(m(1))%cond_phase(p)%removed(:,m(2),m(3),m(4)) = 0._R8
+        hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+        hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+        mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+        mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+        w = grid%blk(mb)%vol(mi,mj,mk)/grid%cut%grp_vol(g)
+        gain = grid%blk(hb)%cond_phase(p)%removed(:,hi,hj,hk) - before(:,g)
+        grid%blk(hb)%cond_phase(p)%removed(:,hi,hj,hk) = grid%blk(hb)%cond_phase(p)%removed(:,hi,hj,hk) &
+          + w*(grid%blk(mb)%cond_phase(p)%removed(:,mi,mj,mk) - gain)
+        grid%blk(mb)%cond_phase(p)%removed(:,mi,mj,mk) = 0._R8
       enddo
     end subroutine fold_removed
 
@@ -706,18 +710,20 @@ contains
     !> generated, weighted by their volumes, is born at the group's holder for the group (add_birth), and both are
     !> cleared, so that the cell loop leaves them; a group's other member takes no birth of its own
     subroutine birth_groups()
-      integer(kind=I4) :: g, h(4), m(4)
+      integer(kind=I4) :: g, hb, hi, hj, hk, mb, mi, mj, mk
       real(kind=R8)    :: w, due(6)
       do g = 1, grid%cut%ngroup
-        h = grid%cut%grp_hold(:,g)
-        m = grid%cut%grp_mate(:,g)
-        w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
-        due = grid%blk(h(1))%cond_phase(p)%gen_due(:,h(2),h(3),h(4))
-        due = due + w*(grid%blk(m(1))%cond_phase(p)%gen_due(:,m(2),m(3),m(4)) - due)
-        if (any(due /= 0._R8)) call add_birth(grid%blk(h(1)), ps, h(2), h(3), h(4), &
-                                              grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4))*due)
-        grid%blk(h(1))%cond_phase(p)%gen_due(:,h(2),h(3),h(4)) = 0._R8
-        grid%blk(m(1))%cond_phase(p)%gen_due(:,m(2),m(3),m(4)) = 0._R8
+        hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+        hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+        mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+        mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+        w = grid%blk(mb)%vol(mi,mj,mk)/grid%cut%grp_vol(g)
+        due = grid%blk(hb)%cond_phase(p)%gen_due(:,hi,hj,hk)
+        due = due + w*(grid%blk(mb)%cond_phase(p)%gen_due(:,mi,mj,mk) - due)
+        if (any(due /= 0._R8)) call add_birth(grid%blk(hb), ps, hi, hj, hk, &
+                                              grid%blk(hb)%cond_phase(p)%dt(hi,hj,hk)*due)
+        grid%blk(hb)%cond_phase(p)%gen_due(:,hi,hj,hk) = 0._R8
+        grid%blk(mb)%cond_phase(p)%gen_due(:,mi,mj,mk) = 0._R8
       enddo
     end subroutine birth_groups
 

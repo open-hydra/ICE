@@ -134,17 +134,19 @@ contains
     use ICE_Lib_Model,      only: model_prim_2_cons, model_cons_2_prim
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
-    integer(kind=I4) :: g, p, nc, h(4), m(4)
+    integer(kind=I4) :: g, p, nc, hb, hi, hj, hk, mb, mi, mj, mk
     real(kind=R8)    :: c(ncond_max), w
 
     do g = 1, grid%cut%ngroup
-      h = grid%cut%grp_hold(:,g)
-      m = grid%cut%grp_mate(:,g)
-      w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
+      hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+      hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+      mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+      mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+      w = grid%blk(mb)%vol(mi,mj,mk)/grid%cut%grp_vol(g)
       do p = 1, ngroups
         nc = ncond(p)
-        associate (ph => grid%blk(h(1))%cond_phase(p)%prim(1:nc,h(2),h(3),h(4)), &
-                   pm => grid%blk(m(1))%cond_phase(p)%prim(1:nc,m(2),m(3),m(4)))
+        associate (ph => grid%blk(hb)%cond_phase(p)%prim(1:nc,hi,hj,hk), &
+                   pm => grid%blk(mb)%cond_phase(p)%prim(1:nc,mi,mj,mk))
           if (all(ph == pm)) cycle
           c(1:nc) = model_prim_2_cons(p, ph, obj_condensed(mat_of(p)))
           c(1:nc) = c(1:nc) + w*(model_prim_2_cons(p, pm, obj_condensed(mat_of(p))) - c(1:nc))
