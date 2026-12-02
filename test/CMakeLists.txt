@@ -152,7 +152,7 @@ ice_add_verification(VortexCloud       I-vortex-cloud      "verification;sources
 # the composite mass and momentum conserved while the cloud crosses the cut (and does cross it), with the MK, IG and
 # AG closures; no density floored in a translation and in a collision of two clouds, on the pair and on the cut block
 # alone; a steady run converged to its exact uniform state; a one-way drag relaxation on its closed form, in 2 thread
-# groups bit for bit as in one
+# groups bit for bit as in one; two families through the cut, each bit for bit itself alone
 ice_add_verification(CutOverlap        R-cut-overlap       "fast;verification;transport;cut;3D")
 
 # A coupled slab with drag = NoDrag and heat-transfer = NoHeat: the particles must keep
