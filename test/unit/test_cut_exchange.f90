@@ -52,19 +52,20 @@
 !>      units' cfl times 2 V over the sum of |u.S| at the source's velocity (to 1e-14)
 !>   S7 the steady burn-out of a group, one cell, through compute_residual: from S3's state the pieces' fluxes into the
 !>      cut cells (piece_fluxes, piece_cells, as compute_bound), divert_burnout, gen_accumulate, compute_residual,
-!>      gen_birth and add_births of the generation family, fold_groups. On a group with pieces whose holder is the
-!>      smaller member and on one whose holder is the larger: the group's fluxes after the burn-out the sum of its
-!>      pieces' fluxes (every face of G about it diverted at f = 1, the pieces carried, to 1e-13); the mass the group
-!>      loses through its residual's source (the holder's residual change less the members' fluxes, over dt, times the
-!>      group's volume) is what the coupler reads as burnt (- source times cell_volume, to 1e-13); nu-gen times it is
-!>      what the generation family's group gains and what exchange_rate reports generated (to 1e-13)
+!>      gen_birth and add_births of the generation family, fold_groups. Every cut cell's residual after piece_cells the
+!>      sum of its pieces' fluxes (to 1e-13 of the sum of their magnitudes, 0 without pieces). On a group with pieces
+!>      whose holder is the smaller member and on one whose holder is the larger: the group's fluxes after the burn-out
+!>      the sum of its pieces' fluxes (every face of G about it diverted at f = 1, the pieces carried, to 1e-13); the
+!>      mass the group loses through its residual's source (the holder's residual change less the members' fluxes,
+!>      over dt, times the group's volume) is what the coupler reads as burnt (- source times cell_volume, to 1e-13);
+!>      nu-gen times it is what the generation family's group gains and what exchange_rate reports generated (to 1e-13)
 !> Legs, each its own run of this program with the leg as its argument, on MK-box: add_birth, add_birth_rate,
 !> add_absorption_rate and add_removal_rate at a group's other member and at a retired cell: exit status not 0 and the
 !> line of the stop, its block the block's index.
 !> Prints every assertion and exits non-zero if any failed.
 program test_cut_exchange
   use, intrinsic :: iso_fortran_env, only: R8 => real64
-  use ICE_Global_m,          only: ngroups, ncond, nbase, mat_of, solid_of, ICE_phase_prefix, nrk, burn_dt_factor, &
+  use ICE_Global_m,          only: ngroups, ncond, ncond_max, nbase, mat_of, solid_of, ICE_phase_prefix, nrk, burn_dt_factor, &
                                    ndir
   use ICE_Advanced_Types_m,  only: ICE_domain_type
   use ICE_Config_Types_m,    only: obj_condensed, obj_time_scheme, obj_space_scheme, condensed_phase_t, COMB_DIRECT
@@ -1035,8 +1036,9 @@ contains
     type(ICE_domain_type), target :: grid
     type(condensed_phase_t) :: keep
     type(exchange_t) :: x
-    real(R8) :: q(6), vh, vm, vg, rsum(2), pcs(2), loss, burnt, gen, genx, dt1, dt2, worst, wpc
-    integer  :: g, h(4), m(4), e, sel(2), npc(2)
+    real(R8) :: q(6), vh, vm, vg, rsum(2), pcs(2), loss, burnt, gen, genx, dt1, dt2, worst, wpc, fsum(ncond_max), &
+                fabs(ncond_max), dev, wcell
+    integer  :: g, h(4), m(4), e, sel(2), npc(2), r, nc, ncell_pc, nbad
     character(len=24), parameter :: what(2) = ['the holder the smaller', 'the holder the larger ']
 
     keep = obj_condensed(1)
@@ -1070,6 +1072,24 @@ contains
     call zero_residual(grid, 1)
     call piece_fluxes(grid, 1)
     call piece_cells(grid, 1)
+    ! every cut cell's residual, after zero_residual and piece_cells alone: the sum of its pieces' fluxes
+    nc = ncond(1)
+    ncell_pc = 0 ; nbad = 0 ; wcell = 0._R8
+    do e = 1, grid%cut%ncut
+      h = grid%cut%cut(:, e)
+      fsum(1:nc) = 0._R8 ; fabs(1:nc) = 0._R8
+      do r = grid%cut%cell_first(e), grid%cut%cell_first(e + 1) - 1
+        fsum(1:nc) = fsum(1:nc) + grid%cut%pc_F(1:nc, grid%cut%cell_pc(r))
+        fabs(1:nc) = fabs(1:nc) + abs(grid%cut%pc_F(1:nc, grid%cut%cell_pc(r)))
+      enddo
+      if (grid%cut%cell_first(e + 1) > grid%cut%cell_first(e)) ncell_pc = ncell_pc + 1
+      dev = maxval(abs(grid%blk(h(1))%cond_phase(1)%residual(1:nc, h(2), h(3), h(4)) - fsum(1:nc)))
+      if (maxval(fabs(1:nc)) > 0._R8) wcell = max(wcell, dev/maxval(fabs(1:nc)))
+      if (.not. dev <= 1.e-13_R8*maxval(fabs(1:nc))) nbad = nbad + 1
+    enddo
+    call check(ncell_pc > 0 .and. nbad == 0, 'S7 each of the '//trim(i2s(grid%cut%ncut))//' cut cells'' residual '// &
+               'after piece_cells the sum of its pieces'' fluxes ('//trim(i2s(ncell_pc))//' with pieces, worst '// &
+               e3(wcell)//', '//trim(i2s(nbad))//' off)')
     do e = 1, 2
       npc(e) = group_pieces(grid, sel(e), pcs(e))
     enddo
