@@ -130,15 +130,15 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: r, pm
-    integer(kind=I4) :: c, nv, d(4), t(4)
+    integer(kind=I4) :: c, nv, db, di, dj, dk, t(4)
     real(kind=R8)    :: consg(ncond_max)
 
     nv = ncond(pm)
     consg = 0._R8
     do c = grid%cut%ret_first(r), grid%cut%ret_first(r+1) - 1
-      d = grid%cut%ret_d(:, c)
+      db = grid%cut%ret_d(1,c) ; di = grid%cut%ret_d(2,c) ; dj = grid%cut%ret_d(3,c) ; dk = grid%cut%ret_d(4,c)
       consg(1:nv) = consg(1:nv) + grid%cut%ret_w(c) * &
-                    model_prim_2_cons(pm, grid%blk(d(1))%cond_phase(pm)%prim(1:nv,d(2),d(3),d(4)), &
+                    model_prim_2_cons(pm, grid%blk(db)%cond_phase(pm)%prim(1:nv,di,dj,dk), &
                                       obj_condensed(mat_of(pm)))
     enddo
     t = grid%cut%ret(:, r)

@@ -162,12 +162,14 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: g, h(4), m(4)
+    integer(kind=I4) :: g, hb, hi, hj, hk, mb, mi, mj, mk
 
     do g = 1, grid%cut%ngroup
-      h = grid%cut%grp_hold(:,g)
-      m = grid%cut%grp_mate(:,g)
-      grid%blk(m(1))%cond_phase(p)%prim(:,m(2),m(3),m(4)) = grid%blk(h(1))%cond_phase(p)%prim(:,h(2),h(3),h(4))
+      hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+      hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+      mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+      mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+      grid%blk(mb)%cond_phase(p)%prim(:,mi,mj,mk) = grid%blk(hb)%cond_phase(p)%prim(:,hi,hj,hk)
     enddo
 
   end subroutine group_copy
