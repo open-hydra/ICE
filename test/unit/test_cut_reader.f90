@@ -37,7 +37,7 @@
 !>               closed, its RETIRED line, a donor in H): refused, its periodic record joins a retired cell to one that
 !>               is not
 !>   conn-ret-two the same with two periodic partners, (1, 2, 2) and (15, 2, 2), far from the owner's donors, retired:
-!>               read (a connection inside the owner whole)
+!>               refused, its periodic record joins two retired cells
 !>   conn-face   MK-periodic, G's cell (1, 6, 6) a cut cell open at 0.8 of its volume, its faces 1 (periodic) and 2
 !>               listed with half their area (it closes): refused, a connection takes whole faces
 !> Prints every assertion and exits non-zero if any failed.
@@ -93,7 +93,7 @@ program test_cut_reader
   call leg_refused('ret-donor')
   call leg_refused('ret-106')
   call leg_refused('conn-ret-one')
-  call leg_read('conn-ret-two')
+  call leg_refused('conn-ret-two')
   call leg_refused('conn-face')
 
   if (nfail > 0) then
@@ -422,11 +422,15 @@ contains
       if (name == 'conn-ret-two') hc = [1, 1, 2, 2]
       call retire_cut(lines, grid, hc)
       if (name == 'conn-ret-two') call retire_cut(lines, grid, [1, grid%blk(1)%dim(1), 2, 2])
+      call first_conn('INPUT/periodic-bc.txt', hc, nrec, rc, nd)
       if (name == 'conn-ret-one') then
-        call first_conn('INPUT/periodic-bc.txt', hc, nrec, rc, nd)
         write(*,'(A)') 'EXPECT [ERROR] ICE: INPUT/'//name//'-bc.txt record '//trim(i2s(nrec))//' (code 201) joins '// &
-          'the retired cell '//cell_txt(hc)//' to the cell '//cell_txt(rc)//', which is not retired: a connection '// &
-          'lies outside the owner, or inside it whole'
+          'the retired cell '//cell_txt(hc)//' to the cell '//cell_txt(rc)//': the cut region of a cut block may not '// &
+          'reach a connection or periodic face of that block in this version'
+      else
+        write(*,'(A)') 'EXPECT [ERROR] ICE: INPUT/'//name//'-bc.txt record '//trim(i2s(nrec))//' (code 201) joins '// &
+          'the retired cells '//cell_txt(hc)//' and '//cell_txt(rc)//': the cut region of a cut block may not reach '// &
+          'a connection or periodic face of that block in this version'
       endif
     case ('conn-face')
       hc = [1, 1, 6, 6]

@@ -96,6 +96,19 @@ contains
     if (mpi_size_ > 1) call refuse('cut-overlap boundaries (105/106) run on one MPI rank, and this run has '// &
       i2s(mpi_size_)//' ranks')
 
+    ! every family's copy of the BC file holds family 1's cut-overlap records (105/106) and no other, at the same
+    ! records: the indexes of the cut file are built from family 1's
+    do n = 1, ncell
+      e = (n - 1)*ngroups + 1
+      do p = 2, ngroups
+        f = grid%bc(e + p - 1)%type
+        if (f /= grid%bc(e)%type .and. (any(f == [105, 106]) .or. any(grid%bc(e)%type == [105, 106]))) &
+          call refuse(fbc//' record '//i2s(grid%bc(e + p - 1)%nrec)//', of family '//i2s(p)//'''s copy, has code '// &
+            i2s(f)//' where record '//i2s(grid%bc(e)%nrec)//', of family 1''s, has '//i2s(grid%bc(e)%type)// &
+            ': every family''s copy holds the cut-overlap records (105/106) of family 1''s')
+      enddo
+    enddo
+
     allocate(grid%cut)
     allocate(cmap(nb), fmap(nb, 3), rmap(nb, 6))
     do b = 1, nb
@@ -648,6 +661,11 @@ contains
         i2s(grid%bc(nn)%b)//' is the owner block of no pair of '//fcut)
       if (code == 106 .and. .not. any(grid%cut%pair(2, :) == grid%bc(nn)%b)) call refuse(rec//'block '// &
         i2s(grid%bc(nn)%b)//' is the cut block of no pair of '//fcut)
+      if (code == 106) then
+        dc = [grid%bc(nn)%b, grid%bc(nn)%i, grid%bc(nn)%j, grid%bc(nn)%k]
+        if (class_at(dc) == 0) call refuse(rec//'its cell '//cell_txt(dc)//' is neither cut nor retired: a face '// &
+          'inside the owner is a face of a cut or a retired cell')
+      endif
       do lay = 1, 2
         if (lay == 1) then
           s1 = 1
@@ -686,32 +704,34 @@ contains
       enddo
     end subroutine check_record
 
-    !> The connection and periodic records (101, 201): the cells of its two sides retired both or neither (a
-    !> connection lies outside every owner, or inside one whole, where no flux of it is read; between a retired cell
-    !> and one that is not, the flux of the face, computed once for its two cells, would be half lost); with faces,
-    !> between cells that are not retired, no face of a side listed in FACES (a connection takes whole faces: the open
-    !> areas of its two sides could differ)
+    !> The connection and periodic records (101, 201): no cell of its two sides retired (the cut region of a cut block
+    !> may not reach a connection or periodic face of that block in this version: between a retired cell and one that
+    !> is not, the flux of the face, computed once for its two cells, would be half lost, and nothing checks what the
+    !> ghosts of a record joining two retired cells would read); with faces, no face of a side listed in FACES (a
+    !> connection takes whole faces: the open areas of its two sides could differ)
     subroutine check_connections(faces)
       logical, intent(in) :: faces
       integer(I4) :: nn, sd, cs(4, 2), fs(2), dd, fi(3)
       logical     :: rt(2)
-      character(len=:), allocatable :: rec
+      character(len=:), allocatable :: rec, why
       do nn = 1, size(grid%bc)
         if (grid%bc(nn)%type /= 101 .and. grid%bc(nn)%type /= 201) cycle
         rec = fbc//' record '//i2s(grid%bc(nn)%nrec)//' (code '//i2s(grid%bc(nn)%type)//')'
         cs(:, 1) = [grid%bc(nn)%b, grid%bc(nn)%i, grid%bc(nn)%j, grid%bc(nn)%k]
         cs(:, 2) = [grid%bc(nn)%bs, grid%bc(nn)%is, grid%bc(nn)%js, grid%bc(nn)%ks]
         fs = [grid%bc(nn)%f, grid%bc(nn)%fs]
-        rt = [class_at(cs(:, 1)) == 2, class_at(cs(:, 2)) == 2]
         if (.not. faces) then
-          if (rt(1) .neqv. rt(2)) then
+          rt = [class_at(cs(:, 1)) == 2, class_at(cs(:, 2)) == 2]
+          why = ': the cut region of a cut block may not reach a connection or periodic face of that block in this version'
+          if (all(rt)) then
+            call refuse(rec//' joins the retired cells '//cell_txt(cs(:, 1))//' and '//cell_txt(cs(:, 2))//why)
+          elseif (any(rt)) then
             sd = merge(1, 2, rt(1))
-            call refuse(rec//' joins the retired cell '//cell_txt(cs(:, sd))//' to the cell '// &
-              cell_txt(cs(:, 3 - sd))//', which is not retired: a connection lies outside the owner, or inside it whole')
+            call refuse(rec//' joins the retired cell '//cell_txt(cs(:, sd))//' to the cell '//cell_txt(cs(:, 3 - sd))// &
+              why)
           endif
           cycle
         endif
-        if (all(rt)) cycle
         do sd = 1, 2
           dd = (fs(sd) + 1)/2
           fi = cs(2:4, sd)

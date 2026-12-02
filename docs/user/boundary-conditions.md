@@ -241,9 +241,10 @@ space-reconstruction = MUSCL on a mesh with cut-overlap boundaries (105/106) is 
 first-order`. Implicit residual smoothing is off on it: `irs = true` stops ICE at setup with `[ERROR] ICE:
 [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries (105/106) is not supported by this version: set irs =
 false`, and at the step after a reading of `input.ini` that sets it. It runs on one grid level and one MPI rank, and a
-BC file may not hold both chimera (`102`) and cut-overlap records. A connection or periodic face (`101`, `201`) lies
-outside every owner, or inside one whole, and takes whole faces: one whose cell is retired on one side only, or, between
-cells that are not retired, whose face the cut file lists, stops ICE at setup.
+BC file may not hold both chimera (`102`) and cut-overlap records. On this version the cut region of a cut block may
+not reach a connection or periodic face (`101`, `201`) of that block: such a record whose face the cut file lists, or
+whose cell is retired on either side or on both, stops ICE at setup. So does a `106` record whose cell is neither cut
+nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106` records.
 
 ## Directions with a single cell
 

@@ -25,14 +25,16 @@ change an input or a build.
   `cut_class`, `holder_of`, `cell_volume` and `fold_groups`: a group's exchange is read at its holder per unit volume
   of the group, and a birth, absorption or removal at a retired cell or at a group's other cell stops ICE.
   `space-reconstruction = MUSCL` on such a mesh stops the setup; so do `irs = true` (implicit residual smoothing),
-  which a reading of `input.ini` during the run that sets it stops at the next step, and a connection or periodic
-  record (`101`, `201`) whose cell is retired on one side only, or, between cells that are not retired, whose face the
-  cut file lists. The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and
-  AG closures, no density floored, a steady run, a one-way drag relaxation), the unit test `CutExchangeUnit` (the
-  exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the coupled paths:
-  sources, step bounds, a steady burn-out that takes a group as one cell, generated mass and births), the legs
-  `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs` leg of
-  `IniError`.
+  which a reading of `input.ini` during the run that sets it stops at the next step, a connection or periodic record
+  (`101`, `201`) whose cell is retired on either side or on both, or whose face the cut file lists (the cut region of
+  a cut block may not reach a connection or periodic face of that block in this version), a `106` record on a cell
+  neither cut nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106`
+  records. The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and AG
+  closures, no density floored, a steady run, a one-way drag relaxation, two families through the cut), the unit test
+  `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the
+  coupled paths: sources, step bounds, a steady burn-out that takes a group as one cell, generated mass and births),
+  the legs `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs`
+  leg of `IniError`.
 - Inlet codes `411` and `413`: a `401` and a `403` whose field 2 is an acceleration length `delta` [m] instead of `kV`.
   The speed ratio is the one a particle released at rest reaches over `delta` under the run's drag law in the gas of
   the cell, computed at every ghost fill (`ICE_Lib_Injection`); the `411` density divides by it, so the mass flux is

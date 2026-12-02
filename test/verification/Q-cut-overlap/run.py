@@ -31,8 +31,14 @@ one of a cut cell: the two members of a group hold one state, so the group count
      exp(-t/tau)) to 1e-5 of u_g, v and w 0, all of them alike to 1e-12 of u_g, the members of every group alike; the
      same case at 2 threads in 2 thread groups (ICE_THREAD_GROUPS, the grouped sources), its banner saying so, its
      solution bit for bit the one-group run's
+  Q6 two families (r = 1), MK both, one copy of the BC file for both: family 1 a 4a cloud on 1 kg/m3 at (0.3, 0.4,
+     0.5) moving (1, 0.5, 0.25), family 2 twice a 4a cloud on 0.5 kg/m3 at (0.7, 0.5, 0.4) moving (-0.75, 0.3,
+     -0.5), dt-max 2e-3 (it binds: the step is not the families'), 30 steps: each family in company bit for bit itself
+     alone (the pieces' fluxes are computed per family, and the 105 record of family p of boundary cell n is BC entry
+     (n - 1) x 2 + p); non-vacuity: each family's density in H moved by more than 1e-3
 
-ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass; ICE_Q_LEGS (default "q1 q2 q3 q4 q5") the legs."""
+ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass; ICE_Q_LEGS (default "q1 q2 q3 q4 q5 q6") the
+legs."""
 import math
 import os
 import re
@@ -320,6 +326,43 @@ def q5(rep):
                                    'bit for bit the one-group run\'s' if same else 'DIFFERS from the one-group run\'s'))
 
 
+def q6_cloud(c, rho0, amp, u):
+    """state(x): rho0 plus amp times a 4a cloud (R = 0.14) centred at c, moving at u"""
+    def state(x):
+        r2 = sum((x[a] - c[a]) ** 2 for a in range(3))
+        bump = (1.0 - r2 / 0.14 ** 2) ** 2 if r2 < 0.14 ** 2 else 0.0
+        return (rho0 + amp * bump,) + u
+    return state
+
+
+Q6_FAMILIES = (q6_cloud((0.3, 0.4, 0.5), 1.0, 1.0, (1.0, 0.5, 0.25)),
+               q6_cloud((0.7, 0.5, 0.4), 0.5, 2.0, (-0.75, 0.3, -0.5)))
+
+
+def q6(rep):
+    pair = cut_pair('box', 1)
+    ini = {'ICE-Numerics': {'dt-max': 2e-3}}
+    cases = [WORK / 'q6-both'] + [WORK / ('q6-alone%d' % p) for p in (1, 2)]
+    ic = write_cut_case(cases[0], pair, None, 30, 1e30, comment=COMMENT, ini=ini, families=list(Q6_FAMILIES))
+    for p, st in enumerate(Q6_FAMILIES, start=1):
+        write_cut_case(cases[p], pair, st, 30, 1e30, comment=COMMENT, ini=ini)
+    for d in cases:
+        if try_run(rep, run, d) is None:
+            return
+    sol, t = solution(cases[0], 'part-field.tec')
+    for p in (1, 2):
+        alone, ta = solution(cases[p], 'part-field.tec')
+        ndiff, ncell = 0, 0
+        for b in ('G', 'H'):
+            for v in range(6):
+                ndiff += sum(1 for x, y in zip(sol[b][6 * (p - 1) + v], alone[b][v]) if x != y)
+            ncell += len(alone[b][0])
+        moved = max(abs(x - y) for x, y in zip(sol['H'][6 * (p - 1)], ic['H'][6 * (p - 1)]))
+        rep.check(ta == t and ndiff == 0 and moved > 1e-3, 'Q6 two MK families, family %d in company: bit for bit '
+                  'itself alone over the %d cells of G and H at t = %.3e (%d values differ), its density in H moved by '
+                  '%.2e (non-vacuity > 1e-3)' % (p, ncell, abs(t), ndiff, moved))
+
+
 def run_ice_threads(d, threads):
     run_ice(d, threads)
     return True
@@ -328,8 +371,8 @@ def run_ice_threads(d, threads):
 def main():
     rep = Report('Q-cut-overlap')
     WORK.mkdir(parents=True, exist_ok=True)
-    legs = {'q1': q1, 'q2': q2, 'q3': q3, 'q4': q4, 'q5': q5}
-    for name in os.environ.get('ICE_Q_LEGS', 'q1 q2 q3 q4 q5').split():
+    legs = {'q1': q1, 'q2': q2, 'q3': q3, 'q4': q4, 'q5': q5, 'q6': q6}
+    for name in os.environ.get('ICE_Q_LEGS', 'q1 q2 q3 q4 q5 q6').split():
         legs[name](rep)
     rep.close(WORK)
 
