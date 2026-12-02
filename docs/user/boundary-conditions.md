@@ -245,6 +245,8 @@ BC file may not hold both chimera (`102`) and cut-overlap records. On this versi
 not reach a connection or periodic face (`101`, `201`) of that block: such a record whose face the cut file lists, or
 whose cell is retired on either side or on both, stops ICE at setup. So does a `106` record whose cell is neither cut
 nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106` records.
+Chained pairs are not read either: a donor of a `106` record or of a retired cell that is a ghost cell of a cut or
+retired cell (its block the cut block of another pair) stops ICE at setup, as ATLAS refuses that layout.
 
 ## Directions with a single cell
 

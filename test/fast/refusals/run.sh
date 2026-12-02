@@ -23,7 +23,7 @@
 #  the last one diverges at run time (a NaN source in one cell) and must be
 #  caught after the update. A solver that reports success on
 #  any of these would let a harness read a broken run as a pass. There are
-#  a hundred and seven refuse rows as written (the loop over the six vapour keys counted
+#  a hundred and nine refuse rows as written (the loop over the six vapour keys counted
 #  once). Thirty-five accept rows go the
 #  other way: an INI value equal to the table's must be accepted, the boiling
 #  temperature must be read under either of its names, the vapour columns must be
@@ -191,6 +191,16 @@ refuse_lines Cut/MK-side "cut-overlap: a 106 donor in an edge ghost cell" \
 refuse_lines Cut/MK-box "cut-overlap: a donor of a retired cell in an edge ghost cell" \
        "awk 'NR == 1644 {\$2 = 0; \$3 = 0} {print}' INPUT/part-cut.txt > c && mv c INPUT/part-cut.txt" \
        "[ERROR] ICE: INPUT/part-cut.txt RETIRED cell (block 1, cell 8 5 5): donor (block 2, cell 0 0 1) is neither an interior cell of block 2 nor a ghost cell of its first layer across one face, the only ghost cells ICE fills"
+# Chained pairs: H also the cut block of a pair (1, 2), its cell (1, 1, 1) a cut cell (0.675 of it open, faces whole),
+# and the first donor of the retired cell (8, 5, 5) of G moved to H's ghost cell (0, 1, 1) across that cell's face
+refuse_lines Cut/MK-box "cut-overlap: a donor ghost cell of a cut cell (chained pairs)" \
+       "awk 'NR == 3 {\$2 = 2} NR == 5 {\$2 = \$2 + 1} NR == 1644 {\$2 = 0} {print} NR == 4 {print \"1 2 8.0E-01 0\"} NR == 5 {print \"2 1 1 1 1 0 2.0E-04 0.3033333333333333 0.3233333333333333 0.3433333333333333\"}' INPUT/part-cut.txt > c && mv c INPUT/part-cut.txt" \
+       "[ERROR] ICE: INPUT/part-cut.txt line 1646 (RETIRED): the donor (block 2, cell 0 1 1) of the retired cell (block 1, cell 8 5 5) is a ghost cell of the cut or retired cell (block 2, cell 1 1 1): a donor beside the cut region of another pair (chained pairs) is not read in this version"
+# The same for a 106 record: MK-side, H also the cut block of a pair (1, 2), its cell (1, 1, 1) a cut cell (0.67 of it
+# open, faces whole), beside H's ghost cell (1, 0, 1), a second-layer donor of the 106 record of G's cell (1, 1, 1)
+refuse_lines Cut/MK-side "cut-overlap: a 106 donor ghost cell of a cut cell (chained pairs)" \
+       "awk 'NR == 3 {\$2 = 2} NR == 5 {\$2 = \$2 + 1} {print} NR == 4 {print \"1 2 8.0E-01 0\"} NR == 5 {print \"2 1 1 1 1 0 2.0E-04 0.0333333333333333 0.0335714285714286 0.0333333333333333\"}' INPUT/part-cut.txt > c && mv c INPUT/part-cut.txt" \
+       "[ERROR] ICE: INPUT/part-bc.txt record 241 (code 106): donor (block 2, cell 1 0 1) is a ghost cell of the cut or retired cell (block 2, cell 1 1 1): a donor beside the cut region of another pair (chained pairs) is not read in this version"
 # The rest of the file's rules, one row each: every cell listed in a cut block, once, a retired one in no group and
 # with its RETIRED lines, a group of two cells, every face listed once and a face of a cut or retired cell, every face
 # between a retired cell and an active or cut one listed closed, a piece on a 105 face of its owner cell, the weights of
