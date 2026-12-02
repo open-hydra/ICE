@@ -19,7 +19,8 @@
 !> boundary faces), is a face of a cut cell that H covers in part (its open area vector, along +d, and the centroid of
 !> its open part) or whole (a zero vector), or of a retired cell: every face between a retired cell and an active or
 !> cut cell of its block is listed, closed. A piece's area vector points out of H, into the open part of the cut cell.
-!> No donor of a retired cell or of a 106 record is a retired cell. Group ids are numbered over the whole mesh.
+!> No donor of a retired cell or of a 106 record is a retired cell, or a ghost cell of a cut or retired cell (chained
+!> pairs). Group ids are numbered over the whole mesh.
 module ICE_IO_Cut
   use iso_fortran_env, only: I4 => int32, R8 => real64
   use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
@@ -295,6 +296,7 @@ contains
           'layer across one face, the only ghost cells ICE fills')
         if (class_at(ia(1:4)) == 2) call refuse(where_()//'the donor '//cell_txt(ia(1:4))//' of the retired cell '// &
           cell_txt(cell)//' is a retired cell')
+        call no_chained(ia(1:4), where_()//'the donor '//cell_txt(ia(1:4))//' of the retired cell '//cell_txt(cell))
         if (.not. (ra(1) >= 0._R8 .and. ra(1) <= 1._R8)) call refuse(where_()//'a weight of the retired cell '// &
           cell_txt(cell)//' is '//r2s(ra(1))//', not in [0, 1]')
         grid%cut%ret_d(:, q) = ia(1:4)
@@ -553,6 +555,19 @@ contains
       if (cc > 0) class_at = cl_cls(cc)
     end function class_at
 
+    !> A donor ghost cell c4 holds what the record of the cell across its face writes. When that cell is cut or retired
+    !> (its block the cut block of another pair: chained pairs), the record can write the ghost after the 106 records
+    !> and the retired cells have read it: refused, as the mesh tool refuses it
+    subroutine no_chained(c4, who)
+      integer(I4),      intent(in) :: c4(4)
+      character(len=*), intent(in) :: who
+      integer(I4) :: nc4(4)
+      if (is_cell(c4)) return
+      nc4 = [c4(1), min(max(c4(2:4), 1), grid%blk(c4(1))%dim)]
+      if (class_at(nc4) /= 0) call refuse(who//' is a ghost cell of the cut or retired cell '//cell_txt(nc4)// &
+        ': a donor beside the cut region of another pair (chained pairs) is not read in this version')
+    end subroutine no_chained
+
     !> Whether blocks hb and gb are the owner and the cut block of a pair
     logical function is_pair(hb, gb)
       integer(I4), intent(in) :: hb, gb
@@ -695,6 +710,7 @@ contains
             if (.not. first_layer(dc)) call refuse(rec//'donor '//cell_txt(dc)//' is neither an interior cell of '// &
               'block '//i2s(dc(1))//' nor a ghost cell of its first layer across one face, the only ghost cells ICE fills')
             if (class_at(dc) == 2) call refuse(rec//'donor '//cell_txt(dc)//' is a retired cell')
+            call no_chained(dc, rec//'donor '//cell_txt(dc))
             if (.not. (wd >= 0._R8 .and. wd <= 1._R8)) call refuse(rec//'the weight of donor '//cell_txt(dc)//' is '// &
               r2s(wd)//', not in [0, 1]')
           endif

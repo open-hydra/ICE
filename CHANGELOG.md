@@ -13,10 +13,11 @@ change an input or a build.
   cell in a cut block, the closure of every cut cell (1e-9 of its size squared, the size ATLAS measures it in), its
   open volume, the groups of small cut cells and the volume of their active members, the listed faces (every face
   between a retired cell and an active or cut one listed, closed), the donors of the ghost cells and of the retired
-  cells (none of them retired); the volumes and faces of the cut cells are replaced by those of their open part. A
-  file that does not fit stops the setup, naming the file, the line or the record, and the cell; so do more than one
-  grid level or MPI rank, and a BC file holding both chimera (`102`) and cut-overlap records. The unit test
-  `CutReaderUnit`, rows of the `Refusals` test, and stored pairs in `test/Cut` written by `make_pairs.py`
+  cells (none of them retired, nor a ghost cell of a cut or retired cell: chained pairs); the volumes and faces of the
+  cut cells are replaced by those of their open part. A file that does not fit stops the setup, naming the file, the
+  line or the record, and the cell; so do more than one grid level or MPI rank, and a BC file holding both chimera
+  (`102`) and cut-overlap records. The unit test `CutReaderUnit`, rows of the `Refusals` test, and stored pairs in
+  `test/Cut` written by `make_pairs.py`
   (`write_cut_pair` in `test/verification/common.py`). The `BCmix` line of the timers names `105` and `106`.
 - Such a mesh is solved at first order: one flux per piece between the owner's cell and the cut cell, the retired
   cells filled from the owner and never updated, the ghosts that read them filled again after them, one residual, step
