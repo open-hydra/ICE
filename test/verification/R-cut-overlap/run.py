@@ -31,11 +31,14 @@ one of a cut cell: the two members of a group hold one state, so the group count
      exp(-t/tau)) to 1e-5 of u_g, v and w 0, all of them alike to 1e-12 of u_g, the members of every group alike; the
      same case at 2 threads in 2 thread groups (ICE_THREAD_GROUPS, the grouped sources), its banner saying so, its
      solution bit for bit the one-group run's
-  R6 two families (r = 1), MK both, one copy of the BC file for both: family 1 a 4a cloud on 1 kg/m3 at (0.3, 0.4,
-     0.5) moving (1, 0.5, 0.25), family 2 twice a 4a cloud on 0.5 kg/m3 at (0.7, 0.5, 0.4) moving (-0.75, 0.3,
-     -0.5), dt-max 2e-3 (it binds: the step is not the families'), 30 steps: each family in company bit for bit itself
-     alone (the pieces' fluxes are computed per family, and the 105 record of family p of boundary cell n is BC entry
-     (n - 1) x 2 + p); non-vacuity: each family's density in H moved by more than 1e-3
+  R6 two MK families, one copy of the BC file for both (so ngroups = 2 through the 105 path: the 105 record of family
+     p of boundary cell n is BC entry (n - 1) x 2 + p): (a) free stream (r = 1), family 1 rho = 1, u = (1, 0.5, 0.25),
+     family 2 rho = 0.5, u = (-0.75, 0.3, -0.5), each kept as R1; (b) conservation (r = 2, G periodic as R2), family 1
+     cloud 4a, family 2 a cloud of twice 4a's peak at (0.7, 0.5, 0.45) moving (-1, -0.25, 0): each family's composite
+     mass and momentum as R2, and each crosses the cut (H's mass changed by 0.25 of its cloud); (c) (r = 1) family 1 a
+     4a cloud on 1 kg/m3 at (0.3, 0.4, 0.5) moving (1, 0.5, 0.25), family 2 twice a 4a cloud on 0.5 kg/m3 at (0.7,
+     0.5, 0.4) moving (-0.75, 0.3, -0.5), dt-max 2e-3 (it binds: the step is not the families'), 30 steps: each family
+     in company bit for bit itself alone; non-vacuity: each family's density in H moved by more than 1e-3
 
 ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass; ICE_R_LEGS (default "r1 r2 r3 r4 r5 r6") the
 legs."""
@@ -339,7 +342,71 @@ R6_FAMILIES = (r6_cloud((0.3, 0.4, 0.5), 1.0, 1.0, (1.0, 0.5, 0.25)),
                r6_cloud((0.7, 0.5, 0.4), 0.5, 2.0, (-0.75, 0.3, -0.5)))
 
 
+R6_FREE = ((1.0, (1.0, 0.5, 0.25)), (0.5, (-0.75, 0.3, -0.5)))
+
+
+def cloud_6b(x):
+    r2 = (x[0] - 0.7) ** 2 + (x[1] - 0.5) ** 2 + (x[2] - 0.45) ** 2
+    rho = 2.0 * (1.0 - r2 / 0.14 ** 2) ** 2 if r2 < 0.14 ** 2 else 0.0
+    return rho, -1.0, -0.25, 0.0
+
+
 def r6(rep):
+    r6_free(rep)
+    r6_conservation(rep)
+    r6_alone(rep)
+
+
+def r6_free(rep):
+    pair = cut_pair('box', 1)
+    d = WORK / 'r6-free'
+    write_cut_case(d, pair, None, 20, 1e30, comment=COMMENT,
+                   families=[(lambda r, u: (lambda x: (r,) + u))(r, u) for r, u in R6_FREE])
+    if try_run(rep, run, d) is None:
+        return
+    sol, t = solution(d, 'field.tec')
+    for p, (r0, u0) in enumerate(R6_FREE, start=1):
+        worst_r, worst_u = 0.0, 0.0
+        for b in ('G', 'H'):
+            vol = volumes(pair, b)
+            for q in range(len(vol)):
+                if vol[q] == 0.0:
+                    continue
+                worst_r = max(worst_r, abs(sol[b][6 * (p - 1)][q] - r0) / r0)
+                worst_u = max(worst_u, max(abs(sol[b][6 * (p - 1) + 1 + a][q] - u0[a]) for a in range(3)))
+        bound = 6e-10 * abs(t)
+        rep.check(worst_r <= bound and worst_u <= bound, 'R6 two MK families, family %d: free stream kept over 20 '
+                  'steps to t = %.3e: |rho/rho0 - 1| %.2e, |u - u0| %.2e (bound %.2e)' % (p, abs(t), worst_r, worst_u,
+                                                                                         bound))
+
+
+def r6_conservation(rep):
+    pair = cut_pair('box', 2)
+    pair['codes'][1] = {f: (201 if c == 400 else c) for f, c in pair['codes'][1].items()}
+    d = WORK / 'r6-conservation'
+    ic = write_cut_case(d, pair, None, 10 ** 6, 0.5, scheme='euler', cfl=0.4, sol_diter=10, comment=COMMENT,
+                        families=[cloud_4a, cloud_6b])
+    if try_run(rep, run, d) is None:
+        return
+    files = sorted((d / 'OUTPUT').glob('field[0-9]*.tec'), key=lambda f: int(f.stem[len('field'):]))
+    files.append(d / 'OUTPUT' / 'field.tec')
+    sols = [solution(d, f.name) for f in files]
+    for p in (1, 2):
+        pick = lambda fields: {b: fields[b][6 * (p - 1):6 * (p - 1) + 4] for b in fields}      # noqa: E731
+        m0, p0, mh0 = totals(pair, pick(ic))
+        drift_m, drift_p, mh = 0.0, 0.0, mh0
+        for sol, t in sols:
+            m, mom, mh = totals(pair, pick(sol))
+            drift_m = max(drift_m, abs(m - m0) / m0)
+            drift_p = max(drift_p, max(abs(mom[a] - p0[a]) for a in range(3)) / m0)
+        moved = abs(mh - mh0) / m0
+        rep.check(drift_m <= 9e-14 and drift_p <= 9e-14 and moved >= 0.25,
+                  'R6 two MK families, family %d: the composite mass and momentum at %d solutions to t = %.3f within '
+                  '%.2e and %.2e of their start (bound 9e-14), H\'s mass changed by %.3f of the cloud\'s (at least '
+                  '0.25)' % (p, len(sols), abs(sols[-1][1]), drift_m, drift_p, moved))
+
+
+def r6_alone(rep):
     pair = cut_pair('box', 1)
     ini = {'ICE-Numerics': {'dt-max': 2e-3}}
     cases = [WORK / 'r6-both'] + [WORK / ('r6-alone%d' % p) for p in (1, 2)]
