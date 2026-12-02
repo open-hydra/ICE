@@ -125,11 +125,13 @@ refuse Doisneau/MK "inlet 403 without a gas"     "sed -i 's/ 402\$/ 403/' INPUT/
        "takes its speed from the gas"
 # Cut-overlap meshes (105, 106 and the cut file): the stored pairs of test/Cut (make_pairs.py) are read, checked and
 # solved at first order, MUSCL and implicit residual smoothing on them refused (smoothing switched on by a reading of
-# input.ini during the run: test/fast/ini-error); a connection (101, 201) from a retired cell to one that is not, or on
-# a face the cut file lists, refused (MK-periodic, G periodic, the cell (1, 1, 1) of G added as a retired cell, or as a
-# cut cell whose face 1, the periodic face of record 1, is listed partly closed: the first check of the reader that
-# the file meets; CutReaderUnit reads the same on files otherwise valid); one record of a chimera mesh recoded 105 or
-# 106 (its payload that of a 102) is a file mixing the two overset couplings
+# input.ini during the run: test/fast/ini-error); a connection (101, 201) on a retired cell, on one side or on both, or
+# on a face the cut file lists, refused (MK-periodic, G periodic, the cell (1, 1, 1) of G added as a retired cell, with
+# or without the cell (15, 1, 1) across its periodic face, or as a cut cell whose face 1, the periodic face of record
+# 1, is listed partly closed: the first check of the reader that the file meets; CutReaderUnit reads the same on files
+# otherwise valid); a 106 record on a cell neither cut nor retired, and a family's copy of the BC file whose 105/106
+# records are not family 1's, refused; one record of a chimera mesh recoded 105 or 106 (its payload that of a 102) is
+# a file mixing the two overset couplings
 accept Cut/MK-box  "cut-overlap mesh: read and solved" ":" \
        " Cut-overlap, INPUT/cut.txt: 172 cut cells, 72 groups, 80 retired cells, 858 pieces, 452 faces listed;Time of operation"
 accept Cut/MK-thin "cut-overlap 2-D mesh: read and solved" ":" \
@@ -145,10 +147,21 @@ refuse_lines Cut/MK-box "cut-overlap: implicit residual smoothing" \
        "[ERROR] ICE: [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries (105/106) is not supported by this version: set irs = false"
 refuse_lines Cut/MK-periodic "cut-overlap: a connection on a retired cell" \
        "awk '/^CELLS/ {\$2 = \$2 + 1; print; print \"1 1 1 1 2 0 0.0 0.0 0.0 0.0\"; next} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
-       "[ERROR] ICE: INPUT/bc.txt record 1 (code 201) joins the retired cell (block 1, cell 1 1 1) to the cell (block 1, cell 15 1 1), which is not retired: a connection lies outside the owner, or inside it whole"
+       "[ERROR] ICE: INPUT/bc.txt record 1 (code 201) joins the retired cell (block 1, cell 1 1 1) to the cell (block 1, cell 15 1 1): the cut region of a cut block may not reach a connection or periodic face of that block in this version"
+# two cells that no other connection reaches (G is periodic in i, j and k): records 66 and 210 join them, nothing else
+refuse_lines Cut/MK-periodic "cut-overlap: a connection joining two retired cells" \
+       "awk '/^CELLS/ {\$2 = \$2 + 2; print; print \"1 1 6 6 2 0 0.0 0.0 0.0 0.0\"; print \"1 15 6 6 2 0 0.0 0.0 0.0 0.0\"; next} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 66 (code 201) joins the retired cells (block 1, cell 1 6 6) and (block 1, cell 15 6 6): the cut region of a cut block may not reach a connection or periodic face of that block in this version"
 refuse_lines Cut/MK-periodic "cut-overlap: a connection face the cut file lists" \
        "awk '/^CELLS/ {\$2 = \$2 + 1; print; print \"1 1 1 1 1 0 5.787E-04 0.0 0.0 0.0\"; next} /^FACES/ {\$2 = \$2 + 1; print; print \"1 1 0 1 1 3.0E-03 0.0 0.0 0.0 0.0 0.0\"; next} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
        "[ERROR] ICE: INPUT/bc.txt record 1 (code 201): face 1 of the cell (block 1, cell 1 1 1), which INPUT/cut.txt lists (FACES): a connection takes whole faces"
+# MK-side's record 6, a symmetry face of an active cell of G, made a 106 with the donors of its first 106 (record 241)
+refuse_lines Cut/MK-side "cut-overlap: a 106 record on an active cell" \
+       "awk 'NR == FNR {if (FNR >= 242 && FNR <= 258) d = d \$0 \"\\n\"; next} FNR == 6 {print \"       1       1       6       1       1     106\"; printf \"%s\", d; next} {print}' INPUT/bc.txt INPUT/bc.txt > b && mv b INPUT/bc.txt" \
+       "[ERROR] ICE: INPUT/bc.txt record 6 (code 106): its cell (block 1, cell 1 6 1) is neither cut nor retired: a face inside the owner is a face of a cut or a retired cell"
+# MK-box with two families (test/Cut/families.py), family 2's copy of the BC file with a 300 at family 1's first 105
+refuse_lines Cut/MK-box "cut-overlap: a family's copy without family 1's 105" "python3 -B $ROOT/test/Cut/families.py . 2 2:1009:300" \
+       "[ERROR] ICE: INPUT/bc.txt record 2281, of family 2's copy, has code 300 where record 2017, of family 1's, has 105: every family's copy holds the cut-overlap records (105/106) of family 1's"
 refuse_lines Doisneau/IG-chimera "chimera and cut-overlap records: 105" "sed -i '0,/ 102\$/s// 105/' INPUT/bc.txt" \
        "[ERROR] ICE: INPUT/bc.txt holds both chimera (102) and cut-overlap (105/106) records"
 refuse_lines Doisneau/IG-chimera "chimera and cut-overlap records: 106" "sed -i '0,/ 102\$/s// 106/' INPUT/bc.txt" \

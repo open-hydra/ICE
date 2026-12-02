@@ -735,13 +735,19 @@ CUT_P_AG = (1.0, 0.25, 0.25)
 
 
 def write_cut_case(d, pair, state, iters, t_end, scheme='RK2', cfl=0.5, sol_diter=10 ** 9, one_block=False,
-                   sol_format='tecplot ascii', comment='a cut-overlap case', closure='MK', ini=None):
+                   sol_format='tecplot ascii', comment='a cut-overlap case', closure='MK', ini=None, families=None):
     """A case of a cloud on pair (G and H, or G alone with one_block, its 105/106 faces 400) in the directory d,
     made anew: state(x) -> (rho, u, v, w) at a cell's position (its centroid), at 300 K and 1e9 drops per kg/m3 of it,
     first order, the step the CFL condition's (dt-max 1 s). closure MK, or IG (P = CUT_P_IG rho) or AG (P11, P22,
-    P33 = CUT_P_AG times rho). ini: {section: {key: value}} over the case's keys. Returns {block: the closure's
-    variables per cell, rho, u, v, w first} as written (the values ICE reads)."""
-    if closure == 'MK':
+    P33 = CUT_P_AG times rho). ini: {section: {key: value}} over the case's keys. families: [state, ...], a case of
+    that many MK families of one material (state and closure unused), family p's variables numbered p, the BC file's
+    one copy for all of them. Returns {block: the closure's variables per cell, rho, u, v, w first, family after
+    family} as written (the values ICE reads)."""
+    states = families or [state]
+    if families:
+        closure = 'MK'
+        names = [v + str(p) for p in range(1, len(states) + 1) for v in ('rp', 'up', 'vp', 'wp', 'Tp', 'np')]
+    elif closure == 'MK':
         names = ['rp1', 'up1', 'vp1', 'wp1', 'Tp1', 'np1']
     elif closure == 'IG':
         names = ['rho', 'u', 'v', 'w', 'P', 'T', 'n']
@@ -756,21 +762,23 @@ def write_cut_case(d, pair, state, iters, t_end, scheme='RK2', cfl=0.5, sol_dite
     for b in (('G',) if one_block else ('G', 'H')):
         rows = [[] for _ in names]
         for _, x, _ in cut_pair_cells(pair, b):
-            rho, u, v, w = state(x)
-            if closure == 'MK':
-                vals = (rho, u, v, w, 300.0, 1.0e9 * rho)
-            elif closure == 'IG':
-                vals = (rho, u, v, w, CUT_P_IG * rho, 300.0, 1.0e9 * rho)
-            else:
-                p11, p22, p33 = (a * rho for a in CUT_P_AG)
-                vals = (rho, u, v, w, p11, 0.0, 0.0, p22, 0.0, p33, 300.0, 1.0e9 * rho)
+            vals = ()
+            for st in states:
+                rho, u, v, w = st(x)
+                if closure == 'MK':
+                    vals += (rho, u, v, w, 300.0, 1.0e9 * rho)
+                elif closure == 'IG':
+                    vals += (rho, u, v, w, CUT_P_IG * rho, 300.0, 1.0e9 * rho)
+                else:
+                    p11, p22, p33 = (a * rho for a in CUT_P_AG)
+                    vals += (rho, u, v, w, p11, 0.0, 0.0, p22, 0.0, p33, 300.0, 1.0e9 * rho)
             for q, val in enumerate(vals):
                 rows[q].append(float('%.15E' % val))
         ax = pair[b]
         blocks.append(((ax[0].n + 1, ax[1].n + 1, ax[2].n + 1), cut_pair_nodes(pair, b), rows, b))
         ic[b] = rows
     write_tec_nodes(d / 'INPUT' / 'ic.tec', names, blocks)
-    (d / 'INPUT' / 'phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+    (d / 'INPUT' / 'phase.txt').write_text('condensed-dispersed phase\nA %d\n' % len(states))
     if one_block:
         n = [a.n for a in pair['G']]
         code = {f: pair['codes'][1][f] if pair['codes'][1][f] in (0, 200, 300) else 400 for f in range(1, 7)}
@@ -784,7 +792,7 @@ def write_cut_case(d, pair, state, iters, t_end, scheme='RK2', cfl=0.5, sol_dite
                          'space-reconstruction': 'first-order'},
         'ICE-Physics': {'drag': 'NoDrag', 'heat-transfer': 'NoHeat'},
         'ICE-Phase': {'density': 2000, 'specific-heat': 1000, 'emissivity': 0},
-        'ICE-Family1': {'closure': closure},
+        **{'ICE-Family%d' % p: {'closure': closure} for p in range(1, len(states) + 1)},
         'ICE-IO': {'ic-format': 'tecplot ascii', 'sol-format': sol_format, 'sol-overwrite': 'false',
                    'sol-diter': sol_diter, 'shell-diter': 10 ** 9, 'res-diter': 10 ** 9}}
     for section, keys in (ini or {}).items():
