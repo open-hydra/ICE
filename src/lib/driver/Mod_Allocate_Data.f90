@@ -10,6 +10,8 @@ contains
     use ICE_Advanced_Types_m
     use Lib_ORION_data
     use ICE_Mod_ThreadGroups, only: block_group
+    use ICE_Config_Types_m,   only: obj_condensed
+    use ICE_Mod_Exchange,     only: default_gas_fraction
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     logical, intent(in)                  :: coupled
@@ -40,7 +42,11 @@ contains
         allocate( grid%blk(b)%gas_phase%k    (1:ni, 1:nj, 1:nk) )
         allocate( grid%blk(b)%gas_phase%mu   (1:ni, 1:nj, 1:nk) )
         allocate( grid%blk(b)%gas_phase%dt   (1:ni, 1:nj, 1:nk) )
+        allocate( grid%blk(b)%gas_phase%x    (1:size(obj_condensed), 1:ni, 1:nj, 1:nk) )
         if (block_group(b) >= 0) call touch_gas_by_group(grid%blk(b), nk, block_group(b))
+        do p = 1, size(obj_condensed)
+          grid%blk(b)%gas_phase%x(p,:,:,:) = default_gas_fraction(p)
+        enddo
       endif
 
     enddo
@@ -219,6 +225,7 @@ contains
         blk%gas_phase%k  (:,:,k) = 0._R8
         blk%gas_phase%mu (:,:,k) = 0._R8
         blk%gas_phase%dt (:,:,k) = 0._R8
+        blk%gas_phase%x(:,:,:,k) = 0._R8
       end do
     end if
     !$OMP END PARALLEL

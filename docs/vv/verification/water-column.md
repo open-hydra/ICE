@@ -28,7 +28,7 @@ the state of the air.
 
 | Leg | Setup | What it checks | Measured |
 |---|---|---|---|
-| Q1 | Drops carried by warm air, injected at the wet-bulb temperature; dry air and 50 % humidity; 50, 100, 200 cells | $T_p = T_{wb}$ all along; $d^2 = d_0^2 - Kx/u$; humid air is warmer at the drop and slower to evaporate | order 1.96 and 1.99; mean error of $d^2$ $9.3\times10^{-7}$ and $1.3\times10^{-7}$ of $d_0^2$ |
+| Q1 | Drops carried by warm dry air, injected at the wet-bulb temperature; 50, 100, 200 cells | $T_p = T_{wb}$ all along; $d^2 = d_0^2 - Kx/u$ | order 1.96; mean error of $d^2$ $9.3\times10^{-7}$ of $d_0^2$ |
 | Q2 | A spray at 5 m/s and 293.15 K in warm dry air: Schiller-Naumann, Ranz-Marshall; 100, 200, 400 cells | Mass, velocity and temperature along $x$ | order 2.03, 2.02, 2.04; largest errors $1.0\times10^{-5}$, $3.8\times10^{-5}$, $4.4\times10^{-5}$ of their scales |
 | Q3 | Drops at 283.15 K in cold air; 100, 200, 400 cells | Supercooling, nucleation ($f_0$ = 0.2510), the plateau at 273.15 K, the ice; the mass of the drops kept | liquid $3.9\times10^{-3}$ K; front within a cell; after it, at most 0.32 of a cell |
 | Q4 | Q1's dry column, then a cold one fed by what leaves it | The closed forms chained from the first injection | size between the two columns $1.3\times10^{-5}$; liquid $1.0\times10^{-2}$ K; ice at the outlet |
@@ -36,7 +36,7 @@ the state of the air.
 | Q5 | One material of two groups, with one word too many (`evaporation = CEM none`) | Both groups have the fields of the evaporating run | identical, value for value |
 
 The wet-bulb temperature is the model's: the heat a drop receives is what it spends to evaporate,
-$c_{p,g}Le\,(T_g - T_{wb}) = L_v\ln(1 + B_M(T_{wb}))$. It is 282.46 K in dry air and 294.81 K at 50 % humidity, and
+$c_{p,g}Le\,(T_g - T_{wb}) = L_v\ln(1 + B_M(T_{wb}))$. It is 282.46 K in dry air, and
 $K = 8k_g\ln(1 + B_M)/(\rho c_{p,g}Le)$.
 
 ### Balances

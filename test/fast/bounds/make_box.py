@@ -49,7 +49,7 @@ def drop(target, M):
     case.gas(rho=M.RHO_G, u=0.0, v=0.0, w=0.0, T=leg.Tg, R=M.R_G, gam=M.GAM, k=M.K_G, mu=M.MU_G)
     case.boundaries('extrapolation')
     phys = {'latent-heat': M.LV, 'vapour-molar-mass': M.MV, 'vapour-specific-heat': M.CPV,
-            'boiling-temperature': 1.0 / leg.invtb, 'lewis-number': M.LE, 'vapour-mass-fraction': leg.yinf}
+            'boiling-temperature': 1.0 / leg.invtb, 'lewis-number': M.LE}
     phys.update(leg.physics)
     case.ini(t_end=leg.steps * leg.h, rk='RK2', drag='Stokes', heat='Stokes', rho_al=leg.rho_l, cs=leg.c,
              dt_max=leg.h, physics=phys)

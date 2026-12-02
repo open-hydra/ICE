@@ -10,19 +10,18 @@ module ICE_Material_Constants
   implicit none
   private
   public :: Register_Constants, Resolve_Constants, Print_Constants
-  public :: constant_source, constant_key, constant_section, material_label, phase_file
+  public :: constant_source, constant_key, constant_section, material_label, phase_file, removed_constant
 
   !> Where the value of a constant comes from
   integer, parameter, public :: FROM_NONE = 0, FROM_INI = 1, FROM_PHASE = 2
 
   !> The constants
   integer, parameter, public :: C_RHO = 1, C_CP = 2, C_EMISS = 3, C_LV = 4, C_KLIQ = 5, C_MULIQ = 6,               &
-                                C_MV = 7, C_CPV = 8, C_TBOIL = 9, C_PBOIL = 10, C_LE = 11, C_YINF = 12,            &
-                                C_ALPHAE = 13,                                                                    &
-                                C_QCOMB = 14, C_TBURN = 15, C_KBURN = 16, C_NBURN = 17, C_XEFF = 18, C_BETA = 19, &
-                                C_TIGN = 20, C_DSTOP = 21, C_DBURN = 22, C_DGEN = 23,                              &
-                                C_TMELT = 24, C_HFUS = 25, C_CPSOL = 26, C_TNUC = 27
-  integer, parameter, public :: NCONST = 27
+                                C_MV = 7, C_CPV = 8, C_TBOIL = 9, C_PBOIL = 10, C_LE = 11, C_ALPHAE = 12,          &
+                                C_QCOMB = 13, C_TBURN = 14, C_KBURN = 15, C_NBURN = 16, C_BETA = 17,               &
+                                C_TIGN = 18, C_DSTOP = 19, C_DBURN = 20, C_DGEN = 21,                              &
+                                C_TMELT = 22, C_HFUS = 23, C_CPSOL = 24, C_TNUC = 25
+  integer, parameter, public :: NCONST = 25
 
   type :: constant_t
     character(len=20) :: key   = ''
@@ -71,18 +70,14 @@ contains
                 '[Pa]; not given: 101325')
     call define(C_LE,     'Evaporation', 'lewis-number', '> 0', 'Lewis number of the vapour in the gas, '// &
                 'Le = k/(rho cp D); required by evaporation')
-    call define(C_YINF,   'Evaporation', 'vapour-mass-fraction', '>= 0', 'Vapour mass fraction in the far-field gas; '// &
-                'evaporation stops once the surface value falls to it; required by evaporation')
     call define(C_ALPHAE, 'Evaporation', 'alpha-e', '> 0', 'Evaporation (accommodation) coefficient; required by '// &
                 'evaporation-interface = LK')
 
     call define(C_QCOMB,  'Combustion', 'q-comb', '>= 0', 'Heat of reaction per kg burnt [J/kg]; required by both models')
     call define(C_TBURN,  'Combustion', 'T-burn', '> 0', 'Burning temperature [K]; required by combustion = direct')
-    call define(C_KBURN,  'Combustion', 'K-burn', '> 0', 'Burn-rate coefficient of the d^n law at X-eff = 1 '// &
+    call define(C_KBURN,  'Combustion', 'K-burn', '> 0', 'Burn-rate coefficient of the d^n law in pure oxidiser, X = 1 '// &
                 '[m^n-burn/s]; required by combustion = Beckstead')
     call define(C_NBURN,  'Combustion', 'n-burn', 'in (0, 3)', 'Diameter exponent of the d^n law; required by '// &
-                'combustion = Beckstead')
-    call define(C_XEFF,   'Combustion', 'X-eff', 'in (0, 1]', 'Effective oxidiser mole fraction; required by '// &
                 'combustion = Beckstead')
     call define(C_BETA,   'Combustion', 'beta-part', 'in [0, 1]', 'Share of q-comb kept by the drop; required by '// &
                 'combustion = Beckstead')
@@ -231,6 +226,8 @@ contains
         if (mpi_is_root) write(*,'(A)') ' [WARNING] [ICE::Material_Constants] '//material_label(m)//': breakup='// &
           value//' is ignored: ICE has no breakup model (IGLOO has)'
         cycle
+      case ('vapour-mass-fraction', 'X-eff')
+        call refuse(material_label(m)//': '//key//' '//removed_constant(key))
       case ('density', 'specific-heat')
         call refuse(material_label(m)//': '//key//' is no constant of the phase file: ATLAS gives it in the '// &
                     'property table; without a table give it in ['//constant_section(C_RHO)//']')
@@ -269,13 +266,11 @@ contains
     case (C_TBOIL);  mat%Tboil    = x
     case (C_PBOIL);  mat%pBoil    = x
     case (C_LE);     mat%Le       = x
-    case (C_YINF);   mat%Yinf     = x
     case (C_ALPHAE); mat%alphaE   = x
     case (C_QCOMB);  mat%qComb    = x
     case (C_TBURN);  mat%Tburn    = x
     case (C_KBURN);  mat%Kburn    = x
     case (C_NBURN);  mat%nBurn    = x
-    case (C_XEFF);   mat%Xeff     = x
     case (C_BETA);   mat%betaPart = x
     case (C_TIGN);   mat%Tign     = x
     case (C_DSTOP);  mat%dRes     = x
@@ -345,6 +340,24 @@ contains
     character(len=:), allocatable :: txt
     txt = phase_file()//', material '//itoa(m)//' ('//trim(obj_condensed(m)%name)//')'
   end function material_label
+
+
+  !> Why a constant that was removed is no longer given, for the keys vapour-mass-fraction and X-eff; '' for any other.
+  function removed_constant(key) result(why)
+    character(len=*), intent(in)  :: key
+    character(len=:), allocatable :: why
+    select case (key)
+    case ('vapour-mass-fraction')
+      why = 'was removed: the vapour in the gas around the drops is the gas''s own, set cell by cell by the '// &
+            'coupler (hydra); ICE alone takes a dry gas. To switch evaporation off, set [ICE-Physics] evaporation = none'
+    case ('X-eff')
+      why = 'was removed: Beckstead takes the oxidiser of the gas around the drops, set cell by cell by the coupler '// &
+            '(hydra); ICE alone takes X = 1. K-burn is the rate in pure oxidiser: a K-burn tuned with X-eff < 1 must '// &
+            'be multiplied by it'
+    case default
+      why = ''
+    end select
+  end function removed_constant
 
 
   !> The constants a line of the phase file may hold.

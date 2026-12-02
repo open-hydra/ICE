@@ -198,7 +198,7 @@ psat_table() {
   }' > INPUT/properties.dat
 }
 evap_on="put ICE-Physics 'evaporation = CEM'"
-le_y="put ICE-Evaporation 'lewis-number = 1' 'vapour-mass-fraction = 0'"
+le_y="put ICE-Evaporation 'lewis-number = 1'"
 tb() { put ICE-Evaporation "boiling-temperature = $1"; }
 refuse Refuse/MK   "Psat: decreasing, with evaporation" "psat_table decreasing && $evap_on && $le_y && tb 2792" \
        "Psat column: a pressure that decreases with T"
@@ -261,19 +261,27 @@ accept NoExchange/MK "vapour: vapour-specific-heat over its column" \
        "vapour_table consistent && $evap_on && $tb1200 && $le_y && put ICE-Evaporation 'vapour-specific-heat = 0'" \
        "vapour-specific-heat is given by input.ini, [ICE-Evaporation] 0.00000E+00, and by the Cpv column"
 # An evaporating material gives every vapour quantity, by key or column, as IGLOO requires; no table here, so the
-# saturation curve comes from the keys. vapour_keys [<key>]: water's six vapour keys, or all but <key>.
+# saturation curve comes from the keys. vapour_keys [<key>]: water's five vapour keys, or all but <key>.
 vapour_keys() {
   local entry
   for entry in "Phase latent-heat = 2.26e6" "Evaporation vapour-molar-mass = 18.015" \
                "Evaporation vapour-specific-heat = 0" "Evaporation boiling-temperature = 373.15" \
-               "Evaporation lewis-number = 1" "Evaporation vapour-mass-fraction = 0"; do
+               "Evaporation lewis-number = 1"; do
     [[ $entry == *" ${1:-none} = "* ]] || put "ICE-${entry%% *}" "${entry#* }"
   done
 }
-for key in latent-heat vapour-molar-mass vapour-specific-heat boiling-temperature lewis-number vapour-mass-fraction; do
+for key in latent-heat vapour-molar-mass vapour-specific-heat boiling-temperature lewis-number; do
   refuse NoExchange/MK "vapour: evaporation without $key" "$evap_on && vapour_keys $key" "evaporation = CEM requires $key, which is not given"
 done
-accept NoExchange/MK "vapour: the six keys given" "$evap_on && vapour_keys" "Time of operation"
+accept NoExchange/MK "vapour: the five keys given" "$evap_on && vapour_keys" "Time of operation"
+# The far-field vapour and the oxidiser are the gas's: the constants that fixed them are refused where they are given
+refuse NoExchange/MK "removed: vapour-mass-fraction in input.ini" \
+       "$evap_on && vapour_keys && put ICE-Evaporation 'vapour-mass-fraction = 0'" \
+       "vapour-mass-fraction: it was removed: the vapour in the gas around the drops is the gas's own"
+refuse NoExchange/MK "removed: X-eff in input.ini" "put ICE-Combustion 'X-eff = 1'" \
+       "X-eff: it was removed: Beckstead takes the oxidiser of the gas around the drops"
+refuse Doisneau/MK "removed: X-eff on the line" "line X-eff=0.5" \
+       "X-eff was removed: Beckstead takes the oxidiser of the gas around the drops"
 # boiling-pressure: water's 373.15 K given at 2e5 Pa is folded into the one-atmosphere anchor (354.767 K on its
 # Clausius-Clapeyron line); a Psat column is checked against it ("1atm" gives 1.2 atm at 1200 K, 0.405 of 3e5 Pa)
 bp="put ICE-Evaporation 'boiling-pressure = 2e5'"
@@ -373,8 +381,7 @@ refuse Doisneau/MK "solidification: an IC of the wrong width" \
        "$solid_on && line '$valid' && python3 -c \"import re; L=open('INPUT/ic.tec').read().rstrip(chr(10)).split(chr(10)); I,J,K=[int(re.search(r'\\b%s\\s*=\\s*(\\d+)' % c, L[1]).group(1)) for c in 'IJK']; n=(I-1)*(J-1)*(K-1); L[0]=L[0].rstrip()+' '+chr(34)+'xp1'+chr(34); L[1]=L[1].replace('[4-9]','[4-10]'); open('INPUT/ic.tec','w').write(chr(10).join(L+L[-n:])+chr(10))\"" \
        "the initial condition holds 7 variables per cell"
 # The drop's internal heating (liquid-conduction) and the boiling branch (boiling), and in a coupled run the inputs
-# they need. The row 'P2T: read and reported' sets vapour-mass-fraction = 1, so no mass transfers and it checks the
-# input and the report only.
+# they need. The row 'P2T: read and reported' checks the input and the report only.
 p2t="put ICE-Physics 'liquid-conduction = P2T'"
 refuse Doisneau/MK "models: an unknown liquid-conduction model" "put ICE-Physics 'liquid-conduction = P3T'" \
        "liquid-conduction must be one of: ITC, P2T"
@@ -390,9 +397,8 @@ refuse NoExchange/MK "ZGR: without evaporation" "put ICE-Physics 'boiling = ZGR'
        "boiling = ZGR requires an evaporating material"
 refuse NoExchange/MK "LK: without alpha-e" "$evap_on && vapour_keys && put ICE-Physics 'evaporation-interface = LK'" \
        "evaporation-interface = LK requires alpha-e, which is not given"
-y_one="sed -i 's/^vapour-mass-fraction.*/vapour-mass-fraction = 1/' input.ini"
 accept NoExchange/MK "P2T: read and reported" \
-       "$evap_on && vapour_keys && $y_one && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
+       "$evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
        " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq 1.00000E-03 Pa s)"
 accept NoExchange/MK "ZGR: read and reported" "$evap_on && vapour_keys && put ICE-Physics 'boiling = ZGR'" " - Boiling --> ZGR"
 accept Doisneau/MK "models: P2T and ZGR in an uncoupled run" \
@@ -412,16 +418,16 @@ refuse NoExchange/MK "P2T: k-liq on the line beside a Conductivity column" \
        "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
        "k-liq is given both on the material line and as the Conductivity column"
 accept NoExchange/MK "P2T: k-liq of input.ini over the column and the line" \
-       "liquid_table Conductivity && $evap_on && vapour_keys && $y_one && $p2t && put ICE-Phase 'k-liq = 0.5' && line 'k-liq=0.7 mu-liq=1e-3'" \
+       "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && put ICE-Phase 'k-liq = 0.5' && line 'k-liq=0.7 mu-liq=1e-3'" \
        "k-liq is given by input.ini, [ICE-Phase] 5.00000E-01, and by INPUT/phase.txt, 7.00000E-01;k-liq is given by input.ini, [ICE-Phase] 5.00000E-01, and by the Conductivity column;P2T (k-liq 5.00000E-01 W/(m K)"
 accept NoExchange/MK "P2T: the conductivity from the column" \
-       "liquid_table Conductivity && $evap_on && vapour_keys && $y_one && $p2t && line mu-liq=1e-3" \
+       "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && line mu-liq=1e-3" \
        " - Liquid  --> P2T (k-liq from the Conductivity column, mu-liq 1.00000E-03 Pa s)"
 refuse NoExchange/MK "P2T: mu-liq on the line beside a Viscosity column" \
        "liquid_table Viscosity && $evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
        "mu-liq is given both on the material line and as the Viscosity column"
 accept NoExchange/MK "P2T: the viscosity from the column" \
-       "liquid_table Viscosity && $evap_on && vapour_keys && $y_one && $p2t && line k-liq=0.6" \
+       "liquid_table Viscosity && $evap_on && vapour_keys && $p2t && line k-liq=0.6" \
        " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq from the Viscosity column)"
 accept NoExchange/MK "P2T: a Conductivity column on an ITC material" "liquid_table Conductivity && $evap_on && vapour_keys" \
        "Conductivity column not used: this material does not run liquid-conduction=P2T"
@@ -431,7 +437,7 @@ refuse Doisneau/MK "line: a word without =" "line colour" '"colour" is not a key
 refuse Doisneau/MK "line: not a number" "line alpha-e=abc" "alpha-e=abc is not a finite real number"
 refuse Doisneau/MK "line: not finite" "line alpha-e=NaN" "alpha-e=NaN is not a finite real number"
 refuse Doisneau/MK "line: a repeat count" "line alpha-e=2*3" "alpha-e=2*3 is not a finite real number"
-refuse Doisneau/MK "line: out of range" "line X-eff=1.5" "X-eff must be in (0, 1]"
+refuse Doisneau/MK "line: out of range" "line beta-part=1.5" "beta-part must be in [0, 1]"
 refuse Doisneau/MK "line: given twice" "line 'T-melt=1 T-melt=2'" "T-melt is given twice"
 refuse Doisneau/MK "constants: not a number" "put ICE-Solidification 'T-melt = warm'" \
        "warm is not a finite real number, nor -"

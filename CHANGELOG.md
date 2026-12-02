@@ -9,6 +9,7 @@ change an input or a build.
 ### Added
 
 - `ICE_Mod_Step`: a coupler can give ICE and its gas one time step (`next_step`, `give_step`).
+- `set_gas_fraction`: a coupler gives each material its vapour, or its oxidiser, cell by cell.
 - `solidification` is a key of `[ICE-Physics]`. The set-up prints each constant with the file it comes from.
 - Verification case Q, [water drops in a column](docs/vv/verification/water-column.md): evaporation, freezing, both.
 - Inlet codes `411` and `413`: a `401` and a `403` whose field 2 is an acceleration length `delta` [m] instead of `kV`.
@@ -62,6 +63,8 @@ change an input or a build.
 
 ### Changed
 
+- **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; ICE alone takes a dry gas, X = 1.
+- Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
 - **Breaking.** ICE's files have no `part-` prefix by default (`ic.tec`, `field.tec`). To keep files named `part-...`,
   set `phase = part`. Combustion with ICE alone must name one of the two phases (`phase` or `gas-phase`).
 - The User Guide follows MOSE's: prepare a case, configure, run, restart, advanced setup, reference.

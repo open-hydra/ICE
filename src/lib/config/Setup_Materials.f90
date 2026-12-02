@@ -15,7 +15,7 @@ contains
     use ICE_Global_m,        only: ngroups, nmat, mat_of, ICE_gas_by_coupler, ncond, nbase, solid_of
     use ICE_Config_Types_m,  only: obj_condensed, obj_sim_param, obj_time_scheme, COMB_DIRECT, COMB_BECKSTEAD
     use ICE_Load_Table,      only: Load_Table
-    use ICE_Lib_Evaporation, only: Ru, Patm, iMv, iLv, icpv, iLe, iYinf, iLvMvOverRu, iinvTboil, ialphaE, invTboil_at
+    use ICE_Lib_Evaporation, only: Ru, Patm, iMv, iLv, icpv, iLe, iLvMvOverRu, iinvTboil, ialphaE, invTboil_at
     use ICE_Mod_MPI,         only: mpi_is_root
     use ICE_Parameters_m,    only: codename
     use ICE_Material_Constants
@@ -105,7 +105,6 @@ contains
         mat%ep(iLv)         = mat%lv_al
         mat%ep(icpv)        = mat%cpv
         mat%ep(iLe)         = mat%Le
-        mat%ep(iYinf)       = mat%Yinf
         mat%ep(iLvMvOverRu) = mat%lv_al*mat%Mv/Ru
         mat%ep(iinvTboil)   = 1._R8/mat%Tboil
         mat%ep(ialphaE)     = mat%alphaE
@@ -209,7 +208,6 @@ contains
           model = 'evaporation = '//trim(mat%evapWord)
           call require(m, C_TBOIL, model)
           call require(m, C_LE,    model)
-          call require(m, C_YINF,  model)
           if (mat%intfSelect == 1) call require(m, C_ALPHAE, 'evaporation-interface = LK')
         else
           if (mat%liqSelect > 0)  call refuse(material_label(m)//': liquid-conduction = P2T requires an '// &
@@ -227,7 +225,6 @@ contains
           call require(m, C_QCOMB, model)
           call require(m, C_KBURN, model)
           call require(m, C_NBURN, model)
-          call require(m, C_XEFF,  model)
           call require(m, C_BETA,  model)
           call require(m, C_TIGN,  model)
         end select

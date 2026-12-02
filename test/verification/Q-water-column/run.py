@@ -3,8 +3,8 @@
 A 1-D steady column along x: drops of 50 um injected at x = 0 (inlet code 402) into air at one atmosphere, MK closure,
 MUSCL with van Leer, local time stepping from the inlet state. The air is frozen (one-way coupling). One line of the
 phase file holds the constants of water, as ATLAS would write them, the same in every leg; input.ini selects the models
-([ICE-Physics]) and gives the state of the air ([ICE-Evaporation]: lewis-number, vapour-mass-fraction) and the gas cp
-for the vapour (vapour-specific-heat = 0):
+([ICE-Physics]) and gives the Lewis number ([ICE-Evaporation] lewis-number) and the gas cp for the vapour
+(vapour-specific-heat = 0). The air is dry: ICE alone takes a dry gas, the vapour around the drops is a coupler's.
 
   water 1 latent-heat=2.4535e6 vapour-molar-mass=18.015 boiling-temperature=293.15 boiling-pressure=2339
           T-melt=273.15 h-fus=3.334e5 cp-solid=2100 T-nuc=253.15
@@ -14,8 +14,7 @@ there: the drops work between -30 and 30 C, far from 100 C.
 
   Q1  the wet-bulb drop. Drops carried by the air (no slip, Nu = Sh = 2), CEM, injected at the wet-bulb temperature
       T_wb of the model, cp_g Le (T_g - T_wb) = L_v ln(1 + B_M(T_wb)): the heat they receive is what they spend to
-      evaporate, so T = T_wb everywhere and d^2 = d_0^2 - K x/u, K = 8 k ln(1 + B_M)/(rho cp_g Le). Air at 30 C, dry
-      and at 50 % relative humidity; the humid air must have the higher T_wb and the smaller K.
+      evaporate, so T = T_wb everywhere and d^2 = d_0^2 - K x/u, K = 8 k ln(1 + B_M)/(rho cp_g Le). Dry air at 30 C.
   Q2  the spray. Drops at 20 C and 5 m/s in dry air at 30 C and 1 m/s: Schiller-Naumann drag, Ranz-Marshall Nu and Sh.
       Mass, velocity and temperature of a drop along x from an RK4 integration of the equations below; n u, constant
       at the faces, is constant at the centres to second order.
@@ -218,24 +217,21 @@ def order_check(rep, label, errs, floor):
 L1 = 1.0
 
 
-def q1_run(rep, label, nx, yinf, t_wb):
-    return fixed(rep, label, lambda tag, k=1: column(tag, nx, L1, T_WARM, t_wb, dict(EVAP, **{
-        'vapour-mass-fraction': yinf}), iters=steps(nx, L1) * k + (k - 1)))
+def q1_run(rep, label, nx, t_wb):
+    return fixed(rep, label, lambda tag, k=1: column(tag, nx, L1, T_WARM, t_wb, dict(EVAP),
+                                                     iters=steps(nx, L1) * k + (k - 1)))
 
 
 def q1(rep):
-    out = {}
-    for tag, rh in (('dry', 0.0), ('humid', 0.5)):
-        yinf = mass_fraction(rh * psat(T_WARM)) if rh > 0.0 else 0.0
-        t_wb = wet_bulb(T_WARM, yinf)
-        K = 8.0 * KG * log1p_bm(t_wb, yinf) / (RHO_L * CPG * LE)
-        out[tag] = (t_wb, K)
+    for tag in ('dry',):
+        t_wb = wet_bulb(T_WARM, 0.0)
+        K = 8.0 * KG * log1p_bm(t_wb, 0.0) / (RHO_L * CPG * LE)
         print('   Q1  %s air at %.2f K: T_wb %.4f K, K %.4e m^2/s, d^2 at the outlet %.3f of d_0^2'
               % (tag, T_WARM, t_wb, K, 1.0 - K * L1 / UG / D0 ** 2))
         errs = []
         for nx in (50, 100, 200):
             label = 'Q1-%s-%d' % (tag, nx)
-            case, sol = q1_run(rep, label, nx, yinf, t_wb)
+            case, sol = q1_run(rep, label, nx, t_wb)
             if sol is None:
                 return
             d = sizes(sol)
@@ -247,8 +243,6 @@ def q1(rep):
             number_flux(rep, label, sol, ALPHA * RHO_L * UG / mass_of(D0))
         order_check(rep, 'Q1 %s, mean error of d^2 over d_0^2' % tag, errs, 1.8)
         rep.check(errs[-1] <= 1.0e-4, 'Q1 %s: d^2 on its line to %.1e of d_0^2' % (tag, errs[-1]))
-    rep.check(out['humid'][0] > out['dry'][0] and out['humid'][1] < out['dry'][1],
-              'Q1: humid air has the higher wet-bulb temperature and the slower evaporation')
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +305,7 @@ def balances(rep, label, sol, ms, dx):
 
 
 def q2(rep):
-    phys = dict(EVAP, drag='Schiller-Naumann', heat='Ranz-Marshall', **{'vapour-mass-fraction': 0.0})
+    phys = dict(EVAP, drag='Schiller-Naumann', heat='Ranz-Marshall')
     errs = {'m': [], 'u': [], 'T': [], 'n u': []}
     print('   Q2  the spray: %.1f m/s in air at %.1f m/s, %.2f K in %.2f K' % (U2, UG, T2, T_WARM))
     for nx in (100, 200, 400):
@@ -427,7 +421,7 @@ def q3(rep):
 def q4(rep):
     t_wb = wet_bulb(T_WARM, 0.0)
     K = 8.0 * KG * log1p_bm(t_wb, 0.0) / (RHO_L * CPG * LE)
-    case, sol = q1_run(rep, 'Q4-warm', 200, 0.0, t_wb)
+    case, sol = q1_run(rep, 'Q4-warm', 200, t_wb)
     if sol is None:
         return
     r, n, u, t = (sol['var'][i] for i in (RHO, N, U, T))
@@ -468,7 +462,7 @@ def q5(rep):
     def keys(*models):
         """The evaporation keys, one value per material."""
         return {k: ' '.join(['%r' % v] * len(models))
-                for k, v in (('lewis-number', LE), ('vapour-specific-heat', 0.0), ('vapour-mass-fraction', 0.0))}
+                for k, v in (('lewis-number', LE), ('vapour-specific-heat', 0.0))}
 
     both = column('Q5-both', nx, L, air, T0, dict(keys(0, 0), evaporation='CEM none', solidification='off on'),
                   lines=(wet, ice), solid=(False, True))

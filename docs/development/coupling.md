@@ -31,6 +31,7 @@ shows one of each.
 | Route | Direction | Call | What travels |
 |---|---|---|---|
 | Gas state | gas to ICE | `set_gas` | density, velocity, temperature, gas constant, ratio of specific heats, viscosity, conductivity |
+| What a material finds in the gas | gas to ICE | `set_gas_fraction` | per material: the mass fraction of its vapour (evaporation), or the effective oxidiser mole fraction (Beckstead) |
 | Exchange | ICE to gas | `exchange_rate` | mass, momentum and energy per unit volume and time, over the family's last step |
 | Removals | ICE to gas | `take_removed` | mass, momentum and energy per unit volume that the burn-out removed at once |
 | Births | any solver to ICE | `add_birth`, `add_birth_rate` | a birth packet: mass, momentum, energy and number of drops |
@@ -76,7 +77,7 @@ drop is born with. ICE running alone declares nothing, so it generates no mass.
 sequenceDiagram
     participant C as Coupler
     participant I as ICE
-    C->>I: set_gas, in every cell
+    C->>I: set_gas and set_gas_fraction, in every cell
     C->>I: one ICE step
     Note over I: for each family, for each stage:<br/>sources, fluxes, the births in force
     Note over I: after each family (time-accurate):<br/>the burn-out
@@ -85,6 +86,11 @@ sequenceDiagram
     C->>I: take_removed, every family and cell
     Note over C: the gas receives both
 ```
+
+`set_gas_fraction(blk, m, i, j, k, x)` takes a value in [0, 1] for material `m`. An evaporating material reads the
+mass fraction of its vapour: the drops stop evaporating where the gas is saturated at their surface. A `Beckstead`
+material reads $X = \sum_s w_s X_s$, with the weights $w_s$ of its reaction's oxidisers, and burns at `K-burn` $X$.
+Without the call, a material sees a dry gas and $X = 1$ (`default_gas_fraction`); any other material ignores it.
 
 Read `exchange_rate` after an ICE step and before the next one. With several stages, the rates are weighted as the
 update weighs the stages. Over the step, the gas therefore receives exactly what the family lost.

@@ -15,7 +15,6 @@
     vapour-specific-heat  = 0
     boiling-temperature   = 373.15
     lewis-number          = 1
-    vapour-mass-fraction  = 0
     ```
 
 `evaporation` is `none` by default; while it is, its constants are not used.
@@ -28,7 +27,7 @@
 | `ASM` | Abramzon-Sirignano: the film model, with its own gas-side heat |
 | `TC` | Tonini-Cossali: its own gas-side heat, Stefan flow included |
 
-An evaporating material needs six quantities, and the run stops naming the one missing:
+An evaporating material needs five quantities, and the run stops naming the one missing:
 
 | Constant | Section | Or the table column |
 |---|---|---|
@@ -37,10 +36,20 @@ An evaporating material needs six quantities, and the run stops naming the one m
 | `vapour-specific-heat` (0: the gas cp) | `[ICE-Evaporation]` | `Cpv`, a function of temperature |
 | `boiling-temperature` (or `Tboil`, not both) | `[ICE-Evaporation]` | |
 | `lewis-number` | `[ICE-Evaporation]` | |
-| `vapour-mass-fraction` | `[ICE-Evaporation]` | |
+
+### The vapour in the gas
+
+The drops evaporate into the gas of their cell. Its vapour mass fraction is the gas's own: a coupler that knows the
+species of the gas (hydra) sets it cell by cell. ICE alone takes a dry gas.
+
+The mass fractions at the surface and in the gas are measured against the gas without its vapour, so the drops stop
+evaporating where the gas is saturated at their surface temperature.
 
 A drop never grows: ICE has no condensation. Where the vapour at its surface is no richer than the gas, the drop
 exchanges heat only.
+
+To switch evaporation off, set `evaporation = none`. The constant `vapour-mass-fraction` was removed, and the run
+stops on it.
 
 The saturation pressure follows the Clausius-Clapeyron curve through `boiling-temperature` at `boiling-pressure` (one
 atmosphere unless given), or the `Psat` column of the property table when it has one

@@ -26,9 +26,8 @@ The constants, in `[ICE-Combustion]`:
 |---|---|---|---|
 | `q-comb` | heat of reaction per unit burnt mass [J/kg], 0 allowed | both | the run stops |
 | `T-burn` | burning temperature [K] | `direct` | the run stops |
-| `K-burn` | burning coefficient [m$^n$/s] | `Beckstead` | the run stops |
+| `K-burn` | burning coefficient in pure oxidiser [m$^n$/s] | `Beckstead` | the run stops |
 | `n-burn` | exponent of the $d^n$ law, between 0 and 3 | `Beckstead` | the run stops |
-| `X-eff` | oxidiser fraction, above 0 and up to 1 | `Beckstead` | the run stops |
 | `T-ign` | ignition temperature [K] | `Beckstead` | the run stops |
 | `beta-part` | share of the heat of reaction the drop keeps, 0 to 1 | `Beckstead` | the run stops |
 | `d-stop` | diameter of the inert residue [m] | both | none (also 0): the drop burns out |
@@ -37,6 +36,15 @@ The constants, in `[ICE-Combustion]`:
 
 `direct` also needs the latent heat at the burning temperature: `latent-heat` of `[ICE-Phase]`, or the `Lv` column of
 the property table.
+
+### The oxidiser in the gas
+
+`Beckstead` burns at `K-burn` $X$, with $X$ the effective oxidiser mole fraction of the gas around the drops,
+$X = \sum_s w_s X_s$. A coupler that knows the species of the gas (hydra) sets $X$ cell by cell from the weights $w_s$
+of the reaction's oxidisers. Where the gas holds no oxidiser, the drops do not burn. ICE alone takes $X = 1$.
+
+The constant `X-eff` was removed, and the run stops on it. A `K-burn` tuned together with `X-eff` must be multiplied
+by it.
 
 ## Residue or burn-out
 

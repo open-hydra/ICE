@@ -110,7 +110,7 @@ contains
     do e = 1, 2
       call material(mat, COMB_DIRECT, merge(0._R8, 0.5_R8, e == 1))
       tau = 0._R8
-      call compute_source_(c, tau, gas, RG, GAM, KG, MU, s, mat, 6, gas_heat=heat)
+      call compute_source_(c, tau, gas, RG, GAM, KG, MU, 0._R8, s, mat, 6, gas_heat=heat)
       w = -s(1)
       scale = w*(CP_P*TSAT + LV)
       if (e == 1) then
@@ -150,8 +150,8 @@ contains
       case (3); c = drops(D0, TSAT); gas(5) = 300._R8; gas(1) = PG/(RG*300._R8); burn%qComb = 0._R8
       end select
       ta = 0._R8; tb = 0._R8; heat = 1._R8
-      call compute_source_(c, ta, gas, RG, GAM, KG, MU, sa, burn, 6, gas_heat=heat)
-      call compute_source_(c, tb, gas, RG, GAM, KG, MU, sb, none, 6, heat_none)
+      call compute_source_(c, ta, gas, RG, GAM, KG, MU, 0._R8, sa, burn, 6, gas_heat=heat)
+      call compute_source_(c, tb, gas, RG, GAM, KG, MU, 0._R8, sb, none, 6, heat_none)
       call check(all(sa == sb) .and. ta == tb .and. heat == 0._R8 .and. heat_none == 0._R8, &
                  'C4 '//trim(what(leg))//': the inert source bit for bit, no heat to the gas', ok)
     enddo

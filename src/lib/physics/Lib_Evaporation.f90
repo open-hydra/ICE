@@ -11,7 +11,8 @@ module ICE_Lib_Evaporation
     public :: burnRate, becksteadRate
 
     !> Vapour properties, packed contiguously by Assign_Setup and indexed by the
-    !  parameters below.
+    !  parameters below. iYinf is the vapour mass fraction of the gas around the drops: not a
+    !  constant, the caller sets it for each cell (the coupler's value, 0 for ICE alone).
     integer(I4), parameter, public :: nep = 8
     integer(I4), parameter, public :: iMv=1, iLv=2, icpv=3, iLe=4
     integer(I4), parameter, public :: iYinf=5, iLvMvOverRu=6, iinvTboil=7
@@ -154,7 +155,7 @@ contains
         logical,  intent(out) :: override_Qdot
         real(R8), intent(in), optional :: psatExt   ! saturation pressure from the property table [Pa]
         real(R8), intent(out), optional :: BMout    ! the Spalding number of the surface state (before LK), 0 if none
-        real(R8) :: cpg, p, Mg, Pr, Sc, Re05, psat, Xs, Ys, BM
+        real(R8) :: cpg, p, Mg, Pr, Sc, Re05, psat, Xs, Ys, BM, Xinf
 
         mdot = 0._R8
         Qdot_evap = 0._R8
@@ -166,7 +167,15 @@ contains
         cpg  = gamma * Rg / (gamma - 1._R8)
         if (cpg <= 0._R8) error stop '[ERROR ICE] evaporation: cp(gas) <= 0'
         p    = rhog * Rg * Tg
+        !> Mg is the molar mass of the gas without its vapour, which the mass fractions of the
+        !  surface and of the far field are measured against: the mixture's Ru/Rg holds the
+        !  vapour already there. A gas of vapour alone (Xinf at 1) takes no more.
         Mg   = Ru / Rg
+        Xinf = ep(iYinf) * Mg / ep(iMv)
+        if (Xinf > 0._R8) then
+            if (Xinf >= 1._R8 - xsCap .or. ep(iYinf) >= 1._R8) return
+            Mg = (Mg - Xinf*ep(iMv)) / (1._R8 - Xinf)
+        endif
 
         !> Saturation pressure: the property table's Psat when given, else Clausius-Clapeyron
         if (present(psatExt)) then
@@ -317,14 +326,15 @@ contains
 
 
     !> The mass a burning drop loses [kg/s], >= 0, on Beckstead's d^n law: d^n = d0^n - K X t, so
-    !  rho pi K X/(2 n) d^(3-n) (Beckstead 2005; IGLOO's becksteadRate). 0 for a vanished drop.
+    !  rho pi K X/(2 n) d^(3-n) (Beckstead 2005; IGLOO's becksteadRate), X the effective oxidiser
+    !  mole fraction of the gas around the drop. 0 for a vanished drop or without oxidiser.
     pure function becksteadRate(dp, rhop, Kb, n, Xe) result(mdot)
         implicit none
         real(R8), intent(in) :: dp, rhop, Kb, n, Xe
         real(R8) :: mdot
 
         mdot = 0._R8
-        if (.not. dp > 0._R8) return
+        if (.not. (dp > 0._R8 .and. Xe > 0._R8)) return
         mdot = rhop*pi*Kb*Xe/(2._R8*n)*dp**(3._R8 - n)
 
     end function becksteadRate

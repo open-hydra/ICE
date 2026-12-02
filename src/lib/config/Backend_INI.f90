@@ -175,9 +175,10 @@ contains
   !  hands out the first: both are reported too. An [ICE-*] section without keys
   !  changes nothing and is left alone.
   subroutine Check_Unknown_Keys(fini)
-    use ICE_Input_Registry, only: reg, TYPE_MATERIAL
-    use ICE_Parameters_m,   only: codename
-    use Finer,              only: file_ini
+    use ICE_Input_Registry,    only: reg, TYPE_MATERIAL
+    use ICE_Parameters_m,      only: codename
+    use ICE_Material_Constants, only: removed_constant
+    use Finer,                 only: file_ini
     implicit none
     type(file_ini), intent(inout) :: fini
     character(len=:), allocatable :: sections(:)
@@ -246,6 +247,10 @@ contains
       character(len=:), allocatable :: hint
       integer :: k
       hint = ''
+      if (len(removed_constant(trim(key))) > 0) then
+        hint = ': it '//removed_constant(trim(key))
+        return
+      end if
       if (trim(key) == 'evaporation-coefficient') then
         hint = ': it is now alpha-e, in ['//trim(codename)//'-Evaporation]'
         return

@@ -42,6 +42,10 @@ module ICE_Advanced_Types_m
     real(R8), dimension(:,:,:),   allocatable :: R, gam
     real(R8), dimension(:,:,:),   allocatable :: k, mu
     real(R8), dimension(:,:,:,:), allocatable :: prim
+    ! x(m,i,j,k): what material m finds in the gas of the cell (set_gas_fraction): the vapour mass fraction of an
+    ! evaporating material (0, a dry gas, unless a coupler sets it), the effective oxidiser mole fraction of a Beckstead
+    ! one (1 unless a coupler sets it)
+    real(R8), dimension(:,:,:,:), allocatable :: x
   end type ICE_gas_phase_type
 
   type :: ICE_cond_phase_type

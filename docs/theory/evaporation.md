@@ -52,13 +52,16 @@ From the saturation pressure:
 
 1. The surface mole fraction is $X_s = p_{sat}/p$. It is capped at $1 - 10^{-12}$ once $p_{sat}$ reaches the gas
    pressure, so that every model still returns a finite rate while the drop boils.
-2. $X_s$ becomes a mass fraction $Y_s$, through the gas molar mass.
+2. $X_s$ becomes a mass fraction $Y_s$, through the molar mass of the gas without its vapour,
+   $M_{dry} = (M_g - X_\infty M_v)/(1 - X_\infty)$, with $M_g$ the mixture's and $X_\infty = Y_\infty M_g/M_v$ the
+   vapour mole fraction of the gas.
 3. The Spalding mass-transfer number is
 
     $$
     B_M = \frac{Y_s - Y_\infty}{1 - Y_s}.
     $$
 
+$Y_\infty$ is the vapour mass fraction of the gas of the cell, which a coupler gives (0, a dry gas, for ICE alone).
 Evaporation stops when $Y_s$ falls to $Y_\infty$: a gas already saturated at the drop's temperature takes no more
 vapour. The vapour diffusivity is $D_v = k_g/(\rho_g c_{p,g} Le)$, and $Sc = Pr\,Le$.
 

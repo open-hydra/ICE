@@ -3,6 +3,7 @@
 !> What crosses ICE's boundary goes by one of four routes, cell by cell:
 !>
 !>   gas state   gas -> ICE     set_gas            the gas that the drops of a cell see
+!>                              set_gas_fraction   what a material finds in it: its vapour, or the oxidiser
 !>   exchange    ICE -> gas     exchange_rate      what a family gives the gas, per unit time, over its last step
 !>   removals    ICE -> gas     take_removed       what the burn-out removed from a cell at once: an amount
 !>   births      any -> ICE     add_birth          a mass born at once in a family, for instance another solver's
@@ -33,7 +34,7 @@ module ICE_Mod_Exchange
   private
 
   public :: exchange_t
-  public :: set_gas, exchange_rate, take_removed
+  public :: set_gas, set_gas_fraction, default_gas_fraction, exchange_rate, take_removed
   public :: set_generation, birth_family
   public :: birth_packet, add_birth, add_birth_rate
   public :: absorption_packet, add_absorption_rate, add_removal_rate, clear_import_rates
@@ -75,6 +76,34 @@ contains
     blk%gas_phase%k(i,j,k)        = kappa
 
   end subroutine set_gas
+
+
+  !> Sets what material m finds in the gas of cell (i,j,k) of block blk, x in [0, 1]:
+  !>   an evaporating material   the mass fraction of its vapour; the surface evaporates while its own is above it
+  !>   combustion = Beckstead    the effective oxidiser mole fraction, sum_s w_s X_s of the oxidisers s and their
+  !>                             weights w_s (the coupling file's oxidiser lines); the drops burn at K-burn x
+  !> Without this call the gas is dry (0) and pure oxidiser (1): ICE alone. A coupler whose gas holds the species sets
+  !> every cell before each ICE step, for each such material; for any other material x is not read. Writes only that
+  !> cell.
+  subroutine set_gas_fraction(blk, m, i, j, k, x)
+    use ICE_Advanced_Types_m, only: ICE_block_type
+    type(ICE_block_type), intent(inout) :: blk
+    integer(I4),          intent(in)    :: m, i, j, k
+    real(R8),             intent(in)    :: x
+
+    if (.not. (x >= 0._R8 .and. x <= 1._R8)) &
+      error stop '[ERROR ICE] set_gas_fraction: a fraction outside [0, 1] (or not a number)'
+    blk%gas_phase%x(m,i,j,k) = x
+
+  end subroutine set_gas_fraction
+
+
+  !> What material m finds in the gas without set_gas_fraction: 1 for combustion = Beckstead, else 0.
+  pure real(R8) function default_gas_fraction(m) result(x)
+    use ICE_Config_Types_m, only: obj_condensed, COMB_BECKSTEAD
+    integer(I4), intent(in) :: m
+    x = merge(1._R8, 0._R8, obj_condensed(m)%combSelect == COMB_BECKSTEAD)
+  end function default_gas_fraction
 
 
   !> What family p gives the gas from cell (i,j,k) of block blk, per unit volume and time, over its last step. With

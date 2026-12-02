@@ -107,7 +107,6 @@ Required column says otherwise, and omitting one selects the default.
 | `Tboil` |  | > 0 |  no | Alias of boiling-temperature; give one or the other |
 | `boiling-pressure` |  | > 0 |  no | Pressure at which boiling-temperature is given [Pa]; not given: 101325; one value per material |
 | `lewis-number` |  | > 0 |  no | Lewis number of the vapour in the gas, Le = k/(rho cp D); required by evaporation; one value per material |
-| `vapour-mass-fraction` |  | >= 0 |  no | Vapour mass fraction in the far-field gas; evaporation stops once the surface value falls to it; required by evaporation; one value per material |
 | `alpha-e` |  | > 0 |  no | Evaporation (accommodation) coefficient; required by evaporation-interface = LK; one value per material |
 
 ## [ICE-Combustion]
@@ -116,9 +115,8 @@ Required column says otherwise, and omitting one selects the default.
 |-----------|---------|---------|----------|-------------|
 | `q-comb` |  | >= 0 |  no | Heat of reaction per kg burnt [J/kg]; required by both models; one value per material |
 | `T-burn` |  | > 0 |  no | Burning temperature [K]; required by combustion = direct; one value per material |
-| `K-burn` |  | > 0 |  no | Burn-rate coefficient of the d^n law at X-eff = 1 [m^n-burn/s]; required by combustion = Beckstead; one value per material |
+| `K-burn` |  | > 0 |  no | Burn-rate coefficient of the d^n law in pure oxidiser, X = 1 [m^n-burn/s]; required by combustion = Beckstead; one value per material |
 | `n-burn` |  | in (0, 3) |  no | Diameter exponent of the d^n law; required by combustion = Beckstead; one value per material |
-| `X-eff` |  | in (0, 1] |  no | Effective oxidiser mole fraction; required by combustion = Beckstead; one value per material |
 | `beta-part` |  | in [0, 1] |  no | Share of q-comb kept by the drop; required by combustion = Beckstead; one value per material |
 | `T-ign` |  | > 0 |  no | Ignition temperature [K]; required by combustion = Beckstead; one value per material |
 | `d-stop` |  | >= 0 |  no | Diameter of the inert residue, where the burning stops [m]; not given or 0: the drop burns out; one value per material |

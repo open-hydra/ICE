@@ -243,14 +243,12 @@ module ICE_Config_Types_m
     real(R8) :: Tboil  = 0._R8       ! Boiling temperature at boiling-pressure [K]; T-burn of a direct-burning material
     real(R8) :: pBoil  = 101325._R8  ! Pressure at which Tboil is given [Pa]
     real(R8) :: Le     = 0._R8       ! Lewis number                [-]
-    real(R8) :: Yinf   = 0._R8       ! Far-field vapour mass fraction [-]
     real(R8) :: alphaE = 0._R8       ! Evaporation (accommodation) coefficient [-]
     ! [ICE-Combustion]
     real(R8) :: qComb = 0._R8        ! The model's heat of reaction per unit burnt mass [J/kg]: direct's Q, Beckstead's base of beta-part
     real(R8) :: Tburn = 0._R8        ! direct's burning temperature [K]
-    real(R8) :: Kburn = 0._R8        ! Burn-rate coefficient at X-eff = 1 [m^n-burn/s]
+    real(R8) :: Kburn = 0._R8        ! Burn-rate coefficient in pure oxidiser, X = 1 [m^n-burn/s]
     real(R8) :: nBurn = 0._R8        ! Diameter exponent [-]
-    real(R8) :: Xeff  = 0._R8        ! Effective oxidiser mole fraction [-]
     real(R8) :: betaPart = 0._R8     ! Share of the heat of reaction kept by the drop [-]
     real(R8) :: Tign  = 0._R8        ! Ignition temperature [K]
     real(R8) :: dRes  = 0._R8        ! d-stop: diameter of the inert residue, where the burning stops [m]; 0 = the drop burns out

@@ -400,6 +400,10 @@ ice_add_unit_test(VapourSourcesUnit unit/test_vapour_sources.f90 "fast;unit;impl
 # temperature kept, the heat of reaction to the gas, and the inert source below T_sat, at the residue and at B <= 0
 ice_add_unit_test(CombustionUnit unit/test_combustion.f90 "fast;unit;implementation")
 
+# what a material finds in the gas (set_gas_fraction) through the cell source: CEM on the molar mass of the gas without
+# its vapour, no evaporation into a saturated gas or a gas of vapour alone, and Beckstead's rate in proportion to x
+ice_add_unit_test(GasFractionUnit unit/test_gas_fraction.f90 "fast;unit;implementation")
+
 # the step's source of a two-way coupled run: the stages' sources weighted as RK_stage weighs their residuals, for
 # euler, RK2 and RK3, against the change of a cell whose residual is its source alone
 ice_add_unit_test(RKStepSourceUnit unit/test_rk_step_source.f90 "fast;unit;implementation")

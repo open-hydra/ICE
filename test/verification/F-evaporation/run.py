@@ -94,7 +94,7 @@ CS_PSAT = 1.0e16
 MODELS = ('d2-law', 'CEM', 'CEM-B', 'ASM', 'TC')
 
 VAPOUR = {'latent-heat': LV, 'vapour-molar-mass': MV, 'boiling-temperature': TBOIL,
-          'lewis-number': LE, 'vapour-mass-fraction': YINF, 'vapour-specific-heat': 0.0,
+          'lewis-number': LE, 'vapour-specific-heat': 0.0,
           'alpha-e': ALPHAE}
 
 # Part 6: the tolerances on T_p (of the initial gap) and on rho_p, ten times the largest error

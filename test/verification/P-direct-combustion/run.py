@@ -238,7 +238,7 @@ def p5(rep):
     refusal(rep, 'no-gas-file', 'which is missing', gas_file=None)
     refusal(rep, 'evaporation', 'exclusive with evaporation',
             physics={'evaporation': 'd2-law', 'boiling-temperature': TSAT, 'vapour-molar-mass': 26.98,
-                     'vapour-specific-heat': 0, 'lewis-number': 1, 'vapour-mass-fraction': 0})
+                     'vapour-specific-heat': 0, 'lewis-number': 1})
     refusal(rep, 'two-ends', 'd-stop beside d-burnout', phase=(PHASE + ' d-burnout=3e-5',))
     refusal(rep, 'neither', 'combustion = direct requires T-burn, which is not given: give it in [ICE-Combustion]',
             without=('T-burn',))

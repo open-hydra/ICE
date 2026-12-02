@@ -22,7 +22,7 @@ T-melt = - 2300       ; the first from the phase file, the second from here
 
 !!! warning "0 in the two files"
     In `input.ini` 0 is a value; in the phase file it means "not given". A constant that must be 0, such as
-    `vapour-mass-fraction` in dry air or `q-comb` without heat of reaction, goes in `input.ini`.
+    `q-comb` without heat of reaction, goes in `input.ini`.
 
 Some constants may also be a column of the property table:
 [Columns and constants together](#columns-and-constants-together).
@@ -46,7 +46,6 @@ materials); another count stops the run. Which file wins, and what `-` and 0 mea
 | `boiling-temperature` (or `Tboil`) | `[ICE-Evaporation]` | K | evaporation | |
 | `boiling-pressure` | `[ICE-Evaporation]` | Pa | none: 101325 when not given | |
 | `lewis-number` | `[ICE-Evaporation]` | – | evaporation | |
-| `vapour-mass-fraction` | `[ICE-Evaporation]` | – | evaporation | |
 | `alpha-e` | `[ICE-Evaporation]` | – | `evaporation-interface = LK` | |
 
 The constants of the other models are in [Combustion](combustion.md) and

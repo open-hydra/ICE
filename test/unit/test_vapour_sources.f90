@@ -115,8 +115,8 @@ contains
     cond = [RHO_P, 0._R8, 0._R8, 0._R8, Tp, RHO_P/(RHO_L*4._R8/3._R8*PI*(0.5_R8*D0)**3)]
     gas  = [101325._R8/(RG*TG), 0._R8, 0._R8, 0._R8, TG]
     ta = 0._R8; tb = 0._R8
-    call compute_source_(cond, ta, gas, RG, GAM, KG, MU, sa, tab, 6, heat)
-    call compute_source_(cond, tb, gas, RG, GAM, KG, MU, sb, ref, 6, heat)
+    call compute_source_(cond, ta, gas, RG, GAM, KG, MU, 0._R8, sa, tab, 6, heat)
+    call compute_source_(cond, tb, gas, RG, GAM, KG, MU, 0._R8, sb, ref, 6, heat)
 
     write(*,'(A,2ES24.16)') '   '//name//': mass slot   (table, reference) ', sa(1), sb(1)
     write(*,'(A,2ES24.16)') '   '//name//': energy slot (table, reference) ', sa(5), sb(5)
@@ -136,7 +136,7 @@ contains
     real(R8),                intent(in)  :: pst(280:400)
     mat%evapSelect = sel; mat%intfSelect = 0
     mat%rho_al = 1000._R8; mat%cs_al = 4180._R8; mat%emiss = 0._R8
-    mat%Mv = 18.015_R8; mat%Tboil = 373.15_R8; mat%Le = 1._R8; mat%Yinf = 0._R8; mat%alphaE = 1._R8
+    mat%Mv = 18.015_R8; mat%Tboil = 373.15_R8; mat%Le = 1._R8; mat%alphaE = 1._R8
     mat%T_min = 280; mat%T_max = 400
     allocate(mat%psat_tab(280:400), source=pst)
     mat%use_psat = .true.
@@ -146,14 +146,13 @@ contains
   !> The packed vapour data, as Setup_Materials builds them.
   subroutine pack(mat)
     use ICE_Config_Types_m,  only: condensed_phase_t
-    use ICE_Lib_Evaporation, only: Ru, iMv, iLv, icpv, iLe, iYinf, iLvMvOverRu, iinvTboil, ialphaE
+    use ICE_Lib_Evaporation, only: Ru, iMv, iLv, icpv, iLe, iLvMvOverRu, iinvTboil, ialphaE
     type(condensed_phase_t), intent(inout) :: mat
     mat%ep = 0._R8
     mat%ep(iMv)         = mat%Mv
     mat%ep(iLv)         = mat%lv_al
     mat%ep(icpv)        = mat%cpv
     mat%ep(iLe)         = mat%Le
-    mat%ep(iYinf)       = mat%Yinf
     mat%ep(iLvMvOverRu) = mat%lv_al*mat%Mv/Ru
     mat%ep(iinvTboil)   = 1._R8/mat%Tboil
     mat%ep(ialphaE)     = mat%alphaE

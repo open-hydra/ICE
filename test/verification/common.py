@@ -363,8 +363,8 @@ def table_lookup(table, key, T):
 CONSTANTS = {
     'ICE-Phase': ('density', 'specific-heat', 'emissivity', 'latent-heat', 'k-liq', 'mu-liq'),
     'ICE-Evaporation': ('vapour-molar-mass', 'vapour-specific-heat', 'boiling-temperature', 'Tboil',
-                        'boiling-pressure', 'lewis-number', 'vapour-mass-fraction', 'alpha-e'),
-    'ICE-Combustion': ('q-comb', 'T-burn', 'K-burn', 'n-burn', 'X-eff', 'beta-part', 'T-ign', 'd-stop',
+                        'boiling-pressure', 'lewis-number', 'alpha-e'),
+    'ICE-Combustion': ('q-comb', 'T-burn', 'K-burn', 'n-burn', 'beta-part', 'T-ign', 'd-stop',
                        'd-burnout', 'd-gen'),
     'ICE-Solidification': ('T-melt', 'h-fus', 'cp-solid', 'T-nuc'),
 }

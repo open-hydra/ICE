@@ -37,6 +37,7 @@ program test_liquid_p2t
   real(R8), parameter :: RHOG = 1.2_R8, MUG = 1.8e-5_R8, KG = 0.026_R8, GAM = 1.4_R8, RG = 287._R8
   real(R8), parameter :: LV = 2.26e6_R8, MV = 18._R8, TBOIL = 373.15_R8, CPV = 1900._R8
   real(R8), parameter :: CPG = GAM*RG/(GAM - 1._R8), PRG = MUG*CPG/KG
+  real(R8) :: xgas = 0._R8   ! the vapour mass fraction of the gas, the last material's (set_gas_fraction's x)
   logical :: ok
 
   ok = .true.
@@ -96,7 +97,8 @@ contains
   end subroutine setup_model
 
 
-  !> A material of density rho and cp c with the evaporation model word, Y_inf yinf, P2T with k-liq kl and mu-liq mul.
+  !> A material of density rho and cp c with the evaporation model word, P2T with k-liq kl and mu-liq mul; the gas
+  !> around it holds the vapour mass fraction yinf (1: no mass transfer).
   subroutine material(mat, rho, c, kl, mul, word, yinf)
     use ICE_Config_Types_m,  only: condensed_phase_t
     use ICE_Lib_Evaporation, only: assign_evaporation
@@ -106,22 +108,22 @@ contains
     call assign_evaporation(word, mat%evapSelect)
     mat%intfSelect = 0; mat%liqSelect = 1; mat%boilSelect = 0
     mat%rho_al = rho; mat%cs_al = c; mat%emiss = 0._R8; mat%kLiq = kl; mat%muLiq = mul
-    mat%lv_al = LV; mat%Mv = MV; mat%cpv = CPV; mat%Le = 1._R8; mat%Yinf = yinf; mat%Tboil = TBOIL; mat%alphaE = 1._R8
+    mat%lv_al = LV; mat%Mv = MV; mat%cpv = CPV; mat%Le = 1._R8; mat%Tboil = TBOIL; mat%alphaE = 1._R8
     call pack(mat)
+    xgas = yinf
   end subroutine material
 
 
   !> The packed vapour data, as Setup_Materials builds them.
   subroutine pack(mat)
     use ICE_Config_Types_m,  only: condensed_phase_t
-    use ICE_Lib_Evaporation, only: iMv, iLv, icpv, iLe, iYinf, iLvMvOverRu, iinvTboil, ialphaE
+    use ICE_Lib_Evaporation, only: iMv, iLv, icpv, iLe, iLvMvOverRu, iinvTboil, ialphaE
     type(condensed_phase_t), intent(inout) :: mat
     mat%ep = 0._R8
     mat%ep(iMv)         = mat%Mv
     mat%ep(iLv)         = mat%lv_al
     mat%ep(icpv)        = mat%cpv
     mat%ep(iLe)         = mat%Le
-    mat%ep(iYinf)       = mat%Yinf
     mat%ep(iLvMvOverRu) = mat%lv_al*mat%Mv/RU
     mat%ep(iinvTboil)   = 1._R8/mat%Tboil
     mat%ep(ialphaE)     = mat%alphaE
@@ -142,8 +144,8 @@ contains
     real(R8) :: tau, rho_mat, rp_, re_, ma_, pr_, nu_, tsc, tb_
     logical  :: boil_
     tau = 0._R8
-    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, s, mat, 6, heat, ts)
-    call cell_surface(cond, gas, RG, GAM, KG, MUG, mat, 6, rho_mat, rp_, re_, ma_, pr_, nu_, tsc, tb_, boil_)
+    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, xgas, s, mat, 6, heat, ts)
+    call cell_surface(cond, gas, RG, GAM, KG, MUG, xgas, mat, 6, rho_mat, rp_, re_, ma_, pr_, nu_, tsc, tb_, boil_)
     call check(tsc == ts .or. (ieee_is_nan(tsc) .and. ieee_is_nan(ts)), &
                name//": cell_surface's Ts is the source's, bit for bit", ok)
     if (present(Rp)) Rp = rp_
@@ -412,8 +414,8 @@ contains
     allocate(mat%psat_tab(1:5000), source=[(101.325_R8*real(i, R8), i = 1, 5000)]); mat%use_psat = .true.
     cond = [1._R8, 0._R8, 0._R8, 0._R8, 1.e-25_R8, 1._R8/(RHO*PI*D0**3/6._R8)]
     gas  = [RHOG, 0._R8, 0._R8, 0._R8, 800._R8]
-    call cell_surface(cond, gas, RG, GAM, KG, MUG, mat, 6, rho_mat, rp, re, ma, pr, nu, tsd, tb, boil)
-    call p2t_surface(cond(5), rho_mat, rp, re, nu, 0._R8, gas, RG, GAM, KG, MUG, mat, tsd, stat)
+    call cell_surface(cond, gas, RG, GAM, KG, MUG, xgas, mat, 6, rho_mat, rp, re, ma, pr, nu, tsd, tb, boil)
+    call p2t_surface(cond(5), rho_mat, rp, re, nu, 0._R8, gas, RG, GAM, KG, MUG, xgas, mat, tsd, stat)
     call sources(mat, cond, gas, s, ts, 'L14', ok)
     write(*,'(A,I0,A,ES12.4,A,ES12.4)') '   L14: stat ', stat, ' Ts ', ts, ' S5 ', s(5)
     call check(stat == 0 .and. ieee_is_nan(tsd), "L14 no bracket: p2t_surface's stat 0 and Ts NaN", ok)
@@ -437,8 +439,8 @@ contains
     call material(mat, RHO, 4180._R8, 0.6_R8, 0._R8, 'CEM', 0._R8)
     cond = [1._R8, 0._R8, 0._R8, 0._R8, 320._R8, 1._R8/(RHO*PI*D0**3/6._R8)]
     gas  = [RHOG, 6._R8, 0._R8, 0._R8, 800._R8]
-    call cell_surface(cond, gas, RG, GAM, KG, MUG, mat, 6, rho_mat, rp, re, ma, pr, nu, tsd, tb, boil)
-    call p2t_surface(cond(5), rho_mat, rp, re, nu, 6._R8, gas, RG, GAM, KG, MUG, mat, tsd, stat)
+    call cell_surface(cond, gas, RG, GAM, KG, MUG, xgas, mat, 6, rho_mat, rp, re, ma, pr, nu, tsd, tb, boil)
+    call p2t_surface(cond(5), rho_mat, rp, re, nu, 6._R8, gas, RG, GAM, KG, MUG, xgas, mat, tsd, stat)
     call sources(mat, cond, gas, s, ts, 'L16', ok)
     write(*,'(A,I0,A,ES12.4)') '   L16: stat ', stat, ' Ts ', ts
     call check(stat == 0 .and. ieee_is_nan(tsd), "L16 mu-liq 0: p2t_surface's stat 0 and Ts NaN", ok)
@@ -564,7 +566,7 @@ contains
     logical  :: boil, ok1
     integer  :: stat
     ok1 = .true.
-    call cell_surface(cond, gas, RG, GAM, KG, MUG, mat, 6, rho_mat, rp, re, ma, pr, nu, tsd, tb, boil)
+    call cell_surface(cond, gas, RG, GAM, KG, MUG, xgas, mat, 6, rho_mat, rp, re, ma, pr, nu, tsd, tb, boil)
     call sources_quiet(mat, cond, gas, s, ts, ok1)
     if (.not. ok1) ok = .false.
     cnt(1) = cnt(1) + 1
@@ -572,7 +574,7 @@ contains
     if (boil) then
       cnt(4) = cnt(4) + 1
     else
-      call p2t_surface(cond(5), rho_mat, rp, re, nu, norm2(gas(2:4) - cond(2:4)), gas, RG, GAM, KG, MUG, mat, tsd, stat)
+      call p2t_surface(cond(5), rho_mat, rp, re, nu, norm2(gas(2:4) - cond(2:4)), gas, RG, GAM, KG, MUG, xgas, mat, tsd, stat)
       if (stat == 0) cnt(3) = cnt(3) + 1
     endif
   end subroutine grid_point
@@ -590,8 +592,8 @@ contains
     real(R8) :: tau, rho_mat, rp_, re_, ma_, pr_, nu_, tsc, tb_
     logical  :: boil_
     tau = 0._R8
-    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, s, mat, 6, heat, ts)
-    call cell_surface(cond, gas, RG, GAM, KG, MUG, mat, 6, rho_mat, rp_, re_, ma_, pr_, nu_, tsc, tb_, boil_)
+    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, xgas, s, mat, 6, heat, ts)
+    call cell_surface(cond, gas, RG, GAM, KG, MUG, xgas, mat, 6, rho_mat, rp_, re_, ma_, pr_, nu_, tsc, tb_, boil_)
     if (.not. (tsc == ts .or. (ieee_is_nan(tsc) .and. ieee_is_nan(ts)))) then
       write(*,'(A)') "   FAIL L6: cell_surface's Ts is not the source's"
       ok = .false.

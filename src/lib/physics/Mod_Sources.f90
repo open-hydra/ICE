@@ -55,6 +55,7 @@ contains
                               grid%blk(b)%gas_phase%gam(i,j,k),          &
                               grid%blk(b)%gas_phase%k(i,j,k),            &
                               grid%blk(b)%gas_phase%mu(i,j,k),           &
+                              grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),  &
                               grid%blk(b)%cond_phase(p)%source(:,i,j,k), &
                               obj_condensed(mat_of(p)), nbase(p),        &
                               gas_heat=grid%blk(b)%cond_phase(p)%heat(i,j,k), &
@@ -109,6 +110,7 @@ contains
                                 grid%blk(b)%gas_phase%gam(i,j,k),          &
                                 grid%blk(b)%gas_phase%k(i,j,k),            &
                                 grid%blk(b)%gas_phase%mu(i,j,k),           &
+                                grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),  &
                                 grid%blk(b)%cond_phase(p)%source(:,i,j,k), &
                                 obj_condensed(mat_of(p)), nbase(p),        &
                                 gas_heat=grid%blk(b)%cond_phase(p)%heat(i,j,k), &
@@ -166,6 +168,7 @@ contains
                               grid%blk(b)%gas_phase%gam(i,j,k),                &
                               grid%blk(b)%gas_phase%k(i,j,k),                  &
                               grid%blk(b)%gas_phase%mu(i,j,k),                 &
+                              grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),        &
                               s, obj_condensed(mat_of(p)), nbase(p), gas_heat=gh, burnt=bt)
         if (bt > 0._R8) grid%blk(b)%cond_phase(p)%dt(i,j,k) = &
           min(grid%blk(b)%cond_phase(p)%dt(i,j,k), burn_dt_factor*grid%blk(b)%cond_phase(p)%prim(1,i,j,k)/bt)
@@ -220,6 +223,7 @@ contains
                               grid%blk(b)%gas_phase%gam(i,j,k),          &
                               grid%blk(b)%gas_phase%k(i,j,k),            &
                               grid%blk(b)%gas_phase%mu(i,j,k),           &
+                              grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),  &
                               s, obj_condensed(mat_of(p)), nbase(p), gas_heat=gh, burnt=bt)
       enddo ; enddo ; enddo
       !$OMP END DO nowait
@@ -287,7 +291,8 @@ contains
           T   = c%prim(nb_-1,i,j,k)
           rg  = g%prim(1,i,j,k)
           cvg = g%R(i,j,k)/(g%gam(i,j,k) - 1._R8)
-          call cell_surface(c%prim(:,i,j,k), g%prim(:,i,j,k), g%R(i,j,k), g%gam(i,j,k), g%k(i,j,k), g%mu(i,j,k), mat, &
+          call cell_surface(c%prim(:,i,j,k), g%prim(:,i,j,k), g%R(i,j,k), g%gam(i,j,k), g%k(i,j,k), g%mu(i,j,k), &
+                            g%x(mat_of(p),i,j,k), mat, &
                             nb_, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, boiling)
           ! the slip
           v = 1._R8/drag_time(drag(Re, Ma, g%gam(i,j,k), Ts/g%prim(5,i,j,k), obj_time_scheme%dragSelect), rho_mat, Rp, &
@@ -356,7 +361,8 @@ contains
   !> The kinematics and the surface of a cell's drops, the only place they are formed: the source takes them, and
   !> so does the probe of the surface temperature. Ts is the mean temperature without P2T and below the boiling
   !> regime (boiling, at the boiling temperature TB).
-  subroutine cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, nb, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, &
+  subroutine cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, nb, rho_mat, Rp, Re, Ma, Pr, &
+                          Nu, Ts, &
                           TB, boiling)
     use ICE_Parameters_m, only: pi, I4
     use ICE_Config_Types_m, only: condensed_phase_t, obj_time_scheme
@@ -368,6 +374,7 @@ contains
     implicit none
     real(kind=R8), dimension(:), intent(in)  :: cond_prim, gas_prim
     real(kind=R8),               intent(in)  :: gas_R, gas_gam, gas_k, gas_mu
+    real(kind=R8),               intent(in)  :: gas_x   !> the material's fraction in the gas (set_gas_fraction)
     type(condensed_phase_t),     intent(in)  :: mat
     integer(kind=I4),            intent(in)  :: nb
     real(kind=R8),               intent(out) :: rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB
@@ -398,7 +405,8 @@ contains
     Nu = heat(Re,Pr,Ma,obj_time_scheme%heatSelect)
 
     !> Surface temperature
-    call drop_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, n, rho_mat, Rp, Re, Nu, Ts, TB, boiling)
+    call drop_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, n, rho_mat, Rp, Re, Nu, Ts, TB, &
+                      boiling)
 
   end subroutine cell_surface
 
@@ -591,18 +599,22 @@ contains
 
   !> The source of one cell. gas_heat is the heat the gas receives that the source does not carry [W/m^3]: the heat of
   !> reaction of a burning material (combustion = direct), 0 otherwise; the gas takes -source plus gas_heat.
-  subroutine compute_source_ (cond_prim, cond_tau, gas_prim, gas_R, gas_gam, gas_k, gas_mu, source, mat, nb, gas_heat, &
+  subroutine compute_source_ (cond_prim, cond_tau, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, source, mat, nb, &
+                              gas_heat, &
                               Ts_out, burnt)
     use ICE_Parameters_m, only: pi, sigma_SB, I4
     use ICE_Config_Types_m, only: condensed_phase_t, obj_time_scheme, COMB_DIRECT, COMB_BECKSTEAD
     use ICE_Lib_Model
     use ICE_Lib_Drag
-    use ICE_Lib_Evaporation, only: evaporation, blowingFactor, zgrBoiling, burnRate, becksteadRate, nep, iLv, icpv
+    use ICE_Lib_Evaporation, only: evaporation, blowingFactor, zgrBoiling, burnRate, becksteadRate, nep, iLv, icpv, iYinf
     use ICE_Lib_Properties, only: mat_psat, mat_lv, mat_cpv, mat_emiss, mat_e, mat_cp_const, mat_kl
     implicit none
     real(kind=R8), dimension(:), intent(in)    :: cond_prim, gas_prim
     real(kind=R8),               intent(inout) :: cond_tau
     real(kind=R8),               intent(in)    :: gas_R, gas_gam, gas_k, gas_mu
+    !> the material's fraction in the gas around the drops (set_gas_fraction): the vapour mass fraction of an evaporating
+    !> material, the effective oxidiser mole fraction of a Beckstead one
+    real(kind=R8),               intent(in)    :: gas_x
     real(kind=R8), dimension(:), intent(inout) :: source
     type(condensed_phase_t),     intent(in)    :: mat
     integer(kind=I4),            intent(in)    :: nb
@@ -623,8 +635,8 @@ contains
     ng = size(gas_prim)
 
     !> Density, radius, Re, Ma, Pr, Nu, the surface temperature Ts and the boiling regime
-    call cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, n, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, &
-                      TB, boiling)
+    call cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, n, rho_mat, Rp, Re, Ma, Pr, Nu, &
+                      Ts, TB, boiling)
 
     !> Temperature ratio
     Tr = Ts/gas_prim(5)
@@ -644,6 +656,7 @@ contains
     !  column in the property table replaces the Clausius-Clapeyron curve, and Lv and Cpv
     !  columns replace the INI values at the surface temperature.
     ep = mat%ep
+    if (mat%evapSelect > 0) ep(iYinf) = gas_x
     if (mat%use_lv)  ep(iLv)  = mat_lv(mat, Ts)
     if (mat%use_cpv) ep(icpv) = mat_cpv(mat, Ts)
     if (boiling) then
@@ -723,7 +736,7 @@ contains
       !  sink, so the closure's is cancelled; beta-part of the heat of reaction heats the drop, and the gas, which
       !  receives the whole of it, pays that share through the drop's energy.
       if (cond_prim(n-1) >= mat%Tign .and. 2._R8*Rp > mat%dRes) then
-        mdot     = becksteadRate(2._R8*Rp, rho_mat, mat%Kburn, mat%nBurn, mat%Xeff)
+        mdot     = becksteadRate(2._R8*Rp, rho_mat, mat%Kburn, mat%nBurn, gas_x)
         force(1) = mdot*cond_prim(n)
         force(5) = force(5) + force(1)*(mat_lv(mat, cond_prim(n-1)) + mat%betaPart*mat%qComb)
         Qburn    = force(1)*mat%qComb
