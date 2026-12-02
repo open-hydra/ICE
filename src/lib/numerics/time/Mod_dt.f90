@@ -129,6 +129,7 @@ contains
   !> holder's state; on a parallelepiped cut nowhere it is compute_dt_'s rule. Then the cfl factor, the ramp and the
   !> ceilings as compute_dt, for both members. A retired cell takes no step (dt 0) and does not bound the others.
   !> Orphaned: every thread of compute_dt's region calls it, its loops are shared.
+  !> The rate's sum is unit_rate's with prim (bound_empty_dt's): the two loops change together.
   subroutine cut_dt (p, cfl, cfl_rampa_iter, dt_max, tau_limit, tau_factor, grid, dtmin)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use ICE_Global_m
@@ -215,6 +216,7 @@ contains
   !> members left out) and over their pieces of |S_f| times a speed along n_f, the sum cut_dt takes: with prim,
   !> |u . n_f| + a(n_f) of that state; with umax, sum_c umax_c |n_f,c|, which bounds |u . n_f| for every velocity
   !> whose components are at most umax_c in magnitude. 2 V over it is the unit's step at cfl 1 (bound_empty_dt).
+  !> The loop is cut_dt's rate loop: the two change together.
   real(kind=R8) function unit_rate (grid, u, prim, umax) result(rate)
     use ICE_Global_m,         only: ndir
     use ICE_Advanced_Types_m, only: ICE_domain_type
