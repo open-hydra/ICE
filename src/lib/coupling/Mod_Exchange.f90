@@ -449,20 +449,22 @@ contains
     use ICE_Advanced_Types_m, only: ICE_domain_type
     use ICE_Global_m,         only: ngroups
     type(ICE_domain_type), intent(inout) :: grid
-    integer(I4) :: p, g, h(4), m(4)
+    integer(I4) :: p, g, hb, hi, hj, hk, mb, mi, mj, mk
     real(R8)    :: w
 
     if (.not. allocated(grid%cut)) return
     do p = 1, ngroups
       do g = 1, grid%cut%ngroup
-        h = grid%cut%grp_hold(:,g)
-        m = grid%cut%grp_mate(:,g)
-        w = grid%blk(m(1))%vol(m(2),m(3),m(4))/grid%cut%grp_vol(g)
-        call fold1(grid%blk(h(1))%cond_phase(p)%source(:,h(2),h(3),h(4)), grid%blk(m(1))%cond_phase(p)%source(:,m(2),m(3),m(4)))
-        call fold0(grid%blk(h(1))%cond_phase(p)%heat(h(2),h(3),h(4)), grid%blk(m(1))%cond_phase(p)%heat(m(2),m(3),m(4)))
-        if (allocated(grid%blk(h(1))%cond_phase(p)%gen_rate)) &
-          call fold1(grid%blk(h(1))%cond_phase(p)%gen_rate(:,h(2),h(3),h(4)), &
-                     grid%blk(m(1))%cond_phase(p)%gen_rate(:,m(2),m(3),m(4)))
+        hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+        hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+        mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+        mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+        w = grid%blk(mb)%vol(mi,mj,mk)/grid%cut%grp_vol(g)
+        call fold1(grid%blk(hb)%cond_phase(p)%source(:,hi,hj,hk), grid%blk(mb)%cond_phase(p)%source(:,mi,mj,mk))
+        call fold0(grid%blk(hb)%cond_phase(p)%heat(hi,hj,hk), grid%blk(mb)%cond_phase(p)%heat(mi,mj,mk))
+        if (allocated(grid%blk(hb)%cond_phase(p)%gen_rate)) &
+          call fold1(grid%blk(hb)%cond_phase(p)%gen_rate(:,hi,hj,hk), &
+                     grid%blk(mb)%cond_phase(p)%gen_rate(:,mi,mj,mk))
       enddo
     enddo
 

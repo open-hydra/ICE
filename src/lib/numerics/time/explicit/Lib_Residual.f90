@@ -169,26 +169,28 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p, nf
-    integer(kind=I4) :: g, r, nc, h(4), m(4)
+    integer(kind=I4) :: g, r, nc, hb, hi, hj, hk, mb, mi, mj, mk
     real(kind=R8)    :: res(ncond_max)
 
     nc = ncond(p)
-    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(g, h, m, res) SCHEDULE(DYNAMIC, 16)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(g, hb, hi, hj, hk, mb, mi, mj, mk, res) SCHEDULE(DYNAMIC, 16)
     do g = 1, grid%cut%ngroup
-      h = grid%cut%grp_hold(:,g)
-      m = grid%cut%grp_mate(:,g)
-      res(1:nc) = ((grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) + &
-                    grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)))/grid%cut%grp_vol(g) + &
-                   grid%blk(h(1))%cond_phase(p)%source(1:nc,h(2),h(3),h(4))) * grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4))
+      hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+      hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+      mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+      mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+      res(1:nc) = ((grid%blk(hb)%cond_phase(p)%residual(1:nc,hi,hj,hk) + &
+                    grid%blk(mb)%cond_phase(p)%residual(1:nc,mi,mj,mk))/grid%cut%grp_vol(g) + &
+                   grid%blk(hb)%cond_phase(p)%source(1:nc,hi,hj,hk)) * grid%blk(hb)%cond_phase(p)%dt(hi,hj,hk)
       if (nf > 0) res(frozen(1:nf,p)) = 0._R8
-      grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) = res(1:nc)
-      grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)) = res(1:nc)
+      grid%blk(hb)%cond_phase(p)%residual(1:nc,hi,hj,hk) = res(1:nc)
+      grid%blk(mb)%cond_phase(p)%residual(1:nc,mi,mj,mk) = res(1:nc)
     enddo
     !$OMP END PARALLEL DO
-    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(r, h) SCHEDULE(DYNAMIC, 16)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(r, hb, hi, hj, hk) SCHEDULE(DYNAMIC, 16)
     do r = 1, grid%cut%nret
-      h = grid%cut%ret(:,r)
-      grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) = 0._R8
+      hb = grid%cut%ret(1,r) ; hi = grid%cut%ret(2,r) ; hj = grid%cut%ret(3,r) ; hk = grid%cut%ret(4,r)
+      grid%blk(hb)%cond_phase(p)%residual(1:nc,hi,hj,hk) = 0._R8
     enddo
     !$OMP END PARALLEL DO
 
@@ -268,7 +270,7 @@ contains
     !> Each group's members gain the holder's imports (a coupler writes the group's through its holder) and the
     !> members' births_gen weighted by their volumes, per unit volume of the group, times the holder's dt
     subroutine add_groups()
-      integer(kind=I4) :: g, h(4), m(4), ien, inum, nc
+      integer(kind=I4) :: g, hb, hi, hj, hk, mb, mi, mj, mk, ien, inum, nc
       real(kind=R8)    :: dt, add(ncond_max), bg(6), vh, vm
       logical          :: ext, gen
 
@@ -276,28 +278,30 @@ contains
       ien  = nbase(p) - 1
       inum = nbase(p)
       do g = 1, grid%cut%ngroup
-        h = grid%cut%grp_hold(:,g)
-        m = grid%cut%grp_mate(:,g)
-        ext = allocated(grid%blk(h(1))%cond_phase(p)%imports)
-        gen = allocated(grid%blk(h(1))%cond_phase(p)%births_gen)
+        hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+        hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+        mb = grid%cut%grp_mate(1,g) ; mi = grid%cut%grp_mate(2,g)
+        mj = grid%cut%grp_mate(3,g) ; mk = grid%cut%grp_mate(4,g)
+        ext = allocated(grid%blk(hb)%cond_phase(p)%imports)
+        gen = allocated(grid%blk(hb)%cond_phase(p)%births_gen)
         if (.not. (ext .or. gen)) cycle
-        dt  = grid%blk(h(1))%cond_phase(p)%dt(h(2),h(3),h(4))
+        dt  = grid%blk(hb)%cond_phase(p)%dt(hi,hj,hk)
         add = 0._R8
-        if (ext) add(1:nc) = grid%blk(h(1))%cond_phase(p)%imports(1:nc,h(2),h(3),h(4))*dt
+        if (ext) add(1:nc) = grid%blk(hb)%cond_phase(p)%imports(1:nc,hi,hj,hk)*dt
         if (gen) then
-          vh = grid%blk(h(1))%vol(h(2),h(3),h(4))
-          vm = grid%blk(m(1))%vol(m(2),m(3),m(4))
-          bg = (vh*grid%blk(h(1))%cond_phase(p)%births_gen(:,h(2),h(3),h(4)) + &
-                vm*grid%blk(m(1))%cond_phase(p)%births_gen(:,m(2),m(3),m(4)))/grid%cut%grp_vol(g)
+          vh = grid%blk(hb)%vol(hi,hj,hk)
+          vm = grid%blk(mb)%vol(mi,mj,mk)
+          bg = (vh*grid%blk(hb)%cond_phase(p)%births_gen(:,hi,hj,hk) + &
+                vm*grid%blk(mb)%cond_phase(p)%births_gen(:,mi,mj,mk))/grid%cut%grp_vol(g)
           add(1:4)  = add(1:4)  + bg(1:4)*dt
           add(ien)  = add(ien)  + bg(5)*dt
           add(inum) = add(inum) + bg(6)*dt
         endif
         if (nf > 0) add(frozen(1:nf,p)) = 0._R8
-        grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) = &
-          grid%blk(h(1))%cond_phase(p)%residual(1:nc,h(2),h(3),h(4)) + add(1:nc)
-        grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)) = &
-          grid%blk(m(1))%cond_phase(p)%residual(1:nc,m(2),m(3),m(4)) + add(1:nc)
+        grid%blk(hb)%cond_phase(p)%residual(1:nc,hi,hj,hk) = &
+          grid%blk(hb)%cond_phase(p)%residual(1:nc,hi,hj,hk) + add(1:nc)
+        grid%blk(mb)%cond_phase(p)%residual(1:nc,mi,mj,mk) = &
+          grid%blk(mb)%cond_phase(p)%residual(1:nc,mi,mj,mk) + add(1:nc)
       enddo
     end subroutine add_groups
 

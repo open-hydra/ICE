@@ -117,21 +117,21 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: q, nc, h(5), g(4)
+    integer(kind=I4) :: q, nc, hb, hi, hj, hk, gb, gi, gj, gk
     real(kind=R8)    :: area
 
     nc = ncond(p)
-    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, h, g, area) SCHEDULE(DYNAMIC, 64)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, hb, hi, hj, hk, gb, gi, gj, gk, area) SCHEDULE(DYNAMIC, 64)
     do q = 1, grid%cut%npiece
       area = norm2(grid%cut%pc_S(:,q))
       if (.not. area > 0._R8) then
         grid%cut%pc_F(1:nc,q) = 0._R8
         cycle
       end if
-      h = grid%cut%pc_h(:,q)
-      g = grid%cut%pc_g(:,q)
-      grid%cut%pc_F(1:nc,q) = riemann(grid%blk(h(1))%cond_phase(p)%prim(1:nc,h(2),h(3),h(4)), &
-                                      grid%blk(g(1))%cond_phase(p)%prim(1:nc,g(2),g(3),g(4)), &
+      hb = grid%cut%pc_h(1,q) ; hi = grid%cut%pc_h(2,q) ; hj = grid%cut%pc_h(3,q) ; hk = grid%cut%pc_h(4,q)
+      gb = grid%cut%pc_g(1,q) ; gi = grid%cut%pc_g(2,q) ; gj = grid%cut%pc_g(3,q) ; gk = grid%cut%pc_g(4,q)
+      grid%cut%pc_F(1:nc,q) = riemann(grid%blk(hb)%cond_phase(p)%prim(1:nc,hi,hj,hk), &
+                                      grid%blk(gb)%cond_phase(p)%prim(1:nc,gi,gj,gk), &
                                       grid%cut%pc_S(:,q)/area, obj_condensed(mat_of(p))) * area
     enddo
     !$OMP END PARALLEL DO
@@ -409,7 +409,7 @@ contains
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p
-    integer(kind=I4) :: b, i, j, k, n, nc, ni, nj, nk, c, r, m, nf, g, h(4), o(4)
+    integer(kind=I4) :: b, i, j, k, n, nc, ni, nj, nk, c, r, m, nf, g, hb, hi, hj, hk, ob, oi, oj, ok
     real(kind=R8)    :: F(ncond(p)), Ton, mb, zero(ncond(p)), empty(ncond(p)), empty1, sg(ncond(p))
     real(kind=R8), allocatable :: sink(:,:,:,:), frac(:,:,:)
     logical,       allocatable :: flag(:,:,:), redo(:,:,:)
@@ -454,10 +454,12 @@ contains
       if (allocated(grid%cut)) then
         do g = 1, grid%cut%ngroup
           if (grid%cut%grp_hold(1,g) /= b) cycle
-          h = grid%cut%grp_hold(:,g)
-          o = grid%cut%grp_mate(:,g)
-          frac(o(2),o(3),o(4)) = frac(h(2),h(3),h(4))
-          flag(o(2),o(3),o(4)) = flag(h(2),h(3),h(4))
+          hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+          hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+          ob = grid%cut%grp_mate(1,g) ; oi = grid%cut%grp_mate(2,g)
+          oj = grid%cut%grp_mate(3,g) ; ok = grid%cut%grp_mate(4,g)
+          frac(oi,oj,ok) = frac(hi,hj,hk)
+          flag(oi,oj,ok) = flag(hi,hj,hk)
         enddo
       end if
       if (.not. any(flag)) then
@@ -556,14 +558,16 @@ contains
       if (allocated(grid%cut)) then
         do g = 1, grid%cut%ngroup
           if (grid%cut%grp_hold(1,g) /= b) cycle
-          h = grid%cut%grp_hold(:,g)
-          o = grid%cut%grp_mate(:,g)
-          if (.not. flag(h(2),h(3),h(4))) cycle
-          sg = (sink(:,h(2),h(3),h(4)) + sink(:,o(2),o(3),o(4)))/grid%cut%grp_vol(g)
-          grid%blk(b)%cond_phase(p)%source(1:nc,h(2),h(3),h(4)) = grid%blk(b)%cond_phase(p)%source(1:nc,h(2),h(3),h(4)) + sg
-          grid%blk(b)%cond_phase(p)%source(1:nc,o(2),o(3),o(4)) = grid%blk(b)%cond_phase(p)%source(1:nc,o(2),o(3),o(4)) + sg
-          grid%blk(b)%cond_phase(p)%burn(h(2),h(3),h(4)) = grid%blk(b)%cond_phase(p)%burn(h(2),h(3),h(4)) - sg(1)
-          grid%blk(b)%cond_phase(p)%burn(o(2),o(3),o(4)) = grid%blk(b)%cond_phase(p)%burn(o(2),o(3),o(4)) - sg(1)
+          hb = grid%cut%grp_hold(1,g) ; hi = grid%cut%grp_hold(2,g)
+          hj = grid%cut%grp_hold(3,g) ; hk = grid%cut%grp_hold(4,g)
+          ob = grid%cut%grp_mate(1,g) ; oi = grid%cut%grp_mate(2,g)
+          oj = grid%cut%grp_mate(3,g) ; ok = grid%cut%grp_mate(4,g)
+          if (.not. flag(hi,hj,hk)) cycle
+          sg = (sink(:,hi,hj,hk) + sink(:,oi,oj,ok))/grid%cut%grp_vol(g)
+          grid%blk(b)%cond_phase(p)%source(1:nc,hi,hj,hk) = grid%blk(b)%cond_phase(p)%source(1:nc,hi,hj,hk) + sg
+          grid%blk(b)%cond_phase(p)%source(1:nc,oi,oj,ok) = grid%blk(b)%cond_phase(p)%source(1:nc,oi,oj,ok) + sg
+          grid%blk(b)%cond_phase(p)%burn(hi,hj,hk) = grid%blk(b)%cond_phase(p)%burn(hi,hj,hk) - sg(1)
+          grid%blk(b)%cond_phase(p)%burn(oi,oj,ok) = grid%blk(b)%cond_phase(p)%burn(oi,oj,ok) - sg(1)
         enddo
       end if
       deallocate(flag, frac, sink, redo)
