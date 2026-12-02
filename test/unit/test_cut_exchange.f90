@@ -50,12 +50,14 @@
 !>      members left out) and its pieces, of sum_c umax_c |S_c|, umax the family's largest speed (to 1e-14), below 1;
 !>      the occupied cells and the retired ones as they were. Time-accurate: the global step the smaller of the two
 !>      units' cfl times 2 V over the sum of |u.S| at the source's velocity (to 1e-14)
-!>   S7 the steady burn-out of a group, one cell, through compute_residual: from S3's state divert_burnout,
-!>      gen_accumulate, compute_residual, gen_birth and add_births of the generation family, fold_groups. On a group
-!>      whose holder is the smaller member and on one whose holder is the larger: the mass the group loses through its
-!>      residual's source (the holder's residual change less the members' face fluxes, over dt, times the group's
-!>      volume) is what the coupler reads as burnt (- source times cell_volume, to 1e-13); nu-gen times it is what the
-!>      generation family's group gains and what exchange_rate reports generated (to 1e-13)
+!>   S7 the steady burn-out of a group, one cell, through compute_residual: from S3's state the pieces' fluxes into the
+!>      cut cells (piece_fluxes, piece_cells, as compute_bound), divert_burnout, gen_accumulate, compute_residual,
+!>      gen_birth and add_births of the generation family, fold_groups. On a group with pieces whose holder is the
+!>      smaller member and on one whose holder is the larger: the group's fluxes after the burn-out the sum of its
+!>      pieces' fluxes (every face of G about it diverted at f = 1, the pieces carried, to 1e-13); the mass the group
+!>      loses through its residual's source (the holder's residual change less the members' fluxes, over dt, times the
+!>      group's volume) is what the coupler reads as burnt (- source times cell_volume, to 1e-13); nu-gen times it is
+!>      what the generation family's group gains and what exchange_rate reports generated (to 1e-13)
 !> Legs, each its own run of this program with the leg as its argument, on MK-box: add_birth, add_birth_rate,
 !> add_absorption_rate and add_removal_rate at a group's other member and at a retired cell: exit status not 0 and the
 !> line of the stop, its block the block's index.
@@ -71,12 +73,12 @@ program test_cut_exchange
   use ICE_IO_BC,             only: Setup_BC
   use ICE_IO_Cut,            only: Setup_Cut
   use ICE_Lib_Model,         only: assign_all, model_prim_2_cons
-  use ICE_Lib_Residual,      only: add_births, compute_residual
+  use ICE_Lib_Residual,      only: add_births, compute_residual, zero_residual
   use ICE_Lib_Newstate,      only: state_copy, state_update
   use ICE_Mod_Sources,       only: gen_birth, burnout_switch, compute_source, compute_source_, gen_accumulate, &
                                    bound_burn_dt
   use ICE_Mod_dt,            only: compute_dt, bound_empty_dt, group_dt_min
-  use ICE_Mod_BC_Fluxes,     only: divert_save, divert_burnout
+  use ICE_Mod_BC_Fluxes,     only: divert_save, divert_burnout, piece_fluxes, piece_cells
   use ICE_Lib_Riemann,       only: assign_riemann
   use ICE_Lib_Limiters,      only: assign_limiter
   use ICE_Lib_Drag,          only: assign_drag
@@ -1033,8 +1035,8 @@ contains
     type(ICE_domain_type), target :: grid
     type(condensed_phase_t) :: keep
     type(exchange_t) :: x
-    real(R8) :: q(6), vh, vm, vg, rsum(2), loss, burnt, gen, genx, dt1, dt2, worst
-    integer  :: g, h(4), m(4), e, sel(2)
+    real(R8) :: q(6), vh, vm, vg, rsum(2), pcs(2), loss, burnt, gen, genx, dt1, dt2, worst, wpc
+    integer  :: g, h(4), m(4), e, sel(2), npc(2)
     character(len=24), parameter :: what(2) = ['the holder the smaller', 'the holder the larger ']
 
     keep = obj_condensed(1)
@@ -1049,30 +1051,44 @@ contains
     call assign_all(1)
     call assign_limiter('IORD')
     call assign_riemann('Saurel', .false.)
-    ! a group whose holder is the smaller member, and one whose holder is the larger
+    ! a group whose holder is the smaller member, and one whose holder is the larger, each with pieces on a member
     sel = 0
     do g = 1, grid%cut%ngroup
       h = grid%cut%grp_hold(:, g)
       m = grid%cut%grp_mate(:, g)
       vh = grid%blk(h(1))%vol(h(2), h(3), h(4))
       vm = grid%blk(m(1))%vol(m(2), m(3), m(4))
+      if (group_pieces(grid, g) == 0) cycle
       if (vh < vm .and. sel(1) == 0) sel(1) = g
       if (vh > vm .and. sel(2) == 0) sel(2) = g
     enddo
-    call check(all(sel > 0), 'S7 MK-box has a group whose holder is the smaller member (group '//trim(i2s(sel(1)))// &
-               ') and one whose holder is the larger (group '//trim(i2s(sel(2)))//')')
+    call check(all(sel > 0), 'S7 MK-box has a group with pieces whose holder is the smaller member (group '// &
+               trim(i2s(sel(1)))//') and one whose holder is the larger (group '//trim(i2s(sel(2)))//')')
     if (any(sel == 0)) return
+    ! the stage's boundary part on a cut mesh: the pieces' fluxes into the cut cells (compute_bound), then the burn-out
     call compute_ghost(grid, 1)
+    call zero_residual(grid, 1)
+    call piece_fluxes(grid, 1)
+    call piece_cells(grid, 1)
+    do e = 1, 2
+      npc(e) = group_pieces(grid, sel(e), pcs(e))
+    enddo
     call divert_save(grid, 1)
     call divert_burnout(grid, 1)
     call gen_accumulate(grid, 1, 1)
-    ! the members' face fluxes, before compute_residual
+    ! the members' fluxes, before compute_residual: at f = 1 every face of G inside the group's cells carries nothing
+    ! but the face between the two members (its flux in one, out of the other), so the pieces' fluxes alone
+    wpc = 0._R8
     do e = 1, 2
       h = grid%cut%grp_hold(:, sel(e))
       m = grid%cut%grp_mate(:, sel(e))
       rsum(e) = grid%blk(h(1))%cond_phase(1)%residual(1, h(2), h(3), h(4)) + &
                 grid%blk(m(1))%cond_phase(1)%residual(1, m(2), m(3), m(4))
+      wpc = max(wpc, abs(rsum(e) - pcs(e))/abs(pcs(e)))
     enddo
+    call check(all(pcs /= 0._R8) .and. wpc <= 1.e-13_R8, 'S7 the two groups'' fluxes after the burn-out the sums of '// &
+               'their pieces'' fluxes ('//trim(i2s(npc(1)))//' and '//trim(i2s(npc(2)))//' pieces, '//e3(pcs(1))// &
+               ' and '//e3(pcs(2))//' kg/s, off by '//e3(wpc)//')')
     call compute_residual(grid, 1)
     call gen_birth(grid)
     call add_births(grid, 2)
@@ -1104,6 +1120,24 @@ contains
     enddo
     obj_condensed(1) = keep
   end subroutine group_burnout
+
+  !> The number of pieces of group g's members, and the sum of their mass fluxes (pc_F, after piece_fluxes)
+  integer function group_pieces(grid, g, flux)
+    type(ICE_domain_type), intent(in)  :: grid
+    integer,               intent(in)  :: g
+    real(R8), optional,    intent(out) :: flux
+    integer :: e, q, r
+    group_pieces = 0
+    if (present(flux)) flux = 0._R8
+    do e = 1, grid%cut%unit_n(g)
+      q = grid%cut%unit_q(e, g)
+      if (q == 0) cycle
+      do r = grid%cut%cell_first(q), grid%cut%cell_first(q + 1) - 1
+        group_pieces = group_pieces + 1
+        if (present(flux)) flux = flux + grid%cut%pc_F(1, grid%cut%cell_pc(r))
+      enddo
+    enddo
+  end function group_pieces
 
 
   !> Over the cells cs(:, 1:n) of one unit (a group's two members or a lone cut cell): the sum, over their faces along
