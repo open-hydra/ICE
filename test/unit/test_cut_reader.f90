@@ -2,8 +2,9 @@
 !> in closed form as ATLAS's BCB writes them (G, the cut block, block 1; H, the owner, block 2). Each pair is read
 !> through Setup_BC and Setup_Cut on its mesh (setup_metrics on the nodes of its unit/mesh.txt), and what is stored is
 !> held against its unit/expect.txt, which the generator writes in another layout than the cut file's:
-!>   S1 the classes, the holders and other members of the groups, the group volumes; the open volume of every cut cell
-!>      in place of its volume, every other volume as it was
+!>   S1 the classes, the holders and other members of the groups, the group volumes (the sum of the members' volumes
+!>      as ICE holds them, bit for bit, the file's within 1e-9 of it); the open volume of every cut cell in place of its
+!>      volume, every other volume as it was
 !>   S2 the positions: open centroids, group centroids, the positions of the retired cells (to 2 ulp)
 !>   S3 the listed faces: area and normal of their open part (to 2 ulp; a closed face: area 0, its normal as it was);
 !>      every other face as it was
@@ -195,7 +196,12 @@ contains
           if (any(blk%cut_hold(:, c(2), c(3), c(4)) /= hold)) bad(1) = bad(1) + 1
           if (any(blk%cut_mate(:, c(2), c(3), c(4)) /= mate)) bad(1) = bad(1) + 1
           if (cls == 1 .and. blk%vol(c(2), c(3), c(4)) /= v) bad(1) = bad(1) + 1
-          if (cls /= 2 .and. blk%cut_vgrp(c(2), c(3), c(4)) /= vg) bad(1) = bad(1) + 1
+          if (any(mate /= 0)) then
+            w = blk%vol(c(2), c(3), c(4)) + blk%vol(mate(1), mate(2), mate(3))
+            if (blk%cut_vgrp(c(2), c(3), c(4)) /= w .or. .not. abs(vg/w - 1._R8) <= 1.e-9_R8) bad(1) = bad(1) + 1
+          elseif (cls /= 2 .and. blk%cut_vgrp(c(2), c(3), c(4)) /= vg) then
+            bad(1) = bad(1) + 1
+          endif
           if (any(abs(blk%cut_x(:, c(2), c(3), c(4)) - x) > 2*spacing(abs(x)))) bad(2) = bad(2) + 1
         end associate
       case ('F')

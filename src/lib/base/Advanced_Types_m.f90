@@ -154,7 +154,8 @@ module ICE_Advanced_Types_m
     integer,  dimension(:),   allocatable :: ret_first
     integer,  dimension(:,:), allocatable :: ret_d
     real(R8), dimension(:),   allocatable :: ret_w
-    ! The groups: the member that holds the group and the other one (b, i, j, k), and the group's volume
+    ! The groups: the member that holds the group and the other one (b, i, j, k), and the group's volume (the sum of
+    ! its members' vol)
     integer                               :: ngroup = 0
     integer,  dimension(:,:), allocatable :: grp_hold, grp_mate   ! (4, ngroup)
     real(R8), dimension(:),   allocatable :: grp_vol
