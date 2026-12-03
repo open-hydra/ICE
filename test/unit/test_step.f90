@@ -4,8 +4,8 @@
 !>   T2 next_step in a CFL ramp of 10 iterations: the step of the next iteration, 1/10 and then 4/10 of it, never 0
 !>   T3 next_step, twice: the same step, bit for bit; the state and the counters untouched
 !>   T4 next_step in a CFL ceiling (dt-max): the ceiling
-!>   T5 give_step: the step is kept for the next iteration; one that is zero, negative, infinite or NaN is refused and
-!>      keeps nothing; so is any step of a steady run
+!>   T5 give_step: next_step's step, or a shorter one, is kept for the next iteration; one that is longer, given before
+!>      next_step, zero, negative, infinite or NaN is refused and keeps nothing; so is any step of a steady run
 !>   T6 gas_relaxation_step: two families in a cell, the gas at another speed and temperature (drag and heat = Stokes,
 !>      one family radiates), against the closed form of each rate: the slip's, 1/tau of the faster family plus the sum
 !>      of rho_p/(rho_g tau); the temperatures', h n/(rho_p c_p) of the faster plus the sum of h n/(rho_g c_v), with
@@ -82,8 +82,18 @@ program test_step
   call check(next_step(grid) == 1.e-9_R8, 'T4 next_step: dt-max')
 
   ! T5
-  call give_step(grid, 2.e-7_R8, why)
-  call check(len(why) == 0 .and. grid%dt_given == 2.e-7_R8, 'T5 give_step: the step is kept')
+  grid%dt_limit = 0._R8
+  call give_step(grid, 1.e-10_R8, why)
+  call check(index(why, 'has not given') > 0 .and. grid%dt_given == 0._R8, &
+             'T5 give_step: a step before next_step is refused')
+  dt = next_step(grid)
+  call give_step(grid, 2._R8*dt, why)
+  call check(index(why, 'longer than ICE') > 0 .and. grid%dt_given == 0._R8, &
+             'T5 give_step: a step longer than next_step''s is refused')
+  call give_step(grid, dt, why)
+  call check(len(why) == 0 .and. grid%dt_given == dt, 'T5 give_step: next_step''s step is kept')
+  call give_step(grid, dt/2, why)
+  call check(len(why) == 0 .and. grid%dt_given == dt/2, 'T5 give_step: a shorter step is kept')
   grid%dt_given = 0._R8
   bad = [0._R8, -1.e-7_R8, ieee_value(1._R8, ieee_positive_inf), ieee_value(1._R8, ieee_quiet_nan)]
   do i = 1, 4
@@ -92,7 +102,7 @@ program test_step
                'T5 give_step: a step that is not a positive finite number is refused')
   enddo
   obj_time_scheme%time_accurate = .false.
-  call give_step(grid, 2.e-7_R8, why)
+  call give_step(grid, dt/2, why)
   call check(index(why, 'steady run') > 0 .and. grid%dt_given == 0._R8, 'T5 give_step: a steady run refuses it')
 
   call relaxation()
@@ -126,6 +136,8 @@ contains
     g%blk(1)%gas_phase%prim(:,2,1,1) = [RG, 10._R8, 0._R8, 0._R8, TG]
     g%blk(1)%gas_phase%R = RGAS; g%blk(1)%gas_phase%gam = GAM
     g%blk(1)%gas_phase%mu = MU;  g%blk(1)%gas_phase%k = K
+    allocate(g%blk(1)%gas_phase%x(2,2,1,1))
+    g%blk(1)%gas_phase%x = 0._R8                                          ! no vapour of either material
     do f = 1, 2
       obj_condensed(f)%rho_al = RHO
       obj_condensed(f)%cs_al  = CP(f)

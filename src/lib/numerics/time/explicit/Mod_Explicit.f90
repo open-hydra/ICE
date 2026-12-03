@@ -94,6 +94,7 @@ contains
     if (grid%dt_given > 0._R8) then
       grid%dtglobal = grid%dt_given
       grid%dt_given = 0._R8
+      grid%dt_limit = 0._R8
     else
       call Compute_Step(grid)
     end if

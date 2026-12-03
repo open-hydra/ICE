@@ -113,8 +113,10 @@ if (len(why) > 0) error stop why
 ! one ICE step over dt, then the gas over the same dt with exchange_rate and take_removed
 ```
 
-Over the step, the gas then receives exactly what the drops lost. `give_step` refuses a step that is not a positive
-finite number, and any step in a steady run, where each cell has its own.
+Over the step, the gas then receives exactly what the drops lost. `give_step` refuses a step longer than the one
+`next_step` last returned, or given before `next_step` has been asked again since the last step: ICE would otherwise
+pass its own limits. It also refuses a step that is not a positive finite number, and any step in a steady run, where
+each cell has its own.
 
 `next_step` has the limits of any ICE step (`cfl`, `dt-max`, `tau-factor`) and one more. Each solver takes its step
 with the other's state held, so the step must also be short for the **gas** to relax to the drops. With a heavy load,

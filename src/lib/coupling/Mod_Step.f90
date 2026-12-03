@@ -31,15 +31,18 @@ contains
     domain%iter                  = domain%iter - 1
     obj_sim_param%iter_from_call = obj_sim_param%iter_from_call - 1
 
-    if (.not. (obj_sim_param%owcoupled .or. obj_sim_param%twcoupled)) return
-    call mpi_allreduce_min_r8(gas_relaxation_step(domain, obj_time_scheme%tau_factor), relax)
-    dt = min(dt, relax)
+    if (obj_sim_param%owcoupled .or. obj_sim_param%twcoupled) then
+      call mpi_allreduce_min_r8(gas_relaxation_step(domain, obj_time_scheme%tau_factor), relax)
+      dt = min(dt, relax)
+    end if
+    domain%dt_limit = dt
 
   end function next_step
 
 
   !> The next iteration of a time-accurate run takes the step dt [s]: next_step's, or a smaller one. It holds for that
-  !> iteration only. why is empty when the step is taken, else it says why it is not.
+  !> iteration only, and needs next_step asked since the last step: a longer step would pass ICE's limits. why is empty
+  !> when the step is taken, else it says why it is not.
   subroutine give_step(domain, dt, why)
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
     use ICE_Advanced_Types_m, only: ICE_domain_type
@@ -53,6 +56,10 @@ contains
       why = 'each cell of a steady run has its own step'
     elseif (.not. (dt > 0._R8 .and. ieee_is_finite(dt))) then
       why = 'the step is not a positive finite number'
+    elseif (domain%dt_limit <= 0._R8) then
+      why = 'next_step has not given the step ICE can take'
+    elseif (dt > domain%dt_limit) then
+      why = 'the step is longer than ICE can take (next_step)'
     else
       domain%dt_given = dt
     end if
