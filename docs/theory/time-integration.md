@@ -131,7 +131,7 @@ A direction with a single cell adds nothing to the step. Across it a cell has bo
 there is a velocity component that is odd across a mirror face, such as $w$ in a 2-D layer of thickness $\Delta z$,
 which decays as $dw/dt = -2a\,w/\Delta z$. No explicit scheme can follow that at the in-plane step, so where those faces
 mirror the flow ICE sets the component to zero and does not integrate it
-([Boundary Conditions](../user/boundary-conditions.md#directions-with-a-single-cell)).
+([Symmetry, Walls & Axisymmetry](../user/boundaries/symmetry-walls.md#directions-with-a-single-cell)).
 
 ### Time-accurate or steady
 
@@ -187,7 +187,7 @@ from fine to coarse during the solve, and it does not speed up convergence on th
 
 - While a coarse level runs, it writes its own files, `field-level<n>` and `residuals-level<n>`, with that level's
   grid, fields, time and iteration count.
-- A restart resumes on the level of the solution it reads ([Restarting](../user/using.md#restarting)). The solution
+- A restart resumes on the level of the solution it reads ([Restarting](../user/restart.md)). The solution
   file is written on the finest level, so a restart from it does not run the coarse levels again.
-- Each level is a complete grid with its own metrics, its own [boundary table](../user/numerics.md#grid-levels) and,
+- Each level is a complete grid with its own metrics, its own [boundary table](../user/advanced/grid-levels.md) and,
   under MPI, its own halo schedule. Block ownership is decided once on the fine grid and kept on every level.

@@ -1,7 +1,7 @@
 # Installation
 
 ICE builds a static library, `libICEL.a`, and two executables: `bin/ICE`, the solver,
-and `bin/DocGen`, which regenerates the [parameter reference](../user/registry.md)
+and `bin/DocGen`, which regenerates the [parameter reference](../user/reference/registry.md)
 from the source.
 
 ## Prerequisites

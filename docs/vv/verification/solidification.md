@@ -43,7 +43,7 @@ RK2 with $\Delta t = 10^{-5}$ s. The closed form is taken at the solution's own 
 | N4 | A mush ($T_m$, $f$ = 0.8, $\chi$ = 1) in a 3000 K gas | $f$ falls to 0 at 10.82 ms, then the liquid with $\chi = 0$ | $f$ $5\times10^{-14}$; liquid $7\times10^{-5}$ K |
 | N5 | N1 and N3 with IG and AG | The same numbers | the same |
 | N6 | N1 stopped on the plateau, restarted in place to 15 ms | The straight run's state | identical |
-| N7 | `A 1 solidification=on …` / `B 1` ($c_s$ = 1000) | Each material its own history; B's columns those of a run with B alone | identical |
+| N7 | `A 1` / `B 1` ($c_s$ = 1000), `solidification = on off` | Each material its own history; B's columns those of a run with B alone | identical |
 | N8 | N1 on a `Cp` column $c_l = 50 + 0.5\,T$ | The liquid on its exact $t(T)$, $t_n$ = 3.349 ms; $f_0$ = 0.477209; plateau and solid as N1 | liquid $1.2\times10^{-5}$ K; plateau $f$ $2.2\times10^{-4}$ (bound $5.1\times10^{-4}$); solid 0.18 and 0.068 K (bounds 0.53 and 0.21 K) |
 
 N8's liquid follows

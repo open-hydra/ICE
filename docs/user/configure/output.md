@@ -1,0 +1,92 @@
+# Output & Probes
+
+What ICE writes in `OUTPUT/`, and how often. The keys of the files are in `[ICE-IO]`.
+
+## Formats and frequencies
+
+In `[ICE-IO]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ic-format` | `tecplot ascii` | the format of the initial state and of the gas field: `tecplot ascii`, `tecplot binary`, `vtk ascii`, `vtk binary`, `vtk raw` |
+| `sol-format` | `tecplot ascii` | the format of the solution, also read back on restart |
+| `sol-diter`, `sol-dtime` | never | write the solution every that many iterations, or that much time |
+| `sol-overwrite` | `true` | one solution file, overwritten; `false` numbers each one |
+| `shell-diter` | 10 | print a progress line every that many iterations |
+| `res-diter` | 10 | append to the residual history every that many iterations |
+| `timers` | `false` | report the cost of each iteration, split into sources, fluxes, halo and collectives |
+
+[Probes](#probes) write single cells at their own frequency.
+
+## The solution files
+
+`ic-format` sets the format of the initial state, `sol-format` that of the solution.
+They are independent: a case can start from Tecplot ASCII and write VTK.
+
+| Value | Solution file |
+|---|---|
+| `tecplot ascii` | `OUTPUT/field.tec` |
+| `tecplot binary` | `OUTPUT/field.szplt`; needs a build with TecIO (`-DUSE_TECIO=ON`) |
+| `vtk ascii`, `vtk binary`, `vtk raw` | `OUTPUT/field.vtm`, with one `.vts` file per block in `OUTPUT/vtk/` |
+
+The file holds the node coordinates, then the variables of every family at the cell
+centres: `rho_p1`, `u_p1`, …, `n_p1`, then `rho_p2`, and so on (the list of each
+closure is in [Initial Conditions](../initial-conditions.md#variable-order)). The ASCII
+formats write 17 significant digits, so a value read back is the value written.
+
+`sol-diter` and `sol-dtime` set how often the solution is written. By default each
+write replaces the previous file; with `sol-overwrite = false` the files are numbered
+instead.
+
+The file also records the simulation time and the counters a restart needs. In
+steady-state mode the time is replaced by the iteration count, as a negative number.
+
+## The residual history
+
+`OUTPUT/residual-history.dat` gets a row every `res-diter` iterations, and one at
+the last iteration. A row holds:
+
+1. the global iteration;
+2. the time;
+3. to 7. the residuals of the density, the three velocity components and the
+   temperature: the L2 norm, over the cells, of their change in one iteration.
+
+With several families, five more columns follow for each family alone, so a row has
+$2 + 5\,(1 + n_f)$ values. `res-threshold` reads column 3, the density residual of the
+whole domain ([Stopping conditions](run-control.md#when-the-run-stops)).
+
+`shell-diter` sets how often the progress line is printed on screen.
+
+## Probes
+
+A probe writes the history of a few variables at one point to `OUTPUT/<name>.txt`.
+Name it in `[ICE-Probes]`, then give it a section of its own:
+
+```ini
+[ICE-Probes]
+probe1 = centreline
+
+[centreline]
+variables = rho_p1 u_p1 T_p1
+position  = 0.5 0.0 0.0
+dtime     = 1e-4
+```
+
+| Key | Meaning |
+|---|---|
+| `position` | Physical coordinates: the probe takes the cell whose centre is nearest, over every block |
+| `index-position` | `b i j k` instead: a block and the cell indices; a cell outside the mesh stops the run |
+| `diter` | A row every that many global iterations, on the finest grid level |
+| `dtime` | A row at the first step at or past each multiple of `dtime`, with the time in the first column |
+| `variables` | The names of the solution file, as many as you like |
+
+The variables of family `n` are those of the solution files: `rho_p<n>`, `u_p<n>`,
+`v_p<n>`, `w_p<n>`, `T_p<n>`, `n_p<n>`, the pressure `P_p<n>` of an IG family, the
+tensor `P11_p<n>` … `P33_p<n>` of an AG family, and `f_p<n>`, `chi_p<n>` of a
+solidifying family. The same names without the `p` (`rho_<n>`, `P11_<n>`) work too.
+`Ts_p<n>` gives the surface temperature of the drops, which differs from `T_p<n>` only
+with `liquid-conduction = P2T` or while `boiling = ZGR` boils. Any other name stops
+the run at setup.
+
+A new run replaces the probe files. A restart appends to them, and creates those of
+probes added since.

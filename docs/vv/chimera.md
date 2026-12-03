@@ -4,7 +4,7 @@ Verification of the chimera (overset) boundary condition, ATLAS code `102`. ATLA
 the donor cells that overlap each of the two ghost layers of a chimera face and writes
 their volume weights. ICE fills each ghost cell with the weighted blend of its donors,
 done in conservative variables, as MOSE does (see
-[Boundary Conditions](../user/boundary-conditions.md#chimera)).
+[Connections & Chimera](../user/boundaries/connections.md#chimera)).
 
 All checks use the [crossing-jets](crossing-jets.md) case with the IG closure, which runs
 without the shock detector, and compare against the same case solved on the original single

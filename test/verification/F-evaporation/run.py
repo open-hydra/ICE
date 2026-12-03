@@ -52,7 +52,7 @@ the Psat column that is exact for that L_v (Kirchhoff's law integrated through o
 atmosphere at the boiling temperature). The reference is part 2's system with the three
 columns read as written, so ICE must take L_v(T_p) in the latent sink and in the d-squared
 transfer number, and c_p,v(T_p) in the gas-side heat of ASM and TC. latent-heat and
-vapour-molar-mass are 0 in the INI, which leaves them to the table; left out, they must
+vapour-molar-mass are - in the INI, which leaves them to the table; left out, they must
 give the same run bit for bit.
 """
 import math
@@ -94,8 +94,8 @@ CS_PSAT = 1.0e16
 MODELS = ('d2-law', 'CEM', 'CEM-B', 'ASM', 'TC')
 
 VAPOUR = {'latent-heat': LV, 'vapour-molar-mass': MV, 'boiling-temperature': TBOIL,
-          'lewis-number': LE, 'vapour-mass-fraction': YINF, 'vapour-specific-heat': 0.0,
-          'evaporation-coefficient': ALPHAE}
+          'lewis-number': LE, 'vapour-specific-heat': 0.0,
+          'alpha-e': ALPHAE}
 
 # Part 6: the tolerances on T_p (of the initial gap) and on rho_p, ten times the largest error
 # measured over the three models (2.12e-11 and 1.79e-11, both the d2-law's)
@@ -358,7 +358,7 @@ def coupled(model, t_end, cs, blowing='none', interface='VLE', steps=40000, tp0=
 
 def run(name, model, t_end, dt_max, cs, blowing='none', interface='VLE', tp0=TP0, table=None, physics=None):
     """One ICE run; with table, the property table is written first and returned as sol['table'].
-    physics overrides [ICE-Physics] keys; a value None leaves the key out."""
+    physics overrides models and constants; a value None leaves the key out."""
     case = Case(WORK / name, nx=8, Lx=1.0)
     written = case.properties(**table) if table else None
     case.particles(rho=RHO_P0, u=0.0, v=0.0, w=0.0, T=tp0, n=NDENS)
@@ -541,7 +541,7 @@ def main():
     d2_bytes = None
     for model in ('d2-law', 'ASM', 'TC'):
         sol = try_run(rep, 'vap-%s' % model, model, t_end, dt_max, CS_L, table=table,
-                      physics={'latent-heat': 0.0, 'vapour-molar-mass': 0.0})
+                      physics={'latent-heat': '-', 'vapour-molar-mass': '-', 'vapour-specific-heat': None})
         if sol is None:
             continue
         col = sol['table']
@@ -556,14 +556,14 @@ def main():
         rep.check(eT <= TOL6_T, 'Lv, Cpv columns, %s: T_p to %.1e of the initial gap' % (model, eT))
         rep.check(eR <= TOL6_R, 'Lv, Cpv columns, %s: bulk density to %.1e' % (model, eR))
         if model == 'd2-law':
-            d2_bytes = (WORK / 'vap-d2-law' / 'OUTPUT' / 'part-field.tec').read_bytes()
+            d2_bytes = (WORK / 'vap-d2-law' / 'OUTPUT' / 'field.tec').read_bytes()
 
-    # latent-heat and vapour-molar-mass left out: the table owns them, as with 0
+    # latent-heat and vapour-molar-mass left out: the table owns them, as with -
     sol = try_run(rep, 'vap-d2-law-unset', 'd2-law', t_end, dt_max, CS_L, table=table,
-                  physics={'latent-heat': None, 'vapour-molar-mass': None})
+                  physics={'latent-heat': None, 'vapour-molar-mass': None, 'vapour-specific-heat': None})
     same = (sol is not None and d2_bytes is not None and
-            (WORK / 'vap-d2-law-unset' / 'OUTPUT' / 'part-field.tec').read_bytes() == d2_bytes)
-    rep.check(same, 'Lv, Cpv columns: latent-heat and vapour-molar-mass left out give the run with 0 bit for bit')
+            (WORK / 'vap-d2-law-unset' / 'OUTPUT' / 'field.tec').read_bytes() == d2_bytes)
+    rep.check(same, 'Lv, Cpv columns: latent-heat and vapour-molar-mass left out give the run with - bit for bit')
 
     rep.close(WORK)
 

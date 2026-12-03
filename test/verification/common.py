@@ -359,6 +359,27 @@ def table_lookup(table, key, T):
 
 
 
+# The constants of the materials, by the section of input.ini that holds them; every other key is a model
+CONSTANTS = {
+    'ICE-Phase': ('density', 'specific-heat', 'emissivity', 'latent-heat', 'k-liq', 'mu-liq'),
+    'ICE-Evaporation': ('vapour-molar-mass', 'vapour-specific-heat', 'boiling-temperature', 'Tboil',
+                        'boiling-pressure', 'lewis-number', 'alpha-e'),
+    'ICE-Combustion': ('q-comb', 'T-burn', 'K-burn', 'n-burn', 'beta-part', 'T-ign', 'd-stop',
+                       'd-burnout', 'd-gen'),
+    'ICE-Solidification': ('T-melt', 'h-fus', 'cp-solid', 'T-nuc'),
+}
+
+
+def material_sections(physics):
+    """{section: {key: value}} of models and constants given together: each constant in its own section, the
+    models in [ICE-Physics]."""
+    section = {key: name for name, keys in CONSTANTS.items() for key in keys}
+    out = {'ICE-Physics': {}}
+    for key, value in physics.items():
+        out.setdefault(section.get(key, 'ICE-Physics'), {})[key] = value
+    return out
+
+
 class Case(object):
 
     """A generated ICE case in a scratch directory."""
@@ -441,7 +462,7 @@ class Case(object):
                 fields[iv] = [scale[p - 1] * x for x in fields[iv]]
             values += fields
 
-        write_tec(self.dir / 'INPUT/part-ic.tec', names,
+        write_tec(self.dir / 'INPUT/ic.tec', names,
                   self.xn, self.yn, self.zn, values, zone='B1-CD')
 
     def families(self, *states):
@@ -458,17 +479,17 @@ class Case(object):
             for name in ('rp', 'up', 'vp', 'wp', 'Tp', 'np')
         ]
         fields = [self.cells(f) for state in states for f in state]
-        write_tec(self.dir / 'INPUT/part-ic.tec', names, self.xn, self.yn,
+        write_tec(self.dir / 'INPUT/ic.tec', names, self.xn, self.yn,
                   self.zn, fields, zone='B1-CD')
 
     def write_ic(self, names, fields):
-        """Write part-ic.tec for any closure layout."""
-        write_tec(self.dir / 'INPUT/part-ic.tec', names, self.xn, self.yn,
+        """Write ic.tec for any closure layout."""
+        write_tec(self.dir / 'INPUT/ic.tec', names, self.xn, self.yn,
                   self.zn, [self.cells(f) for f in fields], zone='B1-CD')
 
     def phase(self, *materials):
-        """Write part-phase.txt with one material/group line per material."""
-        (self.dir / 'INPUT/part-phase.txt').write_text(
+        """Write phase.txt with one material/group line per material."""
+        (self.dir / 'INPUT/phase.txt').write_text(
             '\n'.join(('condensed-dispersed phase',) + materials) + '\n')
 
     def gas(self, rho, u, v, w, T, R, gam, k, mu):
@@ -484,22 +505,22 @@ class Case(object):
                   [self.cells(f) for f in (rho, u, v, w, T, R, gam, k, mu, 0.0)], zone='B1-GAS')
 
     def boundaries(self, mode='extrapolation', inlets=None, code=402, mixture=True, g=0.0):
-        """Write part-bc.txt, optionally with one inlet payload per family, under the inlet code ``code``
+        """Write bc.txt, optionally with one inlet payload per family, under the inlet code ``code``
         (401: ``g`` the G of the cell)."""
-        write_bc(self.dir / 'INPUT/part-bc.txt', self.nx, self.ny, self.nz,
+        write_bc(self.dir / 'INPUT/bc.txt', self.nx, self.ny, self.nz,
                  mode, inlets, code, families=getattr(self, 'nfamilies', 1), mixture=mixture, g=g)
 
     def properties(self, Tmin, Tmax, cp, rho, **kw):
-        """Write part-properties.dat and mark the case as table-backed."""
+        """Write properties.dat and mark the case as table-backed."""
         self.has_table = True
         return write_properties(
-            self.dir / 'INPUT/part-properties.dat', Tmin, Tmax, cp, rho, **kw)
+            self.dir / 'INPUT/properties.dat', Tmin, Tmax, cp, rho, **kw)
 
     def properties_zones(self, Tmin, Tmax, zones, **kw):
-        """Write part-properties.dat with one zone per material."""
+        """Write properties.dat with one zone per material."""
         self.has_table = True
         return write_properties_zones(
-            self.dir / 'INPUT/part-properties.dat', Tmin, Tmax, zones, **kw)
+            self.dir / 'INPUT/properties.dat', Tmin, Tmax, zones, **kw)
 
     def ini(self, t_end=None, iters=1000000000, cfl=0.8, rk='RK2',
             drag='Stokes', heat='Stokes', reconstruction='MUSCL',
@@ -521,8 +542,7 @@ class Case(object):
             'drag': drag,
             'heat-transfer': heat,
             'density': rho_al,
-            'specific-heat': cs,
-            'emissivity': 0.0
+            'specific-heat': cs
         }
         if self.has_table:
             del phys['density'], phys['specific-heat']
@@ -541,7 +561,7 @@ class Case(object):
 
         write_ini(self.dir / 'input.ini', {
             **sections,
-            'ICE-Physics': phys,
+            **material_sections(phys),
             'ICE-IO': {
                 'ic-format': 'tecplot ascii',
                 'sol-format': 'tecplot ascii',
@@ -555,7 +575,7 @@ class Case(object):
 
         run_ice(self.dir, threads)
 
-        return read_solution(self.dir / 'OUTPUT/part-field.tec')
+        return read_solution(self.dir / 'OUTPUT/field.tec')
 
 
 

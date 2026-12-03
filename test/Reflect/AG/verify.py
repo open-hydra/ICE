@@ -15,10 +15,10 @@ def fail(why):
     print('%s  -->  FAIL (%s)' % (NAME, why)); sys.exit(1)
 
 try:
-    I, J, K, t, v = read_field(os.path.join(HERE, 'OUTPUT', 'part-field.tec'))
-    _, _, _, _, v0 = read_field(os.path.join(HERE, 'INPUT', 'part-ic.tec'))
+    I, J, K, t, v = read_field(os.path.join(HERE, 'OUTPUT', 'field.tec'))
+    _, _, _, _, v0 = read_field(os.path.join(HERE, 'INPUT', 'ic.tec'))
 except (OSError, StopIteration, ValueError) as e:
-    fail('no readable OUTPUT/part-field.tec: %s' % e)
+    fail('no readable OUTPUT/field.tec: %s' % e)
 if len(v) != 12 or len(v0) != 12:
     fail('expected the 12 AG variables, read %d and %d' % (len(v), len(v0)))
 if not all(np.isfinite(a).all() for a in v):

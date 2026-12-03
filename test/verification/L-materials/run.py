@@ -1,6 +1,6 @@
 """L. Several materials - each family on its own material, tokens, inlet records per family.
 
-INPUT/part-phase.txt names the materials, one line each, "<name> <groups> [key=value ...]",
+INPUT/phase.txt names the materials, one line each, "<name> <groups> [key=value ...]",
 and the families map onto them in that order (material-major). The property table gives
 one zone per material. Every leg below runs two or three MK families side by side in one
 case, so a family that reads another family's material, model or inlet is seen directly.
@@ -19,13 +19,13 @@ case, so a family that reads another family's material, model or inlet is seen d
        none): family A follows the CEM d-squared slope of case F (frozen T_p, cp 1e12),
        family B keeps rho_p and n to the last bit (the solution file prints 17 digits, which give the double back).
        L2b: the same case with evaporation = none
-       written out gives the same part-field.tec byte for byte. L2d: evaporation = CEM in
+       written out gives the same field.tec byte for byte. L2d: evaporation = CEM in
        the INI and "B 1 evaporation=none": A evaporates, B does not.
   L2c  the token alone: one material, "A 1 evaporation=CEM", no table and no INI model.
   L2e  control: one material, no token, evaporation = CEM in the INI.
   L2f  boiling temperature per material. "A 1 evaporation=CEM" / "B 1 evaporation=CEM", two
        zones of the same material, boiling-temperature = 373.15 403.15. L2g: the same values
-       under the alias Tboil give L2f's part-field.tec byte for byte. L2h: control, the two
+       under the alias Tboil give L2f's field.tec byte for byte. L2h: control, the two
        values swapped change it, so each value reaches its own material.
   L3   inlet records per family. One material, "A 2", an empty domain, code-402 inlets
        on face 1 (mass flux 0.01 kg/(s m^2), 10 m/s, 300 K) in ATLAS's order: the records
@@ -63,7 +63,7 @@ case, so a family that reads another family's material, model or inlet is seen d
        krho = 0.2 (field 1 0.25), G = rho_g U = 12 kg/(s m^2): the family takes 0.25 (rho_g U + G) through
        the face, so cell 1 holds rho_p/rho_g = 0.25 (1 + G/(rho_g U)) = 0.5 (0.25 without the G term).
   L6z  L6g in a gas at rest: the injection has no normal speed and G is not divided by it, so the run
-       ends with every density finite and gives the part-field.tec of the same record with G = 0 byte for
+       ends with every density finite and gives the field.tec of the same record with G = 0 byte for
        byte (G/0 gives an infinite ghost density, and ICE stops on the NaN it makes).
 
 Tolerances.
@@ -148,8 +148,8 @@ def as_output(x):
 
 
 def vector(*values):
-    """An [ICE-Physics] value per material."""
-    return ' '.join('%r' % v for v in values)
+    """A value of input.ini per material; a string ('-') as it is."""
+    return ' '.join(v if isinstance(v, str) else '%r' % v for v in values)
 
 
 # ---------------------------------------------------------------------------
@@ -172,8 +172,7 @@ def heating(rep, label, phase, zones, fam_mat):
     case.gas(rho=RHO_G1, u=0.0, v=0.0, w=0.0, T=TG1, R=R1, gam=GAM1, k=K1, mu=MU1)
     case.boundaries('extrapolation')
     case.phase(*phase)
-    physics = {'emissivity': vector(*[0.0] * len(zones))} if len(zones) > 1 else None
-    case.ini(t_end=t_end, drag='NoDrag', heat='Stokes', dt_max=dt_max, physics=physics,
+    case.ini(t_end=t_end, drag='NoDrag', heat='Stokes', dt_max=dt_max,
              closures=('MK',) * len(fam_mat))
     print('   %-3s phase %s, tau = %s s' % (label, ' / '.join(phase), ', '.join('%.6e' % t for t in taus)))
 
@@ -201,9 +200,9 @@ def evaporating(label, phase, zones=None, model=None, boiling=None, keys=None):
     """Case F's frozen-temperature cloud, one family per material line of phase.
 
     zones: the table (one per material), or None for the INI constants of one material.
-    model: [ICE-Physics] evaporation, or None to leave the key out.
+    model: [ICE-Physics] evaporation (one word, or one per material), or None to leave the key out.
     boiling: (key, values), the boiling temperature per material under that key, or None for case F's.
-    keys: {key: values}, [ICE-Physics] keys given one value per material in place of case F's.
+    keys: {key: values}, constants given one value per material in place of case F's; None leaves the key out.
     """
     case = Case(WORK / label.lower(), nx=8, Lx=1.0)
     nmat = len(phase)
@@ -217,10 +216,11 @@ def evaporating(label, phase, zones=None, model=None, boiling=None, keys=None):
     if boiling is not None:
         del phys['boiling-temperature']
         phys[boiling[0]] = vector(*boiling[1])
-    if nmat > 1:
-        phys['emissivity'] = vector(*[0.0] * nmat)
     for key, values in (keys or {}).items():
-        phys[key] = vector(*values)
+        if values is None:
+            del phys[key]
+        else:
+            phys[key] = vector(*values)
     if model is not None:
         phys['evaporation'] = model
     case.ini(t_end=0.04, cfl=0.8, rk='RK2', drag='Stokes', heat='Stokes', rho_al=F.RHO_L,
@@ -253,51 +253,65 @@ def evap_legs(rep):
 
     two = [dict(cp=F.CS_FROZEN, rho=F.RHO_L, zone='A'), dict(cp=2000.0, rho=2000.0, zone='B')]
 
-    print('   L2  "A 1 evaporation=CEM" / "B 1", no [ICE-Physics] evaporation')
-    case = evaporating('L2', ('A 1 evaporation=CEM', 'B 1'), two)
+    print('   L2  "A 1" / "B 1", evaporation = CEM none')
+    case = evaporating('L2', ('A 1', 'B 1'), two, model='CEM none')
     sol = try_run(rep, case.run)
     if sol is not None:
         slope_check('L2', sol, 0)
         still_check('L2', sol, 1)
         log_check('L2', case, ('material 1 (A): CEM', 'material 2 (B): none'))
-        first = (case.dir / 'OUTPUT/part-field.tec').read_bytes()
-        print('   L2b the same with evaporation = none in the INI')
-        case_b = evaporating('L2b', ('A 1 evaporation=CEM', 'B 1'), two, model='none')
-        if try_run(rep, case_b.run) is not None:
-            rep.check((case_b.dir / 'OUTPUT/part-field.tec').read_bytes() == first,
-                      'L2b: evaporation = none in the INI gives the same part-field.tec byte for byte')
 
-    print('   L2d "A 1" / "B 1 evaporation=none", evaporation = CEM in the INI')
-    case = evaporating('L2d', ('A 1', 'B 1 evaporation=none'), two, model='CEM')
+    print('   L2b evaporation = none CEM, the materials of the table swapped')
+    case = evaporating('L2b', ('B 1', 'A 1'), two[::-1], model='none CEM')
     sol = try_run(rep, case.run)
     if sol is not None:
-        slope_check('L2d', sol, 0)
-        still_check('L2d', sol, 1)
-        log_check('L2d', case, ('material 1 (A): CEM', 'material 2 (B): none'))
+        still_check('L2b', sol, 0)
+        slope_check('L2b', sol, 1)
+        log_check('L2b', case, ('material 1 (B): none', 'material 2 (A): CEM'))
 
-    print('   L2c one material, "A 1 evaporation=CEM", no table, no [ICE-Physics] evaporation')
-    sol = try_run(rep, evaporating('L2c', ('A 1 evaporation=CEM',)).run)
+    print('   L2c one material, its constants on the line of the phase file')
+    constants = ('latent-heat', 'vapour-molar-mass', 'boiling-temperature', 'lewis-number', 'alpha-e')
+    line = 'A 1 ' + ' '.join('%s=%r' % (k, F.VAPOUR[k]) for k in constants)
+    case = evaporating('L2c', (line,), model='CEM', keys=dict.fromkeys(constants))
+    sol = try_run(rep, case.run)
     if sol is not None:
         slope_check('L2c', sol, 0)
 
-    print('   L2e control: one material, no token, evaporation = CEM in the INI')
-    sol = try_run(rep, evaporating('L2e', ('A 1',), model='CEM').run)
+    print('   L2e control: one material, every constant in input.ini')
+    case_e = evaporating('L2e', ('A 1',), model='CEM')
+    sol = try_run(rep, case_e.run)
     if sol is not None:
         slope_check('L2e', sol, 0)
+        rep.check((case.dir / 'OUTPUT/field.tec').exists() and
+                  (case.dir / 'OUTPUT/field.tec').read_bytes() ==
+                  (case_e.dir / 'OUTPUT/field.tec').read_bytes(),
+                  'L2e: the constants of the phase file (L2c) give the field.tec of input.ini byte for byte')
+
+    # The line of A gives a wrong latent heat, which input.ini overrides; that of B the right one, which - leaves to it
+    print('   L2i "A 1 latent-heat=1e6" / "B 1 latent-heat=%r", latent-heat = %r -' % (F.LV, F.LV))
+    case = evaporating('L2i', ('A 1 latent-heat=1e6', 'B 1 latent-heat=%r' % F.LV),
+                       [dict(cp=F.CS_FROZEN, rho=F.RHO_L, zone=z) for z in 'AB'], model='CEM',
+                       keys={'latent-heat': (F.LV, '-')})
+    sol = try_run(rep, case.run)
+    if sol is not None:
+        slope_check('L2i', sol, 0)
+        slope_check('L2i', sol, 1)
+        warned = (case.dir / 'log').read_text().count('the value of input.ini is used')
+        rep.check(warned == 1, 'L2i: one warning, for the material both files give (found %d)' % warned)
 
     same = [dict(cp=F.CS_FROZEN, rho=F.RHO_L, zone='A'), dict(cp=F.CS_FROZEN, rho=F.RHO_L, zone='B')]
     tb = (F.TBOIL, F.TBOIL + 30.0)
     out = {}
     for label, key, values in (('L2f', 'boiling-temperature', tb), ('L2g', 'Tboil', tb),
                                ('L2h', 'boiling-temperature', tb[::-1])):
-        print('   %s "A 1 evaporation=CEM" / "B 1 evaporation=CEM", %s = %s' % (label, key, vector(*values)))
-        case = evaporating(label, ('A 1 evaporation=CEM', 'B 1 evaporation=CEM'), same, boiling=(key, values))
+        print('   %s "A 1" / "B 1", evaporation = CEM, %s = %s' % (label, key, vector(*values)))
+        case = evaporating(label, ('A 1', 'B 1'), same, model='CEM', boiling=(key, values))
         if try_run(rep, case.run) is not None:
-            out[label] = (case.dir / 'OUTPUT/part-field.tec').read_bytes()
+            out[label] = (case.dir / 'OUTPUT/field.tec').read_bytes()
     if 'L2f' in out and 'L2g' in out:
-        rep.check(out['L2g'] == out['L2f'], 'L2g: the alias Tboil gives L2f\'s part-field.tec byte for byte')
+        rep.check(out['L2g'] == out['L2f'], 'L2g: the alias Tboil gives L2f\'s field.tec byte for byte')
     if 'L2f' in out and 'L2h' in out:
-        rep.check(out['L2h'] != out['L2f'], 'L2h: the two values swapped change part-field.tec, '
+        rep.check(out['L2h'] != out['L2f'], 'L2h: the two values swapped change field.tec, '
                   'so each reaches its own material')
 
 
@@ -306,10 +320,11 @@ def vapour_leg(rep):
     lv_a = 2.0e6
     zones = [dict(cp=F.CS_FROZEN, rho=F.RHO_L, psat=F.psat_cc, lv=lv_a, mv=F.MV, cpv=1900.0, zone='A'),
              dict(cp=F.CS_FROZEN, rho=F.RHO_L, psat=F.psat_cc, lv=0.0, mv=0.0, cpv=0.0, zone='B')]
-    print('   L5  "A 1 evaporation=d2-law" / "B 1 evaporation=d2-law", A with Lv = %.2e J/kg in its zone, '
+    print('   L5  "A 1" / "B 1", evaporation = d2-law, A with Lv = %.2e J/kg in its zone, '
           'B with latent-heat = %.2e J/kg' % (lv_a, F.LV))
-    case = evaporating('L5', ('A 1 evaporation=d2-law', 'B 1 evaporation=d2-law'), zones,
-                       keys={'latent-heat': (0.0, F.LV), 'vapour-molar-mass': (0.0, F.MV)})
+    case = evaporating('L5', ('A 1', 'B 1'), zones, model='d2-law',
+                       keys={'latent-heat': ('-', F.LV), 'vapour-molar-mass': ('-', F.MV),
+                             'vapour-specific-heat': ('-', 0.0)})
     sol = try_run(rep, case.run)
     if sol is None:
         return
@@ -366,8 +381,7 @@ def inlet_case(rep, label, phase, inlets, radii, rho_mats, zones=None):
     case.families(*empty_state(2))
     case.boundaries('extrapolation', inlets=inlets)
     case.phase(*phase)
-    physics = {'emissivity': vector(0.0, 0.0)} if zones is not None and len(zones) > 1 else None
-    case.ini(t_end=T_END3, drag='NoDrag', heat='NoHeat', rho_al=RHO_M3, physics=physics,
+    case.ini(t_end=T_END3, drag='NoDrag', heat='NoHeat', rho_al=RHO_M3,
              closures=('MK', 'MK'))
     print('   %-3s phase %s, %d record block(s), radii %s um, rho_mat %s' % (
         label, ' / '.join(phase), len(inlets), '/'.join('%g' % (r * 1e6) for r in radii),
@@ -391,8 +405,8 @@ def two_blocks(rep, label, radii, atlas):
         blocks.append((xn, [y0, y0 + DX3], [0.0, DX3], cells, 'B%d-CD' % b))
         pays = radii[b - 1] if atlas else radii[b - 1][:1]
         rows += [r for rp in pays for r in bc_rows(nx, 1, 1, block=b, inlet=inlet_payload(GP, U_IN, T_IN, rp))]
-    write_tec_blocks(case.dir / 'INPUT/part-ic.tec', names, blocks)
-    (case.dir / 'INPUT/part-bc.txt').write_text('\n'.join(rows) + '\n')
+    write_tec_blocks(case.dir / 'INPUT/ic.tec', names, blocks)
+    (case.dir / 'INPUT/bc.txt').write_text('\n'.join(rows) + '\n')
     case.phase('A 2')
     case.ini(t_end=0.03, drag='NoDrag', heat='NoHeat', rho_al=RHO_M3, closures=('MK', 'MK'))
     print('   %-3s two mesh blocks, %s, radii %s um' % (
@@ -401,7 +415,7 @@ def two_blocks(rep, label, radii, atlas):
     if try_run(rep, lambda: run_ice(case.dir) or True) is None:
         return
     for b in (0, 1):
-        sol = read_solution(case.dir / 'OUTPUT/part-field.tec', zone=b)
+        sol = read_solution(case.dir / 'OUTPUT/field.tec', zone=b)
         print('       mesh block %d:' % (b + 1))
         inlet_check(rep, '%s block %d' % (label, b + 1), sol, radii[b], (RHO_M3, RHO_M3))
 
@@ -484,10 +498,10 @@ def rest_leg(rep, label, krho, g):
         if sol is None:
             return
         rho = sol['var'][RHO]
-        out[gg] = ((case.dir / 'OUTPUT/part-field.tec').read_bytes(), all(math.isfinite(x) for x in rho))
+        out[gg] = ((case.dir / 'OUTPUT/field.tec').read_bytes(), all(math.isfinite(x) for x in rho))
         print('       every density finite: %s; cell 1 %.3e kg/m^3' % (out[gg][1], rho[0]))
     rep.check(out[g][1] and out[g][0] == out[0.0][0], '%s: a gas at rest: G left out, every density finite and the '
-              'part-field.tec of G = 0 byte for byte' % label)
+              'field.tec of G = 0 byte for byte' % label)
 
 
 def refusal_leg(rep, label, name, krhos, why, expect=REFUSE6, mixture=True):

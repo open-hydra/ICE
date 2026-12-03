@@ -39,7 +39,7 @@ Two settings make that signature $O(1)$ and must not be changed:
 
 - `specific-heat = 1` puts the thermal energy $\rho c_s T = \rho$ on the scale of the
   pressure energy $\tfrac32\rho$;
-- `INPUT/` holds no `part-properties.dat`, because a table overrides the INI value (a copied
+- `INPUT/` holds no `properties.dat`, because a table overrides the INI value (a copied
   Doisneau table, $c_p = 1500$, would shrink the signature to $6.7\times10^{-4}$).
   `verify.py` refuses to judge when a table is present.
 

@@ -12,13 +12,14 @@ contains
 
   !> Ts of the cell's drops; NaN when the P2T surface balance has no root. boiling: the mean temperature at or above
   !  the boiling temperature TB at the gas pressure (ZGR; TB huge when not evaluated).
-  subroutine drop_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, nb, rho_mat, Rp, Re, Nu, Ts, &
+  subroutine drop_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, nb, rho_mat, Rp, Re, Nu, Ts, &
                           TB, boiling)
     use ICE_Global_m,       only: rho_empty
     use ICE_Config_Types_m, only: condensed_phase_t
     implicit none
     real(R8), dimension(:),  intent(in)  :: cond_prim, gas_prim
     real(R8),                intent(in)  :: gas_R, gas_gam, gas_k, gas_mu, rho_mat, Rp, Re, Nu
+    real(R8),                intent(in)  :: gas_x   ! the vapour mass fraction of the gas around the drops
     type(condensed_phase_t), intent(in)  :: mat
     integer(I4),             intent(in)  :: nb
     real(R8),                intent(out) :: Ts, TB
@@ -39,7 +40,7 @@ contains
     endif
     if (mat%liqSelect == 1) &
       call p2t_surface(cond_prim(nb-1), rho_mat, Rp, Re, Nu, norm2(gas_prim(2:4)-cond_prim(2:4)), &
-                       gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, Ts, stat)
+                       gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, Ts, stat)
   end subroutine drop_surface
 
 
@@ -49,16 +50,17 @@ contains
   !  Qnet [W] the gas-side, radiative and latent heats at Ts; Brent on an exact bracket. stat: 1 the root
   !  bracketed by tbar and the first estimate, 2 after widening, 0 no bracket, no convergence or mu_l not
   !  positive (ts NaN).
-  subroutine p2t_surface(tbar, rho_mat, Rp, Re, Nu, slip, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, ts, stat)
+  subroutine p2t_surface(tbar, rho_mat, Rp, Re, Nu, slip, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, ts, stat)
     use ICE_Parameters_m,    only: pi, sigma_SB
     use ICE_Config_Types_m,  only: condensed_phase_t, obj_time_scheme
-    use ICE_Lib_Evaporation, only: evaporation, blowingFactor, chiETC, nep, iLv, icpv
+    use ICE_Lib_Evaporation, only: evaporation, blowingFactor, chiETC, nep, iLv, icpv, iYinf
     use ICE_Lib_Properties,  only: mat_psat, mat_lv, mat_cpv, mat_emiss, mat_e, mat_cp_const, mat_kl, mat_mul
     use, intrinsic :: ieee_arithmetic, only: ieee_is_finite, ieee_value, ieee_quiet_nan
     implicit none
     real(R8),                intent(in)  :: tbar, rho_mat, Rp, Re, Nu, slip
     real(R8), dimension(:),  intent(in)  :: gas_prim
     real(R8),                intent(in)  :: gas_R, gas_gam, gas_k, gas_mu
+    real(R8),                intent(in)  :: gas_x   ! the vapour mass fraction of the gas around the drops
     type(condensed_phase_t), intent(in)  :: mat
     real(R8),                intent(out) :: ts
     integer,                 intent(out) :: stat
@@ -186,6 +188,7 @@ contains
       logical  :: ovr
       Qg = 2._R8*Nu*gas_k*pi*Rp*(Tg - T)
       epT = mat%ep
+      epT(iYinf) = gas_x
       if (mat%use_lv)  epT(iLv)  = mat_lv(mat, T)
       if (mat%use_cpv) epT(icpv) = mat_cpv(mat, T)
       if (mat%use_psat) then

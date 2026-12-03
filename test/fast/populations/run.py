@@ -122,7 +122,7 @@ def history(run, families):
     """The rows of a run's residual history, each split as (domain, [family 1, ...]) after the
     iteration and the time; None, and the offending row, if a row has not 2 + 5 (1 + families) values."""
     rows = []
-    for line in (WORK / run / 'OUTPUT' / 'part-residual-history.dat').read_text().split('\n'):
+    for line in (WORK / run / 'OUTPUT' / 'residual-history.dat').read_text().split('\n'):
         if not line.strip():
             continue
         v = [float(x) for x in line.split()]

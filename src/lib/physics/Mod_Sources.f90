@@ -5,7 +5,7 @@ module ICE_Mod_Sources
 
   implicit none
   private
-  public :: compute_source, burnout_switch, gen_accumulate, gen_birth, bound_burn_dt, prime_tau
+  public :: compute_source, burnout_switch, gen_accumulate, gen_birth, bound_burn_dt, prime_tau, gas_relaxation_step
   !> compute_source_ for the unit test; cell_surface for the unit test and the probes
   public :: compute_source_, cell_surface
 
@@ -55,6 +55,7 @@ contains
                               grid%blk(b)%gas_phase%gam(i,j,k),          &
                               grid%blk(b)%gas_phase%k(i,j,k),            &
                               grid%blk(b)%gas_phase%mu(i,j,k),           &
+                              grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),  &
                               grid%blk(b)%cond_phase(p)%source(:,i,j,k), &
                               obj_condensed(mat_of(p)), nbase(p),        &
                               gas_heat=grid%blk(b)%cond_phase(p)%heat(i,j,k), &
@@ -109,6 +110,7 @@ contains
                                 grid%blk(b)%gas_phase%gam(i,j,k),          &
                                 grid%blk(b)%gas_phase%k(i,j,k),            &
                                 grid%blk(b)%gas_phase%mu(i,j,k),           &
+                                grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),  &
                                 grid%blk(b)%cond_phase(p)%source(:,i,j,k), &
                                 obj_condensed(mat_of(p)), nbase(p),        &
                                 gas_heat=grid%blk(b)%cond_phase(p)%heat(i,j,k), &
@@ -166,6 +168,7 @@ contains
                               grid%blk(b)%gas_phase%gam(i,j,k),                &
                               grid%blk(b)%gas_phase%k(i,j,k),                  &
                               grid%blk(b)%gas_phase%mu(i,j,k),                 &
+                              grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),        &
                               s, obj_condensed(mat_of(p)), nbase(p), gas_heat=gh, burnt=bt)
         if (bt > 0._R8) grid%blk(b)%cond_phase(p)%dt(i,j,k) = &
           min(grid%blk(b)%cond_phase(p)%dt(i,j,k), burn_dt_factor*grid%blk(b)%cond_phase(p)%prim(1,i,j,k)/bt)
@@ -220,6 +223,7 @@ contains
                               grid%blk(b)%gas_phase%gam(i,j,k),          &
                               grid%blk(b)%gas_phase%k(i,j,k),            &
                               grid%blk(b)%gas_phase%mu(i,j,k),           &
+                              grid%blk(b)%gas_phase%x(mat_of(p),i,j,k),  &
                               s, obj_condensed(mat_of(p)), nbase(p), gas_heat=gh, burnt=bt)
       enddo ; enddo ; enddo
       !$OMP END DO nowait
@@ -227,6 +231,91 @@ contains
     !$OMP END PARALLEL
 
   end subroutine prime_tau
+
+
+  !> The relaxation time of drops of radius Rp and density rho_mat at the speed slip in a gas of density rho_g, with the
+  !> drag coefficient Cd (infinite without drag).
+  pure real(R8) function drag_time(Cd, rho_mat, Rp, rho_g, slip)
+    implicit none
+    real(kind=R8), intent(in) :: Cd, rho_mat, Rp, rho_g, slip
+
+    if (Cd == 0._R8) then
+      drag_time = ieee_value(1._R8, ieee_positive_inf)
+    else
+      drag_time = 8._R8*rho_mat*Rp / (3._R8*rho_g*Cd*slip + 1e-20)
+    endif
+
+  end function drag_time
+
+
+  !> The largest step [s] over which the gas and the drops of a cell can relax to each other when each takes its step
+  !> with the other's state held: tau_factor over the rate of their slip, and over that of their temperature
+  !> difference. Each rate is the drops' own (the fastest family's) plus the gas's (the sum over the families), which
+  !> grows with the load of drops: for one family and Stokes drag, tau/(1 + rho_p/rho_g). Heat takes the heat law's
+  !> Nusselt number and the radiation. Smallest over the cells of this rank; huge with tau_factor = 0, which bounds no
+  !> step by the relaxation. Outside parallel regions.
+  real(R8) function gas_relaxation_step(grid, tau_factor) result(dt)
+    use ICE_Global_m
+    use ICE_Parameters_m,     only: pi, sigma_SB
+    use ICE_Advanced_Types_m, only: ICE_domain_type
+    use ICE_Config_Types_m,   only: obj_condensed, obj_time_scheme
+    use ICE_Lib_Drag,         only: drag
+    use ICE_Lib_Properties,   only: mat_cp, mat_emiss
+    implicit none
+    type(ICE_domain_type), intent(in) :: grid
+    real(kind=R8),         intent(in) :: tau_factor
+    real(kind=R8), allocatable :: own(:,:,:,:), gas(:,:,:,:)   ! (slip | temperature, cell) [1/s]
+    real(kind=R8)    :: rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, rp_, rg, h, n, v, T, cvg, rate
+    integer(kind=I4) :: b, p, i, j, k, nb_
+    logical          :: boiling
+
+    dt = huge(dt)
+    if (.not. tau_factor > 0._R8) return
+
+    do b = 1, grid%nb
+      if (.not. is_local_block(b)) cycle
+      associate (d => grid%blk(b)%dim, g => grid%blk(b)%gas_phase)
+      allocate(own(2,d(1),d(2),d(3)), gas(2,d(1),d(2),d(3)), source=0._R8)
+
+      do p = 1, ngroups
+        nb_ = nbase(p)
+        associate (c => grid%blk(b)%cond_phase(p), mat => obj_condensed(mat_of(p)))
+        !$OMP PARALLEL DO COLLAPSE(3) schedule(runtime) DEFAULT(SHARED) &
+        !$OMP PRIVATE(i, j, k, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, boiling, rp_, rg, h, n, v, T, cvg)
+        do k = 1, d(3)
+        do j = 1, d(2)
+        do i = 1, d(1)
+          rp_ = c%prim(1,i,j,k)
+          n   = c%prim(nb_,i,j,k)
+          if (.not. (rp_ > rho_empty .and. n > 0._R8)) cycle
+          T   = c%prim(nb_-1,i,j,k)
+          rg  = g%prim(1,i,j,k)
+          cvg = g%R(i,j,k)/(g%gam(i,j,k) - 1._R8)
+          call cell_surface(c%prim(:,i,j,k), g%prim(:,i,j,k), g%R(i,j,k), g%gam(i,j,k), g%k(i,j,k), g%mu(i,j,k), &
+                            g%x(mat_of(p),i,j,k), mat, &
+                            nb_, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB, boiling)
+          ! the slip
+          v = 1._R8/drag_time(drag(Re, Ma, g%gam(i,j,k), Ts/g%prim(5,i,j,k), obj_time_scheme%dragSelect), rho_mat, Rp, &
+                              rg, norm2(g%prim(2:4,i,j,k) - c%prim(2:4,i,j,k)))
+          own(1,i,j,k) = max(own(1,i,j,k), v)
+          gas(1,i,j,k) = gas(1,i,j,k) + v*rp_/rg
+          ! the temperature difference: h [W/K] of one drop, by conduction and radiation
+          h = 2._R8*Nu*g%k(i,j,k)*pi*Rp + &
+              16._R8*mat_emiss(mat, Ts)*sigma_SB*pi*Rp*Rp*max(g%prim(5,i,j,k), Ts)**3
+          own(2,i,j,k) = max(own(2,i,j,k), h*n/(rp_*mat_cp(mat, T)))
+          gas(2,i,j,k) = gas(2,i,j,k) + h*n/(rg*cvg)
+        enddo ; enddo ; enddo
+        !$OMP END PARALLEL DO
+        end associate
+      enddo
+
+      rate = maxval(own + gas)
+      if (rate > 0._R8) dt = min(dt, tau_factor/rate)
+      deallocate(own, gas)
+      end associate
+    enddo
+
+  end function gas_relaxation_step
 
 
   !> The fraction of a cell's bulk density its mass source removes in one step, dt |S_1|/rho_p (0 in an empty cell)
@@ -272,7 +361,8 @@ contains
   !> The kinematics and the surface of a cell's drops, the only place they are formed: the source takes them, and
   !> so does the probe of the surface temperature. Ts is the mean temperature without P2T and below the boiling
   !> regime (boiling, at the boiling temperature TB).
-  subroutine cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, nb, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, &
+  subroutine cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, nb, rho_mat, Rp, Re, Ma, Pr, &
+                          Nu, Ts, &
                           TB, boiling)
     use ICE_Parameters_m, only: pi, I4
     use ICE_Config_Types_m, only: condensed_phase_t, obj_time_scheme
@@ -284,6 +374,7 @@ contains
     implicit none
     real(kind=R8), dimension(:), intent(in)  :: cond_prim, gas_prim
     real(kind=R8),               intent(in)  :: gas_R, gas_gam, gas_k, gas_mu
+    real(kind=R8),               intent(in)  :: gas_x   !> the material's fraction in the gas (set_gas_fraction)
     type(condensed_phase_t),     intent(in)  :: mat
     integer(kind=I4),            intent(in)  :: nb
     real(kind=R8),               intent(out) :: rho_mat, Rp, Re, Ma, Pr, Nu, Ts, TB
@@ -314,7 +405,8 @@ contains
     Nu = heat(Re,Pr,Ma,obj_time_scheme%heatSelect)
 
     !> Surface temperature
-    call drop_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, n, rho_mat, Rp, Re, Nu, Ts, TB, boiling)
+    call drop_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, n, rho_mat, Rp, Re, Nu, Ts, TB, &
+                      boiling)
 
   end subroutine cell_surface
 
@@ -336,7 +428,7 @@ contains
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4), intent(in)  :: p
     integer(kind=I4) :: b, i, j, k, n
-    real(kind=R8)    :: mb, dt, held(ncond(p)), zero(ncond(p)), empty(ncond(p)), Ton, sm(6)
+    real(kind=R8)    :: mb, dt, held(ncond(p)), zero(ncond(p)), empty(ncond(p)), Ton, sm(6), q(ncond(p)), s1
     logical          :: gone
 
     n    = nbase(p)
@@ -346,14 +438,16 @@ contains
     ! the temperature from which the drops burn: as the burning branches of compute_source_ test it
     Ton = mat%Tign
     if (mat%combSelect == COMB_DIRECT) Ton = mat%Tboil*(1._R8 - 1.e-10_R8)
-    !$OMP PARALLEL PRIVATE(b, i, j, k, mb, dt, held, gone, sm)
+    ! the cell's state is copied in and out: an associate name inside the loop is shared by the threads under ifx
+    !$OMP PARALLEL PRIVATE(b, i, j, k, mb, dt, held, gone, sm, q, s1)
     do b = 1, grid%nb
       if (.not. is_local_block(b)) cycle
       !$OMP DO COLLAPSE(3) schedule(runtime)
       do k = 1, grid%blk(b)%dim(3)
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
-        associate (q => grid%blk(b)%cond_phase(p)%prim(:,i,j,k), s => grid%blk(b)%cond_phase(p)%source(:,i,j,k))
+          q  = grid%blk(b)%cond_phase(p)%prim(:,i,j,k)
+          s1 = grid%blk(b)%cond_phase(p)%source(1,i,j,k)
           if (.not. (q(1) > empty(1) .and. q(n) > 0._R8)) cycle
           ! a drop that does not burn is not removed: it stays an inert drop, whatever its size
           if (q(n-1) < Ton) cycle
@@ -361,7 +455,7 @@ contains
           mb = m_burnout
           if (mat%dBurn > 0._R8) mb = pi/6._R8*mat_rho(mat, q(n-1))*mat%dBurn**3
           gone = q(1) <= mb*q(n)
-          if (s(1) < 0._R8) gone = gone .or. q(1) <= -s(1)*dt
+          if (s1 < 0._R8) gone = gone .or. q(1) <= -s1*dt
           if (.not. (gone .and. dt > 0._R8)) cycle
           held = prim_2_cons(q, mat)
           ! the remnant burns at once. The mass it generates is born with its velocity, at its temperature, with
@@ -381,9 +475,8 @@ contains
           ! the drops are gone: ICE's empty state but for the velocity, which stays, since the MK flux upwinds at the
           ! mean of two cells' normal velocities and an emptied cell at rest halves its inflow; the temperature too goes
           ! to the empty state, below T-ign, or the empty state's one large drop would burn
-          q(1)  = empty(1)
-          q(5:) = empty(5:)
-        end associate
+          grid%blk(b)%cond_phase(p)%prim(1,i,j,k)  = empty(1)
+          grid%blk(b)%cond_phase(p)%prim(5:,i,j,k) = empty(5:)
       enddo ; enddo ; enddo
       !$OMP END DO nowait
     enddo
@@ -507,18 +600,22 @@ contains
 
   !> The source of one cell. gas_heat is the heat the gas receives that the source does not carry [W/m^3]: the heat of
   !> reaction of a burning material (combustion = direct), 0 otherwise; the gas takes -source plus gas_heat.
-  subroutine compute_source_ (cond_prim, cond_tau, gas_prim, gas_R, gas_gam, gas_k, gas_mu, source, mat, nb, gas_heat, &
+  subroutine compute_source_ (cond_prim, cond_tau, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, source, mat, nb, &
+                              gas_heat, &
                               Ts_out, burnt)
     use ICE_Parameters_m, only: pi, sigma_SB, I4
     use ICE_Config_Types_m, only: condensed_phase_t, obj_time_scheme, COMB_DIRECT, COMB_BECKSTEAD
     use ICE_Lib_Model
     use ICE_Lib_Drag
-    use ICE_Lib_Evaporation, only: evaporation, blowingFactor, zgrBoiling, burnRate, becksteadRate, nep, iLv, icpv
+    use ICE_Lib_Evaporation, only: evaporation, blowingFactor, zgrBoiling, burnRate, becksteadRate, nep, iLv, icpv, iYinf
     use ICE_Lib_Properties, only: mat_psat, mat_lv, mat_cpv, mat_emiss, mat_e, mat_cp_const, mat_kl
     implicit none
     real(kind=R8), dimension(:), intent(in)    :: cond_prim, gas_prim
     real(kind=R8),               intent(inout) :: cond_tau
     real(kind=R8),               intent(in)    :: gas_R, gas_gam, gas_k, gas_mu
+    !> the material's fraction in the gas around the drops (set_gas_fraction): the vapour mass fraction of an evaporating
+    !> material, the effective oxidiser mole fraction of a Beckstead one
+    real(kind=R8),               intent(in)    :: gas_x
     real(kind=R8), dimension(:), intent(inout) :: source
     type(condensed_phase_t),     intent(in)    :: mat
     integer(kind=I4),            intent(in)    :: nb
@@ -539,8 +636,8 @@ contains
     ng = size(gas_prim)
 
     !> Density, radius, Re, Ma, Pr, Nu, the surface temperature Ts and the boiling regime
-    call cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, mat, n, rho_mat, Rp, Re, Ma, Pr, Nu, Ts, &
-                      TB, boiling)
+    call cell_surface(cond_prim, gas_prim, gas_R, gas_gam, gas_k, gas_mu, gas_x, mat, n, rho_mat, Rp, Re, Ma, Pr, Nu, &
+                      Ts, TB, boiling)
 
     !> Temperature ratio
     Tr = Ts/gas_prim(5)
@@ -560,6 +657,7 @@ contains
     !  column in the property table replaces the Clausius-Clapeyron curve, and Lv and Cpv
     !  columns replace the INI values at the surface temperature.
     ep = mat%ep
+    if (mat%evapSelect > 0) ep(iYinf) = gas_x
     if (mat%use_lv)  ep(iLv)  = mat_lv(mat, Ts)
     if (mat%use_cpv) ep(icpv) = mat_cpv(mat, Ts)
     if (boiling) then
@@ -639,7 +737,7 @@ contains
       !  sink, so the closure's is cancelled; beta-part of the heat of reaction heats the drop, and the gas, which
       !  receives the whole of it, pays that share through the drop's energy.
       if (cond_prim(n-1) >= mat%Tign .and. 2._R8*Rp > mat%dRes) then
-        mdot     = becksteadRate(2._R8*Rp, rho_mat, mat%Kburn, mat%nBurn, mat%Xeff)
+        mdot     = becksteadRate(2._R8*Rp, rho_mat, mat%Kburn, mat%nBurn, gas_x)
         force(1) = mdot*cond_prim(n)
         force(5) = force(5) + force(1)*(mat_lv(mat, cond_prim(n-1)) + mat%betaPart*mat%qComb)
         Qburn    = force(1)*mat%qComb
@@ -650,11 +748,7 @@ contains
     if (present(burnt)) burnt = burnt_
 
     !> Particles relaxation time (infinite without drag, so every relaxation term vanishes exactly)
-    if (Cd == 0._R8) then
-      cond_tau = ieee_value(1._R8, ieee_positive_inf)
-    else
-      cond_tau = 8._R8*rho_mat*Rp / (3._R8*gas_prim(1)*Cd*norm2(gas_prim(2:4)-cond_prim(2:4)) + 1e-20)
-    endif
+    cond_tau = drag_time(Cd, rho_mat, Rp, gas_prim(1), norm2(gas_prim(2:4)-cond_prim(2:4)))
     !> Use only for Vie validation test
     !> cond_tau = 5.0_R8
     force(6) = cond_tau

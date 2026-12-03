@@ -8,9 +8,9 @@ from make_case import read_field
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:
-    I, J, K, st, v = read_field(os.path.join(HERE, 'OUTPUT', 'part-field.tec'))
+    I, J, K, st, v = read_field(os.path.join(HERE, 'OUTPUT', 'field.tec'))
 except (OSError, StopIteration, ValueError) as e:
-    print('NoExchange/MK  -->  FAIL (no readable OUTPUT/part-field.tec: %s)' % e); sys.exit(1)
+    print('NoExchange/MK  -->  FAIL (no readable OUTPUT/field.tec: %s)' % e); sys.exit(1)
 rho, u, vv, w, T = v[0], v[1], v[2], v[3], v[4]
 checks = [('rho', rho, 1e-3), ('u', u, 0.0), ('v', vv, 0.0), ('w', w, 0.0), ('T', T, 300.0)]
 bad = [(n, float(abs(a - x).max())) for n, a, x in checks if (a != x).any()]

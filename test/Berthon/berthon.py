@@ -87,10 +87,10 @@ def sample(xe, ve, x):
 
 
 def verify(case, tol):
-    """Compare OUTPUT/part-field.tec against the stored exact solution."""
+    """Compare OUTPUT/field.tec against the stored exact solution."""
     here = Path(__file__).resolve().parent
     exact = read_exact(here / 'Results' / case / ('%s_exact.tec' % case))
-    xc, var = read_field(Path('OUTPUT/part-field.tec'))
+    xc, var = read_field(Path('OUTPUT/field.tec'))
 
     green, red, reset = '\033[92m', '\033[91m', '\033[0m'
     print('Berthon %s  (%d cells)' % (case, len(xc)))

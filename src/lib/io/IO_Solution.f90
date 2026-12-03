@@ -93,7 +93,7 @@ contains
 
     read_ic => read_vtk_tec
 
-    !> A new run reads INPUT/part-ic.* in ic-format; a restart reads back a solution
+    !> A new run reads INPUT/ic.* in ic-format; a restart reads back a solution
     !  ICE wrote itself, so it is sol-format that names it. The gas field is an input
     !  either way and keeps ic-format, as Assign_Setup assumes when it finds it.
     gas_fmt = obj_io%ini_fmt

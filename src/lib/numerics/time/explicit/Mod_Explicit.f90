@@ -3,43 +3,26 @@ module ICE_Mod_Explicit
 
   implicit none
   private
-  public :: Explicit_Step
+  public :: Explicit_Step, Compute_Step
 
 contains
 
-
-  subroutine Explicit_Step(grid)
-    use ICE_Advanced_Types_m
-    use ICE_Config_Types_m
-    use ICE_Global_m
-    use ICE_Lib_Model
-    use ICE_Lib_Riemann,  only: assign_riemann
-    use ICE_Mod_dt
-    use ICE_Lib_Newstate
-    use ICE_Mod_Sources
-    use ICE_Mod_BC_Fluxes
-    use ICE_Mod_Fluxes
-    use ICE_Lib_Residual
-    use ICE_Lib_IRS,        only: residual_smoothing
-    use ICE_Mod_Diagnostic, only: residual_norm
-    use ICE_Mod_MPI,        only: is_local_block, mpi_allreduce_min_r8
-    use ICE_Mod_Inflow400,  only: count_400_inflow
-    use ICE_Mod_Timers,     only: timer_source_begin, timer_source_end,   &
-                                  timer_flux_begin,   timer_flux_end,     &
-                                  timer_halo_begin,   timer_halo_end,     &
-                                  timer_sync_begin,   timer_sync_end,     &
-                                  timer_region_begin, timer_region_end,   &
-                                  TR_DT, TR_COPY, TR_ZERO, TR_SOURCE, TR_GHOST1, TR_GHOST2, &
-                                  TR_BOUND, TR_FLUX, TR_RESID, TR_IRS, TR_UPDATE, TR_DIAG
+  !> The step of every family and cell from the state of the grid, and in a time-accurate run the one step they all
+  !> take, grid%dtglobal, the smallest of them over the ranks. The iteration of the step is the one grid%iter and
+  !> iter_from_call already count. Outside parallel regions.
+  subroutine Compute_Step(grid)
+    use ICE_Advanced_Types_m, only: ICE_domain_type
+    use ICE_Config_Types_m,   only: obj_sim_param, obj_time_scheme, obj_condensed
+    use ICE_Global_m,         only: ngroups, mat_of
+    use ICE_Lib_Model,        only: assign_wavespeed_make
+    use ICE_Mod_dt,           only: compute_dt, bound_empty_dt, bound_removal_dt
+    use ICE_Mod_Sources,      only: prime_tau, bound_burn_dt
+    use ICE_Mod_MPI,          only: mpi_allreduce_min_r8
+    use ICE_Mod_Timers,       only: timer_sync_begin, timer_sync_end, timer_region_begin, timer_region_end, TR_DT
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
-    integer(kind=I4) :: p, srk
+    integer(kind=I4) :: p
     real(R8)         :: dtlocal
-    logical          :: endsim, iosim, need_norm, res_stop
-
-    grid%iter                    = grid%iter + 1
-    obj_sim_param%iter_from_call = obj_sim_param%iter_from_call + 1
-    obj_sim_param%iter_general   = obj_sim_param%iter_general + 1
 
     grid%dtglobal = 1e+5
 
@@ -71,8 +54,51 @@ contains
       call mpi_allreduce_min_r8(grid%dtglobal, dtlocal)
       call timer_sync_end()
       grid%dtglobal = dtlocal
-      grid%time = grid%time + grid%dtglobal
     end if
+
+  end subroutine Compute_Step
+
+
+  subroutine Explicit_Step(grid)
+    use ICE_Advanced_Types_m
+    use ICE_Config_Types_m
+    use ICE_Global_m
+    use ICE_Lib_Model
+    use ICE_Lib_Riemann,  only: assign_riemann
+    use ICE_Mod_dt
+    use ICE_Lib_Newstate
+    use ICE_Mod_Sources
+    use ICE_Mod_BC_Fluxes
+    use ICE_Mod_Fluxes
+    use ICE_Lib_Residual
+    use ICE_Lib_IRS,        only: residual_smoothing
+    use ICE_Mod_Diagnostic, only: residual_norm
+    use ICE_Mod_MPI,        only: is_local_block
+    use ICE_Mod_Inflow400,  only: count_400_inflow
+    use ICE_Mod_Timers,     only: timer_source_begin, timer_source_end,   &
+                                  timer_flux_begin,   timer_flux_end,     &
+                                  timer_halo_begin,   timer_halo_end,     &
+                                  timer_region_begin, timer_region_end,   &
+                                  TR_COPY, TR_ZERO, TR_SOURCE, TR_GHOST1, TR_GHOST2, &
+                                  TR_BOUND, TR_FLUX, TR_RESID, TR_IRS, TR_UPDATE, TR_DIAG
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4) :: p, srk
+    logical          :: endsim, iosim, need_norm, res_stop
+
+    grid%iter                    = grid%iter + 1
+    obj_sim_param%iter_from_call = obj_sim_param%iter_from_call + 1
+    obj_sim_param%iter_general   = obj_sim_param%iter_general + 1
+
+    !> The step of the grid's state, or the one a coupler has given for this iteration (ICE_Mod_Step)
+    if (grid%dt_given > 0._R8) then
+      grid%dtglobal = grid%dt_given
+      grid%dt_given = 0._R8
+      grid%dt_limit = 0._R8
+    else
+      call Compute_Step(grid)
+    end if
+    if (obj_time_scheme%time_accurate) grid%time = grid%time + grid%dtglobal
 
     call timer_region_begin(TR_COPY)
     !$omp parallel

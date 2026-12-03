@@ -5,7 +5,8 @@ Stokes: Nu = 2, Re = 0), so every cell integrates its sources alone, at dt = dt-
 temperature T, rho_p, n and the surface temperature Ts_p1 of the centre cell. IGLOO's gas (rho 1.2, R 287, gamma 1.4,
 k 0.026, mu 1.8e-5) and vapour (Lv 2.26e6, Mv 18, cp_v 1900, Le 1), rho_p0 = 1 kg/m^3, n = 1/m0.
 
-  M1  P2T without mass transfer (IGLOO's temp-relax-p2t drop: rho 2950, c 1250, d 11.89 um, k-liq 0.026, zeta = 1),
+  M1  P2T without mass transfer (IGLOO's temp-relax-p2t drop: rho 2950, c 1250, d 11.89 um, k-liq 0.026, zeta = 1;
+      a vapour whose saturation pressure is 0),
       T0 300 K in a 600 K gas, 15 ms: Ts = (5 T + T_g)/6 and T - T_g = (T0 - T_g)(1 - z + z^2/2)^k, z = h/tau,
       tau = 1.2 tau_ITC.
   M2  ZGR, the adiabatic flash (IGLOO's boiling-zgr-flash drop: water, d 50 um, T0 640.002 K, boiling-temperature
@@ -141,10 +142,10 @@ class Leg(object):
     """One leg's material, gas and models, its sources and its discrete twin."""
 
     def __init__(self, name, rho_l, c, d0, T0, Tg, model, yinf, tboil, p2t=None, zgr=False, h=1e-5, steps=1000,
-                 every=10, tokens='', physics=None):
+                 every=10, line='', physics=None):
         self.name, self.rho_l, self.c, self.d0, self.T0, self.Tg = name, rho_l, c, d0, T0, Tg
         self.model, self.yinf, self.invtb, self.kl, self.zgr = model, yinf, 1.0 / tboil, p2t, zgr
-        self.h, self.steps, self.every, self.tokens, self.physics = h, steps, every, tokens, physics or {}
+        self.h, self.steps, self.every, self.line, self.physics = h, steps, every, line, physics or {}
         self.m0 = rho_l * math.pi * d0 ** 3 / 6.0
         self.n = float('%.15E' % (1.0 / self.m0))   # as the initial condition writes it
         p = RHO_G * R_G * Tg
@@ -194,11 +195,11 @@ class Leg(object):
         case.gas(rho=RHO_G, u=0.0, v=0.0, w=0.0, T=self.Tg, R=R_G, gam=GAM, k=K_G, mu=MU_G)
         case.boundaries('extrapolation')
         phys = {'latent-heat': LV, 'vapour-molar-mass': MV, 'vapour-specific-heat': CPV,
-                'boiling-temperature': 1.0 / self.invtb, 'lewis-number': LE, 'vapour-mass-fraction': self.yinf}
+                'boiling-temperature': 1.0 / self.invtb, 'lewis-number': LE}
         phys.update(self.physics)
         case.ini(t_end=steps * self.h, rk='RK2', drag='Stokes', heat='Stokes', rho_al=self.rho_l, cs=self.c,
                  dt_max=self.h, physics=phys)
-        case.phase('A 1 ' + self.tokens)
+        case.phase('A 1 ' + self.line)
         ini_set(case.dir, 'ICE-Probes', probe1='centre')
         ini_set(case.dir, 'centre', variables='T_p1 rho_p1 n_p1 Ts_p1', dtime=repr(self.every * self.h),
                 index_position='1 4 1 1')
@@ -329,12 +330,14 @@ def vs_igloo(rep, leg, rows, tw):
 
 def main():
     rep = Report('M. Drop heating and boiling')
-    flash = dict(rho_l=958.0, c=4186.0, Tg=600.0, model='CEM', yinf=0.0, zgr=True, physics={'evaporation': 'CEM', 'boiling': 'ZGR'},
-                 tokens='')
+    flash = dict(rho_l=958.0, c=4186.0, Tg=600.0, model='CEM', yinf=0.0, zgr=True, physics={'evaporation': 'CEM', 'boiling': 'ZGR'})
 
     # M1: P2T without mass transfer
-    leg = Leg('M1', 2950.0, 1250.0, 11.89e-6, 300.0, 600.0, 'none', 1.0, 373.15, p2t=0.026, steps=1500, every=10,
-              physics={'evaporation': 'd2-law'}, tokens='liquid-conduction=P2T k-liq=0.026 mu-liq=1e-3')
+    # P2T needs an evaporating material: a vapour of molar mass 1800 that boils at 10000 K has a saturation pressure of
+    # exactly 0 below 600 K (it underflows), so the surface holds no vapour and nothing evaporates
+    leg = Leg('M1', 2950.0, 1250.0, 11.89e-6, 300.0, 600.0, 'none', 0.0, 1.0e4, p2t=0.026, steps=1500, every=10,
+              physics={'evaporation': 'd2-law', 'liquid-conduction': 'P2T', 'vapour-molar-mass': 1800.0},
+              line='k-liq=0.026 mu-liq=1e-3')
     rows, sol = leg.run(rep, leg.steps)
     tw = None if rows is None else compare(rep, leg, rows, sol, 300.0, extra=igloo_steps(leg))
     if tw is not None:
@@ -377,7 +380,7 @@ def main():
 
     # M4: P2T with mass transfer
     leg = Leg('M4', 1000.0, 4180.0, 50e-6, 300.0, 800.0, 'CEM', 0.0, 373.15, p2t=0.6, steps=3000, every=100,
-              physics={'evaporation': 'CEM'}, tokens='liquid-conduction=P2T k-liq=0.6 mu-liq=1e-3')
+              physics={'evaporation': 'CEM', 'liquid-conduction': 'P2T'}, line='k-liq=0.6 mu-liq=1e-3')
     rows, sol = leg.run(rep, leg.steps)
     if rows is not None:
         compare(rep, leg, rows, sol, 500.0)

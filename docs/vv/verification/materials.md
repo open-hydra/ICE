@@ -14,7 +14,7 @@ record shows directly in its own field.
 
 ### At a fixed temperature
 
-**Setup.** Case A's cloud, with its density taken from `INPUT/part-properties.dat` instead of
+**Setup.** Case A's cloud, with its density taken from `INPUT/properties.dat` instead of
 the INI. With `heat-transfer = NoHeat` and no radiation nothing heats the particles, and the
 drag work cancels the kinetic energy it produces. So $T_p$ keeps its initial value, and the
 table is read at one temperature for the whole run.
@@ -54,7 +54,7 @@ values are integers, so that every subtraction is exact), and a density of 1000 
 | K2c | K2 with $c_s$ = 2000 on every row | the same | 0 |
 | K3 | The cloud moving with a gas at 800 K, $T_{p0}$ = 300 K, $Nu = 2$, no drag, to $t = \tau_T$ | $T_p$ within $10^{-6}$ of the 500 K gap of the reference | $4.7\times10^{-8}$ |
 | K3c | K3 with $c_s$ = 2000 on every row | the same | $6.1\times10^{-8}$ |
-| K4 | K3's table as `Enthalpy_abs`, $h - 1.5\times10^7$ J/kg | `part-field.tec` bit for bit K3's | identical |
+| K4 | K3's table as `Enthalpy_abs`, $h - 1.5\times10^7$ J/kg | `field.tec` bit for bit K3's | identical |
 | K5 | K3's table with its columns in the order `Temperature`, `Enthalpy`, `Density`, `Cp` | the same | identical |
 
 - **The reference** of K3 integrates $\rho_p\,de/dt = 4\pi k_g R_p\,n\,(T_g - T(e))$ with RK4
@@ -82,7 +82,7 @@ The legs come in five groups:
 | Group | What it checks |
 |---|---|
 | [L1](#each-material-heats-with-its-own-properties) | Each family heats with its own material's properties |
-| [L2](#each-material-takes-its-own-models) | The per-material model tokens, and the INI defaults |
+| [L2](#each-material-takes-its-own-models) | The models, one word per material, and the source of the constants |
 | [L3, L4](#inlet-records) | Each family reads its own inlet records and its own inlet density |
 | [L5](#each-material-evaporates-with-its-own-latent-heat) | Each material evaporates with its own latent heat |
 | [L6](#the-401-inlet-of-several-families) | The `401` inlet of several families: the mixture rule |
@@ -105,13 +105,13 @@ material misses by 0.165.
 
 ### Each material takes its own models
 
-| Leg | Phase file | What it checks | Measured |
+| Leg | Setup | What it checks | Measured |
 |---|---|---|---|
-| L2 | `A 1 evaporation=CEM` / `B 1`, no `[ICE-Physics] evaporation` | A evaporates as case F's CEM (the $d^2$ slope); B keeps $\rho_p$ and $n$ bit for bit | slope $1.6\times10^{-8}$ |
-| L2b | L2 with `evaporation = none` in the INI | The token overrides the INI default: `part-field.tec` bit for bit L2's | identical |
-| L2d | `A 1` / `B 1 evaporation=none`, `evaporation = CEM` in the INI | The INI default applies to A, the token switches B off | slope $1.6\times10^{-8}$ |
-| L2c, L2e | `A 1 evaporation=CEM`; `A 1` with `evaporation = CEM` | Controls: one material, the token alone and the INI alone | slope $1.6\times10^{-8}$ |
-| L2f, L2g | `A 1 evaporation=CEM` / `B 1 evaporation=CEM`, two zones of one material, `boiling-temperature = 373.15 403.15` | One boiling temperature per material; L2g gives the same values under the alias `Tboil`: `part-field.tec` bit for bit L2f's | identical |
+| L2 | `A 1` / `B 1`, `evaporation = CEM none` | A evaporates as case F's CEM (the $d^2$ slope); B keeps $\rho_p$ and $n$ bit for bit | slope $1.6\times10^{-8}$ |
+| L2b | The two materials swapped, `evaporation = none CEM` | The same, the other way round | slope $1.6\times10^{-8}$ |
+| L2c, L2e | One material, `evaporation = CEM`, five of its constants on the phase line; all of them in `input.ini` | The two files give the same run, bit for bit | slope $1.6\times10^{-8}$; identical |
+| L2i | `A 1 latent-heat=1e6` / `B 1 latent-heat=2260000.0`, `latent-heat = 2260000.0 -` | `input.ini` wins for A, with one warning; `-` leaves B to its line | slopes to the tolerance below; one warning |
+| L2f, L2g | `A 1` / `B 1`, two zones of one material, `boiling-temperature = 373.15 403.15` | One boiling temperature per material; L2g gives the same values under the alias `Tboil`: `field.tec` bit for bit L2f's | identical |
 | L2h | L2f with the two values swapped | Control: the field changes, so each value reaches its own material | differs |
 
 The slopes take case F's tolerance, $10^{-6}$.
@@ -134,7 +134,7 @@ round-off. A cell counts as filled at half the inlet density.
 
 | Leg | Phase file | What it checks | Measured |
 |---|---|---|---|
-| L5 | `A 1 evaporation=d2-law` / `B 1 evaporation=d2-law`; zone A with `Lv` = $2.0\times10^6$, `Mv` and `Cpv` columns, zone B with the three at zero; `latent-heat = 0 2.26e6` | A evaporates with the latent heat of its columns, B with its INI value: each follows case F's $d^2$ slope with its own $L_v$ ($K_A/K_B = 1.116$) | slope $9.5\times10^{-10}$, $7.5\times10^{-10}$ |
+| L5 | `A 1` / `B 1`, `evaporation = d2-law`; zone A with `Lv` = $2.0\times10^6$, `Mv` and `Cpv` columns, zone B with the three at zero; `latent-heat = - 2.26e6` | A evaporates with the latent heat of its columns, B with its INI value: each follows case F's $d^2$ slope with its own $L_v$ ($K_A/K_B = 1.116$) | slope $9.5\times10^{-10}$, $7.5\times10^{-10}$ |
 
 The slopes take case F's tolerance, $10^{-6}$.
 
@@ -149,7 +149,7 @@ kg m⁻³. Field 1 is written as ATLAS writes it, $krho_i/(1-\sum_j krho_j)$, an
 | L6 | as above | Family $i$ enters at $krho_i/(1-\sum_j krho_j)$ of the gas density, the mixture rule: 0.2/0.7 and 0.1/0.7 in cell 1, $\rho_{p1}/\rho_{p2} = 2$ in every cell | cell 1 $3.2\times10^{-9}$; ratio exact |
 | L6c | `A 1`, `krho` = 0.2 | Control: one family, 0.25 in cell 1, where the two rules agree | $3.2\times10^{-9}$ |
 | L6g | `A 1`, `krho` = 0.2 (field 1 0.25), $G = \rho_g U$ = 12 kg s⁻¹ m⁻² | The family takes field 1 times $(\rho_g U + G)$ through the face: 0.5 of the gas density in cell 1 (0.25 without the $G$ term) | $3.2\times10^{-9}$ |
-| L6z | L6g in a gas at rest | No normal speed: $G$ left out, not divided by zero; every density finite and `part-field.tec` bit for bit that of $G = 0$ | identical |
+| L6z | L6g in a gas at rest | No normal speed: $G$ left out, not divided by zero; every density finite and `field.tec` bit for bit that of $G = 0$ | identical |
 | L6r | L6 with `krho` = 0.6 and 0.5, and with 0.2 and −0.1; L6's records without their 10th field $G$ | A negative field 1 (a sum of 1.1 makes it negative), or a `401` line without $G$ (a file of an ATLAS before the mixture rule over the dispersed phases), stops the setup with the `401` inlet message | refused |
 
 - **The ratio** is exact for the same reason as L3's. The content keeps every cell above the

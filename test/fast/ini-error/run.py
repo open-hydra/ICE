@@ -81,7 +81,7 @@ def edited(case, ini_error):
 def history(case):
     """[(iteration, row text)] of the residual history."""
     rows = []
-    path = case.dir / 'OUTPUT' / 'part-residual-history.dat'
+    path = case.dir / 'OUTPUT' / 'residual-history.dat'
     if path.exists():
         for line in path.read_text().split('\n'):
             f = line.split()
@@ -116,7 +116,7 @@ def run_with_edit(case, text):
 def same_outputs(a, b):
     return all((a.dir / 'OUTPUT' / f).read_bytes() == (b.dir / 'OUTPUT' / f).read_bytes()
                if (a.dir / 'OUTPUT' / f).exists() and (b.dir / 'OUTPUT' / f).exists() else False
-               for f in ('part-field.tec', 'part-residual-history.dat'))
+               for f in ('field.tec', 'residual-history.dat'))
 
 
 def report(name, ok, detail):

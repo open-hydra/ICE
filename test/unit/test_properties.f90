@@ -436,7 +436,7 @@ contains
     call load('aw-')
     call check(.not. obj_condensed(1)%use_lv .and. .not. obj_condensed(1)%use_cpv .and. &
                .not. allocated(obj_condensed(1)%lv_tab) .and. .not. allocated(obj_condensed(1)%cpv_tab) .and. &
-               obj_condensed(1)%lv_al == 10.8e6_R8 .and. obj_condensed(1)%Mv == 26.98_R8, &
+               obj_condensed(1)%lv_al == 0._R8 .and. obj_condensed(1)%Mv == 0._R8, &
                'vapour: without evaporation the Lv, Mv, Cpv columns are not read')
     obj_condensed(1)%evapSelect = 2
     call load('aw-')

@@ -7,7 +7,7 @@ Oracle: under Stokes drag a particle released at rest in the uniform gas, dv/dt 
 reaches the speed ratio K = v/U over the distance delta with -ln(1 - K) - K = delta/(U tau), solved here by bisection
 (independent of the march in W of Lib_Injection). The 401 and 403 records take kV = K printed %.17g.
 
-  (i)   the 411 run (delta = 3e-4 m, K ~ 0.38) and the 401 run with kV = K agree on every field of part-field.tec to the
+  (i)   the 411 run (delta = 3e-4 m, K ~ 0.38) and the 401 run with kV = K agree on every field of field.tec to the
         march's accuracy (test_injection_ratio J1: ~2e-9 on K): max relative difference below 1e-7; 413 (delta = 5e-4 m,
         K ~ 0.46) against 403 likewise. The residual history is printed, not gated (relative differences of residuals
         near zero mean nothing)
@@ -55,7 +55,7 @@ def closed_k(g):
 
 
 def field(case):
-    s = read_solution(str(case.dir / 'OUTPUT' / 'part-field.tec'))
+    s = read_solution(str(case.dir / 'OUTPUT' / 'field.tec'))
     return s['names'], s['var']
 
 
@@ -65,14 +65,14 @@ def max_rel(a, b):
 
 
 def compare(tag, case, case_k):
-    """(i): every field of part-field.tec of the run with delta against the run with kV = K"""
+    """(i): every field of field.tec of the run with delta against the run with kV = K"""
     names, va = field(case)
     _, vb = field(case_k)
     worst = [(max_rel(a, b), n) for n, a, b in zip(names, va, vb)]
     top = max(worst)
     print('    %s per field: %s' % (tag, ', '.join('%s %.2e' % (n, r) for r, n in worst)))
-    ha = (case.dir / 'OUTPUT' / 'part-residual-history.dat').read_text().split()
-    hb = (case_k.dir / 'OUTPUT' / 'part-residual-history.dat').read_text().split()
+    ha = (case.dir / 'OUTPUT' / 'residual-history.dat').read_text().split()
+    hb = (case_k.dir / 'OUTPUT' / 'residual-history.dat').read_text().split()
     num = [(float(x), float(y)) for x, y in zip(ha, hb) if x[:1] in '0123456789-.' and y[:1] in '0123456789-.']
     dres = max([abs(x - y) for x, y in num] or [0.0])
     print('    %s residual history (not gated): %d numbers, max |difference| %.2e' % (tag, len(num), dres))

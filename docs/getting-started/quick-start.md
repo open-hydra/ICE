@@ -70,17 +70,18 @@ ctest --test-dir build -j 5 --output-on-failure
 
 ## 5. Look at the output
 
-`OUTPUT/part-field.tec` holds the solution: node coordinates, then the primitive
+`OUTPUT/field.tec` holds the solution: node coordinates, then the primitive
 variables of every family, cell-centred. Open it in Tecplot, or switch `sol-format` to
 `vtk binary` in `input.ini` for ParaView and VisIt.
 
-`OUTPUT/part-residual-history.dat` has one row per `res-diter` iterations, with the
+`OUTPUT/residual-history.dat` has one row per `res-diter` iterations, with the
 iteration number, the time and the five residual norms (with several families, five more
-per family follow: see [Using ICE](../user/using.md#the-residual-history)).
+per family follow: see [the residual history](../user/configure/output.md#the-residual-history)).
 
 ## Next steps
 
-* **[Using ICE](../user/using.md)** — case layout, running in parallel, restarting.
-* **[Input Files](../user/input.md)** — the files of a case, and where to switch on every mode and model.
-* **[Input Parameters](../user/registry.md)** — every parameter, default and rule.
+* **[Run a Case](../user/run-a-case.md)** — launching ICE, its report and its output.
+* **[Case Directory](../user/case-directory.md)** — the files of a case.
+* **[Configure](../user/configure/index.md)** — how to switch on every mode and model.
+* **[Input Parameters](../user/reference/registry.md)** — every parameter, default and rule.
 * **[Verification & Validation](../vv/index.md)** — what the shipped cases demonstrate.

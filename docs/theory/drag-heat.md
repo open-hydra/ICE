@@ -23,7 +23,7 @@ flowchart LR
 
 !!! info "Switching it on"
     Drag and heat transfer are chosen in `[ICE-Physics]`, radiation by the emissivity of each material:
-    see [Materials & Models](../user/models.md#drag-and-heat-transfer).
+    see [Drag, Heat & Radiation](../user/configure/drag-heat.md#drag-and-heat-transfer).
 
 ## Notation
 

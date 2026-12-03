@@ -9,7 +9,8 @@ Its families carry two more variables after $n_p$, both carried with the mass: t
 nucleated fraction $\chi$. The other symbols are those of [Drag & Heat Transfer](drag-heat.md#notation).
 
 !!! info "Switching it on"
-    `solidification=on` on a material's line: see [Materials & Models](../user/models.md#solidification).
+    `solidification = on` in `[ICE-Physics]`, its constants in `[ICE-Solidification]`: see
+    [Solidification](../user/configure/solidification.md).
 
 ```mermaid
 stateDiagram-v2

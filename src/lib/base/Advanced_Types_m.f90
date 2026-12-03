@@ -42,6 +42,10 @@ module ICE_Advanced_Types_m
     real(R8), dimension(:,:,:),   allocatable :: R, gam
     real(R8), dimension(:,:,:),   allocatable :: k, mu
     real(R8), dimension(:,:,:,:), allocatable :: prim
+    ! x(m,i,j,k): what material m finds in the gas of the cell (set_gas_fraction): the vapour mass fraction of an
+    ! evaporating material (0, a dry gas, unless a coupler sets it), the effective oxidiser mole fraction of a Beckstead
+    ! one (1 unless a coupler sets it)
+    real(R8), dimension(:,:,:,:), allocatable :: x
   end type ICE_gas_phase_type
 
   type :: ICE_cond_phase_type
@@ -131,6 +135,8 @@ module ICE_Advanced_Types_m
   type :: ICE_domain_type
     real(R8) :: time     = 0._R8
     real(R8) :: dtglobal = 0._R8
+    real(R8) :: dt_given = 0._R8   ! the next step of a time-accurate run, given by a coupler (ICE_Mod_Step); 0: none
+    real(R8) :: dt_limit = 0._R8   ! the step next_step returned last, the most give_step accepts; 0: none since a step
     integer  :: iter     = 0
     integer  :: itermax  = 0
     integer  :: nb       = 0

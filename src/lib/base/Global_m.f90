@@ -2,7 +2,7 @@ module ICE_Global_m
   use ICE_Parameters_m
   implicit none
 
-  character(len=clen) :: ICE_phase_prefix = 'part-'
+  character(len=clen) :: ICE_phase_prefix = ''   ! '<phase>-' of the condensed phase's files, '' without a name
   logical :: ICE_gas_by_coupler = .false.   ! a coupler owns the gas phase and the species a burnt mass becomes
 
   integer :: ndir     ! Number of spatial dimensions (set by setup_metrics)

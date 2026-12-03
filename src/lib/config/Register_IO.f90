@@ -20,10 +20,10 @@ contains
     obj_io%description     = 'none'
 
     call reg%add(section, 'ic-format',     obj_io%ini_format,    &
-                 'tecplot ascii', 'Initial condition (INPUT/part-ic.*) format', &
+                 'tecplot ascii', 'Initial condition (INPUT/ic.*) format', &
                  'tecplot ascii, tecplot binary, vtk ascii, vtk binary, vtk raw', .false.)
     call reg%add(section, 'sol-format',    obj_io%sol_format,    &
-                 'tecplot ascii', 'Solution (OUTPUT/part-field.*) format, also read back '// &
+                 'tecplot ascii', 'Solution (OUTPUT/field.*) format, also read back '// &
                                   'on restart', &
                  'tecplot ascii, tecplot binary, vtk ascii, vtk binary, vtk raw', .false.)
 

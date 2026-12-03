@@ -46,9 +46,9 @@ inverting that line. cp = 1000 + 2 T on rows 1..5000 K, h its exact integral (in
        line. The oracle integrates it with RK4 in e. The state rho_p cp(T) T heats with the
        capacity cp + T dcp/dT instead of cp and loses 56 K per round trip on top.
   K3c  control: K3 with cp = 2000 on every row against the same oracle.
-  K4   datum: K3's table as Enthalpy_abs with h - 1.5e7: part-field.tec bit for bit K3's.
+  K4   datum: K3's table as Enthalpy_abs with h - 1.5e7: field.tec bit for bit K3's.
        e = h - hOff, and on integer rows both subtractions are exact.
-  K5   permuted columns: K3's table written Temperature, Enthalpy, Density, Cp: part-field.tec
+  K5   permuted columns: K3's table written Temperature, Enthalpy, Density, Cp: field.tec
        bit for bit K3's.
 
 Tolerances (varying cp). K2: a round trip returns T to a few ulp (1e-13 K at 500 K); 400
@@ -185,7 +185,7 @@ def heating(label, table, **kw):
 
 
 def run_heating(rep, label, case, energy, ph, tau):
-    """Run a heating() case against its oracle. Returns part-field.tec's bytes."""
+    """Run a heating() case against its oracle. Returns field.tec's bytes."""
     sol = try_run(rep, case.run)
     if sol is None:
         return None
@@ -204,7 +204,7 @@ def run_heating(rep, label, case, energy, ph, tau):
     print('   %-3s t = %.4f tau_T: T_p ICE %.9f K, oracle %.9f K, error %.3e of the 500 K gap'
           % (label, t / tau, temp[0], ref, err))
     rep.check(err <= TOL_HEAT, '%s: T_p(t) matches the oracle to %.1e of the gap' % (label, err))
-    return (case.dir / 'OUTPUT/part-field.tec').read_bytes()
+    return (case.dir / 'OUTPUT/field.tec').read_bytes()
 
 
 def main():
@@ -223,11 +223,11 @@ def main():
     run_heating(rep, 'K3c', *heating('K3c', dict(VARYING, cp=CP)))
     k4 = run_heating(rep, 'K4', *heating('K4', VARYING, datum='Enthalpy_abs', h0=-1.5e7))
     case, energy, ph, tau = heating('K5', VARYING)
-    permute_columns(case.dir / 'INPUT/part-properties.dat', ['Enthalpy', 'Density', 'Cp'])
+    permute_columns(case.dir / 'INPUT/properties.dat', ['Enthalpy', 'Density', 'Cp'])
     k5 = run_heating(rep, 'K5', case, energy, ph, tau)
     if k3 is not None:
-        rep.check(k4 == k3, 'K4: an absolute datum gives part-field.tec bit for bit')
-        rep.check(k5 == k3, 'K5: permuted columns give part-field.tec bit for bit')
+        rep.check(k4 == k3, 'K4: an absolute datum gives field.tec bit for bit')
+        rep.check(k5 == k3, 'K5: permuted columns give field.tec bit for bit')
 
     rep.close(WORK)
 

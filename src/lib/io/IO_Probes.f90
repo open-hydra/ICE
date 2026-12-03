@@ -504,6 +504,7 @@ contains
         call cell_surface(domain%blk(b)%cond_phase(p)%prim(:,i,j,k), domain%blk(b)%gas_phase%prim(:,i,j,k), &
                           domain%blk(b)%gas_phase%R(i,j,k), domain%blk(b)%gas_phase%gam(i,j,k),             &
                           domain%blk(b)%gas_phase%k(i,j,k), domain%blk(b)%gas_phase%mu(i,j,k),              &
+                          domain%blk(b)%gas_phase%x(mat_of(p),i,j,k),                                       &
                           obj_condensed(mat_of(p)), nbase(p), rho_mat, Rp, Re, Ma, Pr, Nu, probe%ts(v), &
                           TB, boiling)
       else

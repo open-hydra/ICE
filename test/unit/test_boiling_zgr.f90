@@ -166,17 +166,17 @@ contains
   !> A water material of the box, CEM below T_B, boiling = ZGR, its one-atmosphere anchor invTb.
   subroutine material(mat, invTb, boil)
     use ICE_Config_Types_m,  only: condensed_phase_t
-    use ICE_Lib_Evaporation, only: assign_evaporation, iMv, iLv, icpv, iLe, iYinf, iLvMvOverRu, iinvTboil, ialphaE
+    use ICE_Lib_Evaporation, only: assign_evaporation, iMv, iLv, icpv, iLe, iLvMvOverRu, iinvTboil, ialphaE
     type(condensed_phase_t), intent(out) :: mat
     real(R8),                intent(in)  :: invTb
     integer,                 intent(in)  :: boil
     call assign_evaporation('CEM', mat%evapSelect)
     mat%intfSelect = 0; mat%liqSelect = 0; mat%boilSelect = boil
     mat%rho_al = RHOL; mat%cs_al = CL; mat%emiss = 0._R8
-    mat%lv_al = LV; mat%Mv = MV; mat%cpv = CPV; mat%Le = 1._R8; mat%Yinf = 0._R8; mat%Tboil = 1._R8/invTb
+    mat%lv_al = LV; mat%Mv = MV; mat%cpv = CPV; mat%Le = 1._R8; mat%Tboil = 1._R8/invTb
     mat%alphaE = 1._R8
     mat%ep = 0._R8
-    mat%ep(iMv) = MV; mat%ep(iLv) = LV; mat%ep(icpv) = CPV; mat%ep(iLe) = 1._R8; mat%ep(iYinf) = 0._R8
+    mat%ep(iMv) = MV; mat%ep(iLv) = LV; mat%ep(icpv) = CPV; mat%ep(iLe) = 1._R8
     mat%ep(iLvMvOverRu) = LV*MV/RU; mat%ep(iinvTboil) = invTb; mat%ep(ialphaE) = 1._R8
   end subroutine material
 
@@ -222,7 +222,7 @@ contains
     do k = 1, 3
       cond = [1._R8, 0._R8, 0._R8, 0._R8, 600._R8 + dtd(k), 1._R8/m]
       tau = 0._R8
-      call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, s, mat, 6, heat, ts)
+      call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, 0._R8, s, mat, 6, heat, ts)
       atb = atb .and. ts == 600._R8
       f8  = s(1)/cond(6)
       f7  = (s(5) - CL*cond(5)*s(1))/(cond(1)*CL)
@@ -317,13 +317,13 @@ contains
     gas = [RHOG, 0._R8, 0._R8, 0._R8, 600._R8]
     cond = [1._R8, 0._R8, 0._R8, 0._R8, 450._R8*(1._R8 - 1.e-12_R8), 1._R8/m]
     tau = 0._R8
-    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, s, zgr, 6, heat, ts)
-    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, sc, clamp, 6, heat)
+    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, 0._R8, s, zgr, 6, heat, ts)
+    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, 0._R8, sc, clamp, 6, heat)
     write(*,'(A,ES22.14,A,ES22.14)') '   Z7: T = T_B (1 - 1e-12): S1 ZGR ', s(1), ' clamp ', sc(1)
     call check(all(s == sc), 'Z7 below T_B: the clamp''s sources bit for bit', ok)
     cond(5) = 450._R8
-    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, s, zgr, 6, heat, ts)
-    call cell_surface(cond, gas, RG, GAM, KG, MUG, zgr, 6, rho_mat, rp, re, ma, pr, nu, tsc, tb, boil)
+    call compute_source_(cond, tau, gas, RG, GAM, KG, MUG, 0._R8, s, zgr, 6, heat, ts)
+    call cell_surface(cond, gas, RG, GAM, KG, MUG, 0._R8, zgr, 6, rho_mat, rp, re, ma, pr, nu, tsc, tb, boil)
     call zgrBoiling(450._R8, tb, 2._R8*rp, KG, GAM*RG/(GAM - 1._R8), nu, 600._R8, LV, md, qd)
     write(*,'(A,ES22.14,A,ES22.14,A,F18.12)') '   Z7: T = T_B: S1 ', s(1), ' n mdot ', md*cond(6), ' T_B ', tb
     call check(boil .and. tb == 450._R8 .and. ts == 450._R8, 'Z7 at T_B: the regime, Ts = T_B', ok)

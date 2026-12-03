@@ -1,6 +1,6 @@
 !> Unit test of the inlet records with an acceleration length (ICE_IO_BC's Setup_BC): 411 and 413 are a 401 and a 403
 !> whose field 2 is delta [m] instead of kV. One block of 1 x 1 x 1 cells, one family, a run with a gas, the six boundary
-!> records of the cell written to INPUT/part-bc.txt and read back.
+!> records of the cell written to INPUT/bc.txt and read back.
 !>   R1 a 411 line (law token holding slashes): stored as a 401 with delta = field 2 and a NaN in the slot of kV, G the
 !>      10th field, the other fields as a 401 reads them
 !>   R2 a 413 line: stored as a 403 with delta = field 2 and a NaN in the slot of kV
@@ -36,7 +36,7 @@ program test_inlet_delta_read
   allocate(grid%bc(6), grid%n_bf(1,6))
 
   call execute_command_line('mkdir -p INPUT')
-  open(newunit=u, file='INPUT/part-bc.txt', status='replace', action='write')
+  open(newunit=u, file='INPUT/bc.txt', status='replace', action='write')
   write(u,hdr) 1, 1, 1, 1, 1, 411
   write(u,'(A)') with2(F401, '2.3000000000000000E-02')
   write(u,hdr) 1, 1, 1, 1, 2, 413

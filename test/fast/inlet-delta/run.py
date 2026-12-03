@@ -46,7 +46,7 @@ def write_bc(case, code, payload):
     rows = [h(1, 1, 1, 1, code), '   ' + payload, h(NX, 1, 1, 2, 400)]
     rows += [h(i, 1, 1, 3, 400) for i in range(1, NX + 1)] + [h(i, 1, 1, 4, 400) for i in range(1, NX + 1)]
     rows += [h(i, 1, 1, 5, 0) for i in range(1, NX + 1)] + [h(i, 1, 1, 6, 0) for i in range(1, NX + 1)]
-    (case.dir / 'INPUT' / 'part-bc.txt').write_text('\n'.join(rows) + '\n')
+    (case.dir / 'INPUT' / 'bc.txt').write_text('\n'.join(rows) + '\n')
 
 
 def duct(name, code, payload, iters=200, drag='Stokes', ug=UG, reconstruction='MUSCL'):

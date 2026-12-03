@@ -100,7 +100,7 @@ ice_add_verification(TauLimit          J-tau-limit         "fast;verification;so
 ice_add_verification(PropertiesTable   K-properties-table  "fast;verification;sources")
 
 # Several materials: the phase file maps the families onto materials, each with its own
-# table zone, model tokens and inlet records, against each material's own oracle.
+# table zone, models, constants and inlet records, against each material's own oracle.
 ice_add_verification(Materials         L-materials         "fast;verification;sources")
 
 # Solidification: a closed cell through supercooling, recalescence, the plateau, the solid and melting at T-melt, against
@@ -117,6 +117,10 @@ ice_add_verification(DropHeating       M-drop-heating      "fast;verification;so
 # combustion = direct (Gallier and Godfroy 2009): drops burning at their boiling temperature in a closed cell on the
 # D^2 law down to the residue, the residue's heating, an ignition from below, the IG and AG closures, and the refusals
 ice_add_verification(DirectCombustion  P-direct-combustion "fast;verification;sources;phase-change")
+
+# Water drops in a steady column of air: the wet-bulb drop on the d-squared law, a spray with slip, freezing through
+# supercooling, the plateau and the ice, evaporation then freezing, and the two models on two materials in one run
+ice_add_verification(WaterColumn       Q-water-column      "fast;verification;sources;transport;phase-change")
 
 # Eulerian transport against free advection, with a grid-refinement study
 ice_add_verification(SineAdvection     C-advection-sine    "fast;verification;transport")
@@ -396,6 +400,10 @@ ice_add_unit_test(VapourSourcesUnit unit/test_vapour_sources.f90 "fast;unit;impl
 # temperature kept, the heat of reaction to the gas, and the inert source below T_sat, at the residue and at B <= 0
 ice_add_unit_test(CombustionUnit unit/test_combustion.f90 "fast;unit;implementation")
 
+# what a material finds in the gas (set_gas_fraction) through the cell source: CEM on the molar mass of the gas without
+# its vapour, no evaporation into a saturated gas or a gas of vapour alone, and Beckstead's rate in proportion to x
+ice_add_unit_test(GasFractionUnit unit/test_gas_fraction.f90 "fast;unit;implementation")
+
 # the step's source of a two-way coupled run: the stages' sources weighted as RK_stage weighs their residuals, for
 # euler, RK2 and RK3, against the change of a cell whose residual is its source alone
 ice_add_unit_test(RKStepSourceUnit unit/test_rk_step_source.f90 "fast;unit;implementation")
@@ -430,6 +438,10 @@ ice_add_unit_test(MusclBoundsUnit unit/test_muscl_bounds.f90 "fast;unit;implemen
 # ICE's exchange with a coupler (ICE_Mod_Exchange): the gas state, the exchange rate, the removals, the births at once
 # and in force, where a birth goes, what a burning material generates; and ICE's own generated mass, born the same way
 ice_add_unit_test(ExchangeUnit unit/test_exchange.f90 "fast;unit;implementation")
+
+# The time step ICE shares with a coupler (ICE_Mod_Step): the step of the next iteration, in a CFL ramp too, with the
+# state and the counters untouched; a step given for one iteration, or refused
+ice_add_unit_test(StepUnit unit/test_step.f90 "fast;unit;implementation")
 
 # The step of the empty cells of a family a source fills (bound_empty_dt): steady, at most what the source's speed, the
 # family's occupied cells and the cell's own width allow; time-accurate, the global step at most the source's; without

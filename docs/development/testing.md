@@ -212,7 +212,7 @@ It compares a full run against a stored solution of ICE's own, so it can only de
 3. Produce the reference from a run you have reason to trust, and say in the commit why
    you trust it:
    ```bash
-   cd test/<case> && ./ICE.sh solve && mkdir -p reference && cp OUTPUT/part-field.tec reference/
+   cd test/<case> && ./ICE.sh solve && mkdir -p reference && cp OUTPUT/field.tec reference/
    ```
 4. Register it with `ice_add_case`, labelled `validation` plus its coverage.
 

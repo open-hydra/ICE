@@ -30,7 +30,7 @@ def cc(X, Y, Z):                              # cell centres from the 8 nodes
     m = lambda A: 0.125*(A[:-1,:-1,:-1]+A[1:,:-1,:-1]+A[:-1,1:,:-1]+A[1:,1:,:-1]+A[:-1,:-1,1:]+A[1:,:-1,1:]+A[:-1,1:,1:]+A[1:,1:,1:])
     return m(X), m(Y), m(Z)
 def read_field(path):
-    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE part-field.tec; its data set
+    """returns (I,J,K, solutiontime, [cell arrays (I-1,J-1,K-1) per variable]) of an ICE field.tec; its data set
     auxiliary data records (DATASETAUXDATA, the counters of a restart) hold no field value and are skipped"""
     import re
     L = open(path).read().split('\n'); zi = next(i for i, l in enumerate(L) if 'ZONE' in l)
@@ -59,10 +59,10 @@ if __name__ == '__main__':
     P11 = np.where(left, P_L, P_R)
     n = rho/(4.0/3.0*np.pi*RP**3*RHO_M)                # consistent with RP and density = 2000
     zero = np.zeros_like(rho)
-    write_tec('INPUT/part-ic.tec', ['x','y','z','rp1','up1','vp1','wp1','Pp11','Pp112','Pp113','Pp122','Pp123',
+    write_tec('INPUT/ic.tec', ['x','y','z','rp1','up1','vp1','wp1','Pp11','Pp112','Pp113','Pp122','Pp123',
                                     'Pp133','Tp1','np1'], X, Y, Z,
               [rho, zero, zero, zero, P11, zero, zero, PT_RATIO*rho, zero, PT_RATIO*rho, T0 + zero, n])
-    write_bc('INPUT/part-bc.txt', NX, NY, 1, {1: 400, 2: 400, 3: 300, 4: 300, 5: 0, 6: 0})
-    with open('INPUT/part-phase.txt', 'w') as f:
+    write_bc('INPUT/bc.txt', NX, NY, 1, {1: 400, 2: 400, 3: 300, 4: 300, 5: 0, 6: 0})
+    with open('INPUT/phase.txt', 'w') as f:
         f.write('condensed-dispersed phase\nA 1\n')
     write_tec('MESH/mesh.tec', ['x','y','z'], X, Y, Z, [])

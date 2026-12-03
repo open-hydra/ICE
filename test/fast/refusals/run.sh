@@ -10,29 +10,20 @@
 #  formula is JAXA3, a property table that ORION cannot read or that is
 #  malformed or contradicts the INI,
 #  a Psat column an evaporation model cannot use, Lv, Mv and Cpv columns that do
-#  not fit the Psat column or meet a vapour key set non-zero, a latent heat or
-#  molar mass of 0 with no column to replace it, an evaporating material without
-#  one of its six vapour quantities, a key given together with its
-#  alias, a phase file whose materials or model tokens ICE cannot honour, a
+#  not fit the Psat column or meet a latent heat or a molar mass, a constant that
+#  a model needs and that neither input.ini nor the phase file gives, a constant
+#  left in [ICE-Physics], a key given together with its alias, a phase file whose
+#  materials, models or constants ICE cannot honour, a models file, a
 #  mesh with flat cells, a probe variable no solution file names);
 #  the last one diverges at run time (a NaN source in one cell) and must be
 #  caught after the update. A solver that reports success on
-#  any of these would let a harness read a broken run as a pass. There are
-#  seventy refuse rows as written (the loop over the six vapour keys counted
-#  once). Thirty-one accept rows go the
-#  other way: an INI value equal to the table's must be accepted, the boiling
-#  temperature must be read under either of its names, the vapour columns must be
-#  read with the vapour keys left out or set to 0, the six vapour keys must be
-#  accepted without a table, a solidifying material must be
-#  read, reported and written with its frozen and nucleated fractions, and an
-#  emissivity left out must act as 0 and one above 1 as 1, with a warning; an
-#  Emissivity column must be read, a column of 1 radiating as the key 1; the drop's
-#  internal heating and the boiling branch must be read and reported, from the
-#  tokens, the [ICE-Physics] defaults or the table's Conductivity and Viscosity
-#  columns, and accepted in an uncoupled run; forward Euler with MUSCL above its
-#  limiter's step bound must run on with a warning (an info line with irs = true)
-#  that gives cfl and the bound, at or below the bound and at first order (cfl
-#  above 1 included) without one.
+#  any of these would let a harness read a broken run as a pass.
+#
+#  The accept rows go the other way: the run must succeed and print the texts.
+#  They cover the source of each constant (input.ini over the phase file and over
+#  a column, with its warning; - left to the others; 0 as a value), the values
+#  that must be read and reported, the models accepted in an uncoupled run, and
+#  the step bound of forward Euler with MUSCL (a warning above it, none below).
 #===============================================================================
 set -uo pipefail
 
@@ -95,6 +86,21 @@ refuse() {
   fi
 }
 
+# put <section> <key = value>...: the keys into that section of input.ini, made when there is none
+put() {
+  python3 - "$@" <<'PY'
+import sys
+head, keys = '[%s]' % sys.argv[1], sys.argv[2:]
+L = open('input.ini').read().split('\n')
+if head not in L:
+    L += ['', head]
+at = L.index(head) + 1
+open('input.ini', 'w').write('\n'.join(L[:at] + keys + L[at:]) + '\n')
+PY
+}
+# line <key=value ...>: the constants on the one material line of the phase file
+line() { printf 'condensed-dispersed phase\nA 1 %s\n' "$1" > INPUT/phase.txt; }
+
 refuse Doisneau/MK "unknown flux limiter"        "sed -i 's/^flux-limiter .*/flux-limiter = Bogus/' input.ini" \
        "flux-limiter must be one of;superbee"
 refuse Refuse/MK   "unknown drag model"          "sed -i 's/^drag .*/drag = Bogus/' input.ini" \
@@ -104,9 +110,9 @@ refuse Refuse/MK   "drag not set (coupled run)"  "sed -i '/^drag /d' input.ini" 
 refuse Refuse/MK   "heat not set (coupled run)"  "sed -i '/^heat-transfer /d' input.ini" \
        "heat-transfer is not set;Kavanau-Drake"
 # An inlet that takes its speed from the gas (401, 403) in a run without one (Doisneau/MK is 0-way)
-refuse Doisneau/MK "inlet 401 without a gas"     "sed -i 's/ 402\$/ 401/' INPUT/part-bc.txt" \
+refuse Doisneau/MK "inlet 401 without a gas"     "sed -i 's/ 402\$/ 401/' INPUT/bc.txt" \
        "takes its speed from the gas"
-refuse Doisneau/MK "inlet 403 without a gas"     "sed -i 's/ 402\$/ 403/' INPUT/part-bc.txt" \
+refuse Doisneau/MK "inlet 403 without a gas"     "sed -i 's/ 402\$/ 403/' INPUT/bc.txt" \
        "takes its speed from the gas"
 # A probe variable no solution file names: stopped at set-up, the names accepted listed with the pressures per closure
 # (an MK family has no P)
@@ -117,7 +123,7 @@ refuse Doisneau/MK "probes: P_p1 on an MK family" \
        "sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini && printf '\n[ICE-Probes]\nprobe1 = pr\n\n[pr]\nvariables = P_p1\nindex-position = 1 1 1 1\nditer = 1\n' >> input.ini" \
        'unknown variable "P_p1"'
 # Binary Tecplot in a build without TecIO (CTest passes the build's USE_TECIO as ICE_USE_TECIO): refused at set-up, not
-# at the first write of a solution (here after 20 iterations) or at the read of a part-ic.szplt. A TecIO build reads and
+# at the first write of a solution (here after 20 iterations) or at the read of a ic.szplt. A TecIO build reads and
 # writes it (RestartExactTecIO), so these rows run only without one.
 if [[ ${ICE_USE_TECIO:-} == OFF ]]; then
   refuse Doisneau/MK "tecplot binary without TecIO: sol-format" \
@@ -132,55 +138,55 @@ fi
 # A mesh with flat cells: the nodes of row j = 1 laid onto row j = 0 from i = 5 on, so that the cells of row 1 from
 # i = 6 on have no thickness (check_folded_cells leaves out the corners of their collapsed edges)
 refuse Doisneau/MK "mesh: flat cells" \
-       "python3 -c \"L=open('INPUT/part-ic.tec').read().split(chr(10)); z=[n for n,l in enumerate(L) if 'ZONE' in l][0]; d=dict(t.split('=') for t in L[z].replace(' ','').split(',') if t[:2] in ('I=','J=','K=')); I,J,K=int(d['I']),int(d['J']),int(d['K']); b=z+1+I*J*K; [L.__setitem__(b+(k*J+1)*I+i, L[b+k*J*I+i]) for k in range(K) for i in range(5,I)]; open('INPUT/part-ic.tec','w').write(chr(10).join(L))\"" \
+       "python3 -c \"L=open('INPUT/ic.tec').read().split(chr(10)); z=[n for n,l in enumerate(L) if 'ZONE' in l][0]; d=dict(t.split('=') for t in L[z].replace(' ','').split(',') if t[:2] in ('I=','J=','K=')); I,J,K=int(d['I']),int(d['J']),int(d['K']); b=z+1+I*J*K; [L.__setitem__(b+(k*J+1)*I+i, L[b+k*J*I+i]) for k in range(K) for i in range(5,I)]; open('INPUT/ic.tec','w').write(chr(10).join(L))\"" \
        "cell 6 1 1: turned over or flat"
 refuse Refuse/MK   "heat Chang points to JAXA3"  "sed -i 's/^heat-transfer .*/heat-transfer = Chang/' input.ini" \
        "Chang is now JAXA3;Mach-corrected law is JAXA4;- JAXA4"
 # The property table (Doisneau/MK ships one, cp 1500, density 2000, and sets neither key in the INI)
-refuse Doisneau/MK "table: two zones for one material" "sed -n '3,\$p' INPUT/part-properties.dat > t && cat t >> INPUT/part-properties.dat && rm t" \
+refuse Doisneau/MK "table: two zones for one material" "sed -n '3,\$p' INPUT/properties.dat > t && cat t >> INPUT/properties.dat && rm t" \
        "one zone expected;expected: VARIABLES"
-refuse Doisneau/MK "table: no VARIABLES line" "sed -i '/VARIABLES/d' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: no VARIABLES line" "sed -i '/VARIABLES/d' INPUT/properties.dat" \
        "not a Tecplot table ORION can read;VARIABLES header not found"
-refuse Doisneau/MK "table: both enthalpy columns" "sed -i 's/\"Enthalpy\"/\"Enthalpy\", \"Enthalpy_abs\"/' INPUT/part-properties.dat && awk 'NR<=4{print;next}{print \$0, \$4}' INPUT/part-properties.dat > t && mv t INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: both enthalpy columns" "sed -i 's/\"Enthalpy\"/\"Enthalpy\", \"Enthalpy_abs\"/' INPUT/properties.dat && awk 'NR<=4{print;next}{print \$0, \$4}' INPUT/properties.dat > t && mv t INPUT/properties.dat" \
        "the enthalpy datum is ambiguous"
-refuse Doisneau/MK "table: a short row" "sed -i '104s/ [^ ]*$//' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: a short row" "sed -i '104s/ [^ ]*$//' INPUT/properties.dat" \
        "not a Tecplot table ORION can read;unexpected end of file"
-refuse Doisneau/MK "table: relative enthalpy with an offset" "awk 'NR<=4{print;next}{\$4=\$4+1e5;print}' INPUT/part-properties.dat > t && mv t INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: relative enthalpy with an offset" "awk 'NR<=4{print;next}{\$4=\$4+1e5;print}' INPUT/properties.dat > t && mv t INPUT/properties.dat" \
        "relative \"Enthalpy\" column with an offset"
-refuse Doisneau/MK "table: rows in degrees Celsius" "sed -i 's/\"Enthalpy\"/\"Enthalpy_abs\"/' INPUT/part-properties.dat && awk 'NR<=4{print;next}{\$1=\$1-273;\$4=\$4-409500;print}' INPUT/part-properties.dat > t && mv t INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: rows in degrees Celsius" "sed -i 's/\"Enthalpy\"/\"Enthalpy_abs\"/' INPUT/properties.dat && awk 'NR<=4{print;next}{\$1=\$1-273;\$4=\$4-409500;print}' INPUT/properties.dat > t && mv t INPUT/properties.dat" \
        "a temperature below 0 K"
-refuse Doisneau/MK "table: rows half a kelvin off the nodes" "awk 'NR<=4{print;next}{\$1=\$1+0.5;print}' INPUT/part-properties.dat > t && mv t INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: rows half a kelvin off the nodes" "awk 'NR<=4{print;next}{\$1=\$1+0.5;print}' INPUT/properties.dat > t && mv t INPUT/properties.dat" \
        "rows not on consecutive integer kelvins"
-refuse Doisneau/MK "table: INI density against a constant column" "sed -i '/^heat-transfer/a density = 2700' input.ini" \
+refuse Doisneau/MK "table: INI density against a constant column" "put ICE-Phase 'density = 2700'" \
        "density = 2.70000E+03 differs from the table"
 refuse Doisneau/MK "table: INI cp against a varying column" \
-       "python3 -c \"L=open('INPUT/part-properties.dat').read().split(chr(10))[:4]; L+=['%.1f %.10g 2000.0 %.10g' % (T, 1500+0.1*T, 1500*T+0.05*T*T) for T in range(1, 5001)]; open('INPUT/part-properties.dat','w').write(chr(10).join(L)+chr(10))\" && sed -i '/^heat-transfer/a specific-heat = 1500' input.ini" \
+       "python3 -c \"L=open('INPUT/properties.dat').read().split(chr(10))[:4]; L+=['%.1f %.10g 2000.0 %.10g' % (T, 1500+0.1*T, 1500*T+0.05*T*T) for T in range(1, 5001)]; open('INPUT/properties.dat','w').write(chr(10).join(L)+chr(10))\" && put ICE-Phase 'specific-heat = 1500'" \
        "specific-heat is set but the table"
-refuse Doisneau/MK "table: text after the last row" "echo END >> INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: text after the last row" "echo END >> INPUT/properties.dat" \
        "not a Tecplot table ORION can read"
-refuse Doisneau/MK "table: fewer rows announced than held" "sed -i 's/^I=5000,/I=4999,/' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: fewer rows announced than held" "sed -i 's/^I=5000,/I=4999,/' INPUT/properties.dat" \
        "not a Tecplot table ORION can read"
-refuse Doisneau/MK "table: more rows announced than held" "sed -i 's/^I=5000,/I=5001,/' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: more rows announced than held" "sed -i 's/^I=5000,/I=5001,/' INPUT/properties.dat" \
        "not a Tecplot table ORION can read;unexpected end of file"
-refuse Doisneau/MK "table: a value that is not a number" "sed -i '1000s/ [^ ]*\$/ abc/' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: a value that is not a number" "sed -i '1000s/ [^ ]*\$/ abc/' INPUT/properties.dat" \
        "not a Tecplot table ORION can read;invalid numeric token"
 # ORION reads the numbers of a zone as one stream: a row with a number more, a second line of nodes (J=2), and rows
 # without F=POINT (BLOCK packing, Tecplot's default: the columns come out mixed) must not be read as a table
-refuse Doisneau/MK "table: a row with a number more" "sed -i '104s/\$/ 7.0/' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: a row with a number more" "sed -i '104s/\$/ 7.0/' INPUT/properties.dat" \
        "not a Tecplot table ORION can read"
-refuse Doisneau/MK "table: two lines of nodes (J=2)" "sed -i 's/^I=5000, F=POINT/I=5000, J=2, F=POINT/' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: two lines of nodes (J=2)" "sed -i 's/^I=5000, F=POINT/I=5000, J=2, F=POINT/' INPUT/properties.dat" \
        "not a Tecplot table ORION can read;unexpected end of file"
-refuse Doisneau/MK "table: rows without F=POINT" "sed -i 's/^I=5000, F=POINT/I=5000/' INPUT/part-properties.dat" \
+refuse Doisneau/MK "table: rows without F=POINT" "sed -i 's/^I=5000, F=POINT/I=5000/' INPUT/properties.dat" \
        "rows not on consecutive integer kelvins"
 accept Doisneau/MK "table: BLOCK packing" \
-       "python3 -c \"L=open('INPUT/part-properties.dat').read().split(chr(10)); R=[l.split() for l in L[4:] if l.strip()]; L=L[:3]+['I=%d, DATAPACKING=BLOCK' % len(R)]+[r[c] for c in range(4) for r in R]; open('INPUT/part-properties.dat','w').write(chr(10).join(L)+chr(10))\" && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
-       "condensed properties: INPUT/part-properties.dat, 5000 rows"
+       "python3 -c \"L=open('INPUT/properties.dat').read().split(chr(10)); R=[l.split() for l in L[4:] if l.strip()]; L=L[:3]+['I=%d, DATAPACKING=BLOCK' % len(R)]+[r[c] for c in range(4) for r in R]; open('INPUT/properties.dat','w').write(chr(10).join(L)+chr(10))\" && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+       "condensed properties: INPUT/properties.dat, 5000 rows"
 accept Doisneau/MK "table: INI density equal to the constant column" \
-       "sed -i '/^heat-transfer/a density = 2000' input.ini && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
-       "material 1: density 2.00000E+03 (constant)"
+       "put ICE-Phase 'density = 2000' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+       "material 1: density 2.00000E+03 (constant);density is given by input.ini, [ICE-Phase], and by INPUT/properties.dat, with the same value"
 # Refuse/MK and NoExchange/MK are coupled, so their evaporation model is read. psat_table writes
 # their material (cp 1000, density 2000, as their INIs set) as a table with a Psat column: 1e6 - T Pa
-# ("decreasing"), T Pa ("linear", 0.03 atm at the default boiling temperature, 2792 K) or
+# ("decreasing"), T Pa ("linear", 0.03 atm at 2792 K) or
 # 101.325 T Pa ("1atm", one atmosphere at 1000 K)
 psat_table() {
   awk -v mode="$1" 'BEGIN {
@@ -189,27 +195,29 @@ psat_table() {
     print "ZONE T=\"A\""; print "I=5000, F=POINT"
     for (T = 1; T <= 5000; T++) printf "%.1f 1000.0 2000.0 %.1f %.6e\n", T, 1000*T, \
       (mode == "decreasing" ? 1e6 - T : (mode == "1atm" ? 101.325*T : T))
-  }' > INPUT/part-properties.dat
+  }' > INPUT/properties.dat
 }
-evap_on="sed -i '/^heat-transfer/a evaporation = CEM' input.ini"
-refuse Refuse/MK   "Psat: decreasing, with evaporation" "psat_table decreasing && $evap_on" \
+evap_on="put ICE-Physics 'evaporation = CEM'"
+le_y="put ICE-Evaporation 'lewis-number = 1'"
+tb() { put ICE-Evaporation "boiling-temperature = $1"; }
+refuse Refuse/MK   "Psat: decreasing, with evaporation" "psat_table decreasing && $evap_on && $le_y && tb 2792" \
        "Psat column: a pressure that decreases with T"
-refuse Refuse/MK   "Psat: far from 1 atm at the boiling temperature" "psat_table linear && $evap_on" \
+refuse Refuse/MK   "Psat: far from 1 atm at the boiling temperature" "psat_table linear && $evap_on && $le_y && tb 2792" \
        "Psat column: psat(boiling-temperature) is not within a factor 2 of boiling-pressure"
 # Tboil is the alias of boiling-temperature (IGLOO's name): one or the other, even with equal values.
 # Without the alias Tboil is an unknown key: the run stops, but not with this text.
 refuse Doisneau/MK "boiling temperature: key and alias both given" \
-       "sed -i '/^heat-transfer/a boiling-temperature = 373.15\nTboil = 373.15' input.ini" \
+       "put ICE-Evaporation 'boiling-temperature = 373.15' 'Tboil = 373.15'" \
        "give boiling-temperature or its alias Tboil, not both"
 # The alias is read, not only accepted: the "1atm" column gives 1.2 atm at 1200 K under either name,
-# and at the default 2792 K (2.792 atm) the run would be refused. vapour_rest gives the other vapour keys an
+# and without it the run is refused. vapour_rest gives the other vapour keys an
 # evaporating material needs: Lv = Ru 1200 / Mv, the Clausius-Clapeyron slope of the column at 1200 K.
-vapour_rest="sed -i '/^heat-transfer/a latent-heat = 5.538e5\nvapour-molar-mass = 18.015\nvapour-specific-heat = 0\nlewis-number = 1\nvapour-mass-fraction = 0' input.ini"
+vapour_rest="put ICE-Phase 'latent-heat = 5.538e5' && put ICE-Evaporation 'vapour-molar-mass = 18.015' 'vapour-specific-heat = 0' && $le_y"
 accept NoExchange/MK "boiling temperature: key read" \
-       "psat_table 1atm && $evap_on && $vapour_rest && sed -i '/^heat-transfer/a boiling-temperature = 1200' input.ini" \
+       "psat_table 1atm && $evap_on && $vapour_rest && tb 1200" \
        "psat(boiling-temperature) = 1.20000E+00 atm"
 accept NoExchange/MK "boiling temperature: alias Tboil read" \
-       "psat_table 1atm && $evap_on && $vapour_rest && sed -i '/^heat-transfer/a Tboil = 1200' input.ini" \
+       "psat_table 1atm && $evap_on && $vapour_rest && put ICE-Evaporation 'Tboil = 1200'" \
        "psat(boiling-temperature) = 1.20000E+00 atm"
 # vapour_table <mode>: psat_table's "1atm" rows with the Lv, Mv and Cpv columns of a vapour of 18.015 kg/kmol whose
 # Clausius-Clapeyron slope is the Psat column's at any temperature: Lv = Ru T / Mv ("consistent"), the same in kJ/kg
@@ -222,127 +230,179 @@ vapour_table() {
     print "ZONE T=\"A\""; print "I=5000, F=POINT"
     for (T = 1; T <= 5000; T++) printf "%.1f 1000.0 2000.0 %.1f %.6e %.6f %.6f 2000.000000\n", T, 1000*T, \
       (mode == "nopsat" ? 0 : 101.325*T), 8314.46*T/18.015/(mode == "kJ" ? 1000 : 1), (mode == "nomv" ? 0 : 18.015)
-  }' > INPUT/part-properties.dat
+  }' > INPUT/properties.dat
 }
-tb1200="sed -i '/^heat-transfer/a boiling-temperature = 1200' input.ini"
-refuse Refuse/MK   "vapour: Lv in kJ/kg" "vapour_table kJ && $evap_on && $tb1200" \
+tb1200="tb 1200"
+refuse Refuse/MK   "vapour: Lv in kJ/kg" "vapour_table kJ && $evap_on && $le_y && $tb1200" \
        "not the slope of the Psat column"
 refuse Refuse/MK   "vapour: latent-heat beside an Lv column" \
-       "vapour_table consistent && $evap_on && $tb1200 && sed -i '/^heat-transfer/a latent-heat = 2.26e6' input.ini" \
+       "vapour_table consistent && $evap_on && $le_y && $tb1200 && put ICE-Phase 'latent-heat = 2.26e6'" \
        "latent-heat = 2.26000E+06 is set and the table gives the Lv column"
-refuse Refuse/MK   "vapour: the columns without Psat" "vapour_table nopsat && $evap_on && $tb1200" \
+refuse Refuse/MK   "vapour: the columns without Psat" "vapour_table nopsat && $evap_on && $le_y && $tb1200" \
        "vapour columns without a Psat column"
-refuse Refuse/MK   "vapour: latent-heat = 0 without an Lv column" \
-       "psat_table 1atm && $evap_on && $tb1200 && sed -i '/^heat-transfer/a latent-heat = 0' input.ini" \
-       "latent-heat = 0 needs an Lv column in the property table"
-refuse Refuse/MK   "vapour: an Lv column without Mv, the key unset" "vapour_table nomv && $evap_on && $tb1200" \
+refuse Refuse/MK   "vapour: latent-heat = 0" \
+       "vapour_table consistent && $evap_on && $le_y && $tb1200 && put ICE-Phase 'latent-heat = 0'" \
+       "latent-heat must be > 0;- leaves a value to the phase file or the property table"
+refuse Refuse/MK   "vapour: an Lv column without Mv, the constant not given" \
+       "vapour_table nomv && $evap_on && $le_y && $tb1200" \
        "an Lv column without an Mv column"
-refuse Refuse/MK   "vapour: an Lv column without Mv, the key 0" \
-       "vapour_table nomv && $evap_on && $tb1200 && sed -i '/^heat-transfer/a vapour-molar-mass = 0' input.ini" \
+refuse Refuse/MK   "vapour: an Lv column without Mv, the key -" \
+       "vapour_table nomv && $evap_on && $le_y && $tb1200 && put ICE-Evaporation 'vapour-molar-mass = -'" \
        "an Lv column without an Mv column"
-le_y="sed -i '/^heat-transfer/a lewis-number = 1\nvapour-mass-fraction = 0' input.ini"
+refuse Refuse/MK   "vapour: latent-heat on the line beside an Lv column" \
+       "vapour_table consistent && $evap_on && $le_y && $tb1200 && line latent-heat=2.26e6" \
+       "latent-heat is given both on the material line and as the Lv column"
 accept NoExchange/MK "vapour: the columns read" "vapour_table consistent && $evap_on && $tb1200 && $le_y" \
        "vapour data from the table;Lv(298.15 K) = 1.37605E+05;Mv = 1.80150E+01"
-accept NoExchange/MK "vapour: 0 beside the columns" \
-       "vapour_table consistent && $evap_on && $tb1200 && $le_y && sed -i '/^heat-transfer/a latent-heat = 0\nvapour-molar-mass = 0' input.ini" \
+accept NoExchange/MK "vapour: - beside the columns" \
+       "vapour_table consistent && $evap_on && $tb1200 && $le_y && put ICE-Phase 'latent-heat = -' && put ICE-Evaporation 'vapour-molar-mass = -'" \
        "vapour data from the table;Lv(298.15 K) = 1.37605E+05"
+accept NoExchange/MK "vapour: vapour-specific-heat over its column" \
+       "vapour_table consistent && $evap_on && $tb1200 && $le_y && put ICE-Evaporation 'vapour-specific-heat = 0'" \
+       "vapour-specific-heat is given by input.ini, [ICE-Evaporation] 0.00000E+00, and by the Cpv column"
 # An evaporating material gives every vapour quantity, by key or column, as IGLOO requires; no table here, so the
-# saturation curve comes from the keys. vapour_keys [<key>]: water's six vapour keys, or all but <key>.
+# saturation curve comes from the keys. vapour_keys [<key>]: water's five vapour keys, or all but <key>.
 vapour_keys() {
-  local line
-  for line in "latent-heat = 2.26e6" "vapour-molar-mass = 18.015" "vapour-specific-heat = 0" \
-              "boiling-temperature = 373.15" "lewis-number = 1" "vapour-mass-fraction = 0"; do
-    [[ ${line%% =*} == "${1:-}" ]] || sed -i "/^heat-transfer/a $line" input.ini
+  local entry
+  for entry in "Phase latent-heat = 2.26e6" "Evaporation vapour-molar-mass = 18.015" \
+               "Evaporation vapour-specific-heat = 0" "Evaporation boiling-temperature = 373.15" \
+               "Evaporation lewis-number = 1"; do
+    [[ $entry == *" ${1:-none} = "* ]] || put "ICE-${entry%% *}" "${entry#* }"
   done
 }
-for key in latent-heat vapour-molar-mass vapour-specific-heat boiling-temperature lewis-number vapour-mass-fraction; do
-  refuse NoExchange/MK "vapour: evaporation without $key" "$evap_on && vapour_keys $key" "evaporation requires $key"
+for key in latent-heat vapour-molar-mass vapour-specific-heat boiling-temperature lewis-number; do
+  refuse NoExchange/MK "vapour: evaporation without $key" "$evap_on && vapour_keys $key" "evaporation = CEM requires $key, which is not given"
 done
-accept NoExchange/MK "vapour: the six keys given" "$evap_on && vapour_keys" "Time of operation"
+accept NoExchange/MK "vapour: the five keys given" "$evap_on && vapour_keys" "Time of operation"
+# The far-field vapour and the oxidiser are the gas's: the constants that fixed them are refused where they are given
+refuse NoExchange/MK "removed: vapour-mass-fraction in input.ini" \
+       "$evap_on && vapour_keys && put ICE-Evaporation 'vapour-mass-fraction = 0'" \
+       "vapour-mass-fraction: it was removed: the vapour in the gas around the drops is the gas's own"
+refuse NoExchange/MK "removed: X-eff in input.ini" "put ICE-Combustion 'X-eff = 1'" \
+       "X-eff: it was removed: Beckstead takes the oxidiser of the gas around the drops"
+refuse Doisneau/MK "removed: X-eff on the line" "line X-eff=0.5" \
+       "X-eff was removed: Beckstead takes the oxidiser of the gas around the drops"
 # boiling-pressure: water's 373.15 K given at 2e5 Pa is folded into the one-atmosphere anchor (354.767 K on its
 # Clausius-Clapeyron line); a Psat column is checked against it ("1atm" gives 1.2 atm at 1200 K, 0.405 of 3e5 Pa)
-bp="sed -i '/^heat-transfer/a boiling-pressure = 2e5' input.ini"
+bp="put ICE-Evaporation 'boiling-pressure = 2e5'"
 accept NoExchange/MK "boiling pressure: the anchor at one atmosphere" "$evap_on && vapour_keys && $bp" \
        "at boiling-pressure  2.00000E+05 Pa: Clausius-Clapeyron through  3.54767E+02 K at one atmosphere"
 refuse NoExchange/MK "boiling pressure: the Psat column checked against it" \
-       "psat_table 1atm && $evap_on && $vapour_rest && $tb1200 && sed -i '/^heat-transfer/a boiling-pressure = 3e5' input.ini" \
+       "psat_table 1atm && $evap_on && $vapour_rest && $tb1200 && put ICE-Evaporation 'boiling-pressure = 3e5'" \
        "Psat column: psat(boiling-temperature) is not within a factor 2 of boiling-pressure"
-refuse NoExchange/MK "boiling pressure: not positive" "$evap_on && vapour_keys && sed -i '/^heat-transfer/a boiling-pressure = 0' input.ini" \
+refuse NoExchange/MK "boiling pressure: not positive" "$evap_on && vapour_keys && put ICE-Evaporation 'boiling-pressure = 0'" \
        "boiling-pressure must be > 0"
 # Materials come from the phase file: "<name> <groups> [key=value ...]" per line. two_mat declares
-# a second material and a second family; the tokens are read for every material, coupled or not.
-two_mat="printf 'condensed-dispersed phase\nA 1\nB 1\n' > INPUT/part-phase.txt && printf '\n[ICE-Family2]\nclosure = MK\n' >> input.ini"
-tokens() { printf 'condensed-dispersed phase\nA 1 %s\n' "$1" > INPUT/part-phase.txt; }
+# a second material and a second family; the lines are read for every material, coupled or not.
+two_mat="printf 'condensed-dispersed phase\nA 1\nB 1\n' > INPUT/phase.txt && printf '\n[ICE-Family2]\nclosure = MK\n' >> input.ini"
 refuse Doisneau/MK "materials: more populations than families" \
-       "printf 'condensed-dispersed phase\nA 1\nB 1\n' > INPUT/part-phase.txt" \
+       "printf 'condensed-dispersed phase\nA 1\nB 1\n' > INPUT/phase.txt" \
        "declares 2 populations over 2 materials, but [ICE-Family*] defines 1 families"
-refuse Doisneau/MK "materials: two materials without a table" "$two_mat && rm INPUT/part-properties.dat" \
+refuse Doisneau/MK "materials: two materials without a table" "$two_mat && rm INPUT/properties.dat" \
        "absent, and 2 materials need it, one zone each"
 refuse Doisneau/MK "materials: one table zone for two materials" "$two_mat" \
        "2 zones expected (one per material)"
 refuse Doisneau/MK "materials: a vector of the wrong length" \
-       "sed -i '/^heat-transfer/a latent-heat = 1e6 2e6' input.ini" \
+       "put ICE-Phase 'latent-heat = 1e6 2e6'" \
        "latent-heat carries 2 values for 1 material(s)"
-refuse Doisneau/MK "tokens: an unknown evaporation model" "tokens evaporation=LEB" \
-       "Wrong evaporation model input ---> LEB;Choose one of the following"
-refuse Doisneau/MK "tokens: an unknown combustion model" "tokens combustion=Gallier" \
-       "Wrong combustion input ---> Gallier;- none;- direct;- Beckstead"
-# Solidification, from the tokens as IGLOO reads them; "valid" is the solid-box material's line
-valid='solidification=on h-fus=1.07e6 cp-solid=600'
-accept Doisneau/MK "solidification: read and reported" "tokens '$valid' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+# A material takes one word for all its groups: the words beyond the materials are ignored, too few are refused
+accept NoExchange/MK "materials: more words than materials" \
+       "vapour_keys && put ICE-Physics 'evaporation = CEM none'" \
+       "evaporation carries 2 words for 1 material(s);used: CEM;ignored: none;material 1 (A): CEM;Time of operation"
+refuse Doisneau/MK "materials: fewer words than materials" \
+       "printf 'condensed-dispersed phase\nA 1\nB 1\nC 1\n' > INPUT/phase.txt && printf '\n[ICE-Family2]\nclosure = MK\n\n[ICE-Family3]\nclosure = MK\n' >> input.ini && put ICE-Physics 'evaporation = CEM none'" \
+       "evaporation carries 2 words for 3 material(s)"
+refuse Doisneau/MK "materials: an unknown word beyond the materials" "put ICE-Physics 'evaporation = none LEB'" \
+       "evaporation must be one of: d2-law"
+refuse Doisneau/MK "models: an unknown evaporation model" "put ICE-Physics 'evaporation = LEB'" \
+       "evaporation must be one of: d2-law"
+refuse Doisneau/MK "models: an unknown word in a list" "$two_mat && put ICE-Physics 'combustion = none Gallier'" \
+       "combustion must be one of: none, direct, Beckstead"
+# A model on the material line (an ATLAS that still writes it), and a models file
+for word in evaporation=CEM liquid-conduction=P2T boiling=ZGR combustion=direct solidification=on; do
+  refuse Doisneau/MK "line: the model $word" "line $word" \
+         "$word: the phase file holds constants only; give the model in input.ini, [ICE-Physics] ${word%%=*}"
+done
+refuse Doisneau/MK "line: the model interface=LK" "line interface=LK" "[ICE-Physics] evaporation-interface"
+refuse Doisneau/MK "a models file" "echo 'A combustion direct q-comb=1' > INPUT/models.txt" \
+       "INPUT/models.txt is no longer read"
+# Constants left in [ICE-Physics], their section before
+for entry in "density Phase" "latent-heat Phase" "Tboil Evaporation" "K-burn Combustion" "h-fus Solidification"; do
+  refuse Doisneau/MK "[ICE-Physics] ${entry% *}" "put ICE-Physics '${entry% *} = 1'" \
+         "[ICE-Physics] ${entry% *}: it goes in [ICE-${entry#* }]"
+done
+refuse Doisneau/MK "[ICE-Physics] evaporation-coefficient" "put ICE-Physics 'evaporation-coefficient = 1'" \
+       "it is now alpha-e, in [ICE-Evaporation]"
+# A run without a table gives the density and the cp itself
+for key in density specific-heat; do
+  refuse NoExchange/MK "no table, no $key" "sed -i '/^$key /d' input.ini" "a material requires $key, which is not given"
+done
+refuse NoExchange/MK "line: the density" "line density=2000" "density is no constant of the phase file"
+# Solidification, its constants on the line; "valid" is the solid-box material's line
+valid='T-melt=2327 h-fus=1.07e6 cp-solid=600'
+solid_on="put ICE-Physics 'solidification = on'"
+accept Doisneau/MK "solidification: read and reported" "$solid_on && line '$valid' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
        " - Solid   --> material 1 (A)"
-solid_out=$WORK/$(echo "solidification: read and reported" | tr -c 'A-Za-z0-9\n' '_')/OUTPUT/part-field.tec
+solid_out=$WORK/$(echo "solidification: read and reported" | tr -c 'A-Za-z0-9\n' '_')/OUTPUT/field.tec
 # The names are quoted or bare, spaced or not, by the writer in use
 if grep -qE 'n_p1"? *"?f_p1"? *"?chi_p1' "$solid_out" 2>/dev/null; then
   echo "[fast] PASS: solidification: f_p1 and chi_p1 follow n_p1 in the output"
 else
   echo "[fast] FAIL: solidification: the output does not name f_p1 and chi_p1 after n_p1"; fail=1
 fi
-refuse Doisneau/MK "solidification: a value that is not on/off" "tokens solidification=maybe" \
-       "Wrong solidification input ---> maybe;- on;- off"
-refuse Doisneau/MK "solidification: heat of fusion missing" "tokens 'solidification=on cp-solid=600'" \
-       "solidification=on requires h-fus > 0"
-refuse Doisneau/MK "solidification: solid heat capacity missing" "tokens 'solidification=on h-fus=1.07e6'" \
-       "solidification=on requires cp-solid > 0"
-refuse Doisneau/MK "solidification: nucleation above melting" "tokens '$valid T-nuc=2400'" \
-       "solidification=on requires T-nuc < T-melt"
-refuse Doisneau/MK "solidification: with evaporation" "tokens '$valid evaporation=CEM'" \
-       "solidification=on is exclusive with evaporation"
+refuse Doisneau/MK "solidification: a value that is not on/off" "put ICE-Physics 'solidification = maybe'" \
+       "solidification must be one of: on, off"
+for key in T-melt h-fus cp-solid; do
+  refuse Doisneau/MK "solidification: without $key" \
+         "$solid_on && line \"\$(echo '$valid' | tr ' ' '\n' | grep -v ^$key= | tr '\n' ' ')\"" \
+         "solidification = on requires $key, which is not given: give it in [ICE-Solidification] of input.ini, on the material line"
+done
+refuse Doisneau/MK "solidification: T-melt=0 on the line" "$solid_on && line 'T-melt=0 h-fus=1.07e6 cp-solid=600'" \
+       "solidification = on requires T-melt, which is not given"
+accept Doisneau/MK "solidification: off, its constants on the line" \
+       "line '$valid' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" "Time of operation"
+accept Doisneau/MK "solidification: T-melt of both files, different" \
+       "$solid_on && line '$valid' && put ICE-Solidification 'T-melt = 2300' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+       "T-melt is given by input.ini, [ICE-Solidification] 2.30000E+03, and by INPUT/phase.txt, 2.32700E+03: the value of input.ini is used;T-melt 2300.00 K"
+accept Doisneau/MK "solidification: T-melt of both files, equal" \
+       "$solid_on && line '$valid' && put ICE-Solidification 'T-melt = 2327' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+       "[ICE-Solidification] 2.32700E+03, and by INPUT/phase.txt, 2.32700E+03"
+accept Doisneau/MK "solidification: - leaves T-melt to the line" \
+       "$solid_on && line '$valid' && put ICE-Solidification 'T-melt = -' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+       "T-melt 2327.00 K"
+refuse Doisneau/MK "solidification: nucleation above melting" "$solid_on && line '$valid T-nuc=2400'" \
+       "solidification = on requires T-nuc < T-melt"
+refuse Doisneau/MK "solidification: with evaporation" "$solid_on && line '$valid' && put ICE-Physics 'evaporation = CEM'" \
+       "solidification = on is exclusive with evaporation"
 refuse Doisneau/MK "solidification: a varying density" \
-       "tokens '$valid' && python3 -c \"L=open('INPUT/part-properties.dat').read().split(chr(10))[:4]; L+=['%.1f 1500.0 %.10g %.10g' % (T, 2000+0.1*T, 1500*T) for T in range(1, 5001)]; open('INPUT/part-properties.dat','w').write(chr(10).join(L)+chr(10))\"" \
-       "solidification=on requires a constant-density material"
+       "$solid_on && line '$valid' && python3 -c \"L=open('INPUT/properties.dat').read().split(chr(10))[:4]; L+=['%.1f 1500.0 %.10g %.10g' % (T, 2000+0.1*T, 1500*T) for T in range(1, 5001)]; open('INPUT/properties.dat','w').write(chr(10).join(L)+chr(10))\"" \
+       "solidification = on requires a constant-density material"
 refuse Doisneau/MK "solidification: an IC of the wrong width" \
-       "tokens '$valid' && python3 -c \"import re; L=open('INPUT/part-ic.tec').read().rstrip(chr(10)).split(chr(10)); I,J,K=[int(re.search(r'\\b%s\\s*=\\s*(\\d+)' % c, L[1]).group(1)) for c in 'IJK']; n=(I-1)*(J-1)*(K-1); L[0]=L[0].rstrip()+' '+chr(34)+'xp1'+chr(34); L[1]=L[1].replace('[4-9]','[4-10]'); open('INPUT/part-ic.tec','w').write(chr(10).join(L+L[-n:])+chr(10))\"" \
+       "$solid_on && line '$valid' && python3 -c \"import re; L=open('INPUT/ic.tec').read().rstrip(chr(10)).split(chr(10)); I,J,K=[int(re.search(r'\\b%s\\s*=\\s*(\\d+)' % c, L[1]).group(1)) for c in 'IJK']; n=(I-1)*(J-1)*(K-1); L[0]=L[0].rstrip()+' '+chr(34)+'xp1'+chr(34); L[1]=L[1].replace('[4-9]','[4-10]'); open('INPUT/ic.tec','w').write(chr(10).join(L+L[-n:])+chr(10))\"" \
        "the initial condition holds 7 variables per cell"
-# The drop's internal heating (liquid-conduction) and the boiling branch (boiling), as IGLOO reads them: the words, the
-# [ICE-Physics] defaults, and in a coupled run the inputs they need. Rows 'read and reported' and 'the defaults' set
-# vapour-mass-fraction = 1, so no mass transfers and they check the input and the report only.
-refuse Doisneau/MK "tokens: an unknown liquid-conduction model" "tokens liquid-conduction=P3T" \
-       "Wrong liquid-conduction model input ---> P3T;Choose one of: ITC, P2T"
-refuse Doisneau/MK "tokens: an unknown boiling model" "tokens boiling=film" \
-       "Wrong boiling model input ---> film;Choose one of: clamp, ZGR"
-refuse Doisneau/MK "liquid-conduction: an unknown default" "sed -i '/^heat-transfer/a liquid-conduction = P3T' input.ini" \
+# The drop's internal heating (liquid-conduction) and the boiling branch (boiling), and in a coupled run the inputs
+# they need. The row 'P2T: read and reported' checks the input and the report only.
+p2t="put ICE-Physics 'liquid-conduction = P2T'"
+refuse Doisneau/MK "models: an unknown liquid-conduction model" "put ICE-Physics 'liquid-conduction = P3T'" \
        "liquid-conduction must be one of: ITC, P2T"
-refuse Doisneau/MK "boiling: an unknown default" "sed -i '/^heat-transfer/a boiling = film' input.ini" \
+refuse Doisneau/MK "models: an unknown boiling model" "put ICE-Physics 'boiling = film'" \
        "boiling must be one of: clamp, ZGR"
-refuse NoExchange/MK "P2T: without evaporation" "tokens 'liquid-conduction=P2T k-liq=0.6 mu-liq=1e-3'" \
-       "liquid-conduction=P2T requires an evaporating material"
-refuse NoExchange/MK "P2T: without k-liq" "$evap_on && vapour_keys && tokens 'liquid-conduction=P2T mu-liq=1e-3'" \
-       "liquid-conduction=P2T requires k-liq > 0"
-refuse NoExchange/MK "P2T: without mu-liq" "$evap_on && vapour_keys && tokens 'liquid-conduction=P2T k-liq=0.6'" \
-       "liquid-conduction=P2T requires mu-liq > 0"
-refuse NoExchange/MK "ZGR: without evaporation" "tokens boiling=ZGR" \
-       "boiling=ZGR requires an evaporating material"
-y_one="sed -i 's/^vapour-mass-fraction.*/vapour-mass-fraction = 1/' input.ini"
+refuse NoExchange/MK "P2T: without evaporation" "$p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
+       "liquid-conduction = P2T requires an evaporating material"
+refuse NoExchange/MK "P2T: without k-liq" "$evap_on && vapour_keys && $p2t && line mu-liq=1e-3" \
+       "liquid-conduction = P2T requires k-liq, which is not given"
+refuse NoExchange/MK "P2T: without mu-liq" "$evap_on && vapour_keys && $p2t && line k-liq=0.6" \
+       "liquid-conduction = P2T requires mu-liq, which is not given"
+refuse NoExchange/MK "ZGR: without evaporation" "put ICE-Physics 'boiling = ZGR'" \
+       "boiling = ZGR requires an evaporating material"
+refuse NoExchange/MK "LK: without alpha-e" "$evap_on && vapour_keys && put ICE-Physics 'evaporation-interface = LK'" \
+       "evaporation-interface = LK requires alpha-e, which is not given"
 accept NoExchange/MK "P2T: read and reported" \
-       "$evap_on && vapour_keys && $y_one && tokens 'liquid-conduction=P2T k-liq=0.6 mu-liq=1e-3'" \
+       "$evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
        " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq 1.00000E-03 Pa s)"
-accept NoExchange/MK "ZGR: read and reported" "$evap_on && vapour_keys && tokens boiling=ZGR" " - Boiling --> ZGR"
-accept NoExchange/MK "P2T and ZGR: the [ICE-Physics] defaults" \
-       "$evap_on && vapour_keys && $y_one && sed -i '/^heat-transfer/a liquid-conduction = P2T\nboiling = ZGR' input.ini && tokens 'k-liq=0.6 mu-liq=1e-3'" \
-       " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq 1.00000E-03 Pa s); - Boiling --> ZGR"
-accept Doisneau/MK "tokens: P2T and ZGR in an uncoupled run" \
-       "tokens 'liquid-conduction=P2T boiling=ZGR' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
+accept NoExchange/MK "ZGR: read and reported" "$evap_on && vapour_keys && put ICE-Physics 'boiling = ZGR'" " - Boiling --> ZGR"
+accept Doisneau/MK "models: P2T and ZGR in an uncoupled run" \
+       "$p2t && put ICE-Physics 'boiling = ZGR' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
        "Time of operation"
 # The liquid's conductivity and viscosity from the property table: liquid_table <column> writes the material (cp 1000,
 # density 2000) with that column constant (0.6 for Conductivity, 1e-3 for Viscosity) and no Psat column
@@ -352,31 +412,45 @@ liquid_table() {
     print "VARIABLES = \"Temperature\", \"Cp\", \"Density\", \"Enthalpy\", \"" col "\""
     print "ZONE T=\"A\""; print "I=5000, F=POINT"
     for (T = 1; T <= 5000; T++) printf "%.1f 1000.0 2000.0 %.1f %s\n", T, 1000*T, (col == "Viscosity" ? "1.0e-3" : "0.6")
-  }' > INPUT/part-properties.dat
+  }' > INPUT/properties.dat
 }
-refuse NoExchange/MK "P2T: k-liq beside a Conductivity column" \
-       "liquid_table Conductivity && $evap_on && vapour_keys && tokens 'liquid-conduction=P2T k-liq=0.6 mu-liq=1e-3'" \
-       "k-liq given both on the material line and as a Conductivity column"
+refuse NoExchange/MK "P2T: k-liq on the line beside a Conductivity column" \
+       "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
+       "k-liq is given both on the material line and as the Conductivity column"
+accept NoExchange/MK "P2T: k-liq of input.ini over the column and the line" \
+       "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && put ICE-Phase 'k-liq = 0.5' && line 'k-liq=0.7 mu-liq=1e-3'" \
+       "k-liq is given by input.ini, [ICE-Phase] 5.00000E-01, and by INPUT/phase.txt, 7.00000E-01;k-liq is given by input.ini, [ICE-Phase] 5.00000E-01, and by the Conductivity column;P2T (k-liq 5.00000E-01 W/(m K)"
 accept NoExchange/MK "P2T: the conductivity from the column" \
-       "liquid_table Conductivity && $evap_on && vapour_keys && $y_one && tokens 'liquid-conduction=P2T mu-liq=1e-3'" \
+       "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && line mu-liq=1e-3" \
        " - Liquid  --> P2T (k-liq from the Conductivity column, mu-liq 1.00000E-03 Pa s)"
-refuse NoExchange/MK "P2T: mu-liq beside a Viscosity column" \
-       "liquid_table Viscosity && $evap_on && vapour_keys && tokens 'liquid-conduction=P2T k-liq=0.6 mu-liq=1e-3'" \
-       "mu-liq given both on the material line and as a Viscosity column"
+refuse NoExchange/MK "P2T: mu-liq on the line beside a Viscosity column" \
+       "liquid_table Viscosity && $evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
+       "mu-liq is given both on the material line and as the Viscosity column"
 accept NoExchange/MK "P2T: the viscosity from the column" \
-       "liquid_table Viscosity && $evap_on && vapour_keys && $y_one && tokens 'liquid-conduction=P2T k-liq=0.6'" \
+       "liquid_table Viscosity && $evap_on && vapour_keys && $p2t && line k-liq=0.6" \
        " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq from the Viscosity column)"
 accept NoExchange/MK "P2T: a Conductivity column on an ITC material" "liquid_table Conductivity && $evap_on && vapour_keys" \
        "Conductivity column not used: this material does not run liquid-conduction=P2T"
-refuse Doisneau/MK "tokens: an unknown key" "tokens colour=blue" \
-       'unknown key "colour"; the keys are'
-refuse Doisneau/MK "tokens: a real key that is not a number" "tokens alpha-e=abc" \
-       "alpha-e=abc is not a real number"
-refuse Doisneau/MK "tokens: LK interface on the d-squared law" "tokens 'evaporation=d2-law interface=LK'" \
-       "interface = LK needs a gas-side evaporation model"
+refuse Doisneau/MK "line: an unknown constant" "line colour=blue" \
+       'unknown constant "colour"; the constants are emissivity, latent-heat'
+refuse Doisneau/MK "line: a word without =" "line colour" '"colour" is not a key=value pair'
+refuse Doisneau/MK "line: not a number" "line alpha-e=abc" "alpha-e=abc is not a finite real number"
+refuse Doisneau/MK "line: not finite" "line alpha-e=NaN" "alpha-e=NaN is not a finite real number"
+refuse Doisneau/MK "line: a repeat count" "line alpha-e=2*3" "alpha-e=2*3 is not a finite real number"
+refuse Doisneau/MK "line: out of range" "line beta-part=1.5" "beta-part must be in [0, 1]"
+refuse Doisneau/MK "line: given twice" "line 'T-melt=1 T-melt=2'" "T-melt is given twice"
+refuse Doisneau/MK "constants: not a number" "put ICE-Solidification 'T-melt = warm'" \
+       "warm is not a finite real number, nor -"
+refuse Doisneau/MK "constants: a decimal comma" "put ICE-Solidification 'T-melt = 273,15'" \
+       "273,15 is not a finite real number, nor -"
+refuse Doisneau/MK "constants: an empty value" "put ICE-Solidification 'T-melt ='" "T-melt =: the value is empty"
+refuse Doisneau/MK "models: LK interface on the d-squared law" \
+       "put ICE-Physics 'evaporation = d2-law' 'evaporation-interface = LK'" \
+       "evaporation-interface = LK needs a gas-side evaporation model"
 # Radiation: NoExchange/MK is coupled with the gas 100 K above the particles, so any radiative exchange
 # moves its output. An emissivity left out is 0; one above 1 is cut to 1.0 with one warning per material.
 cut='emissivity above 1 cut to 1.0'
+no_emis="sed -i '/^emissivity /d' input.ini"
 accept NoExchange/MK "emissivity: left out" "sed -i '/^emissivity /d' input.ini" "Time of operation"
 accept NoExchange/MK "emissivity: 0" ":" "Time of operation"
 accept NoExchange/MK "emissivity: 1" "sed -i 's/^emissivity .*/emissivity = 1.0/' input.ini" "Time of operation"
@@ -387,8 +461,8 @@ rundir() { echo "$WORK/$(echo "$1" | tr -c 'A-Za-z0-9\n' '_')"; }
 outputs() {
   local a b got
   a=$(rundir "$2")/OUTPUT; b=$(rundir "$3")/OUTPUT
-  if [[ ! -s $a/part-field.tec || ! -s $b/part-field.tec ]]; then
-    echo "[fast] FAIL: $2 / $3: no part-field.tec to compare"; fail=1; return
+  if [[ ! -s $a/field.tec || ! -s $b/field.tec ]]; then
+    echo "[fast] FAIL: $2 / $3: no field.tec to compare"; fail=1; return
   fi
   if diff -rq "$a" "$b" > /dev/null; then got=same; else got=differ; fi
   if [[ $got == "$1" ]]; then
@@ -460,18 +534,25 @@ emis_table() {
       if (mode == "none") printf "%.1f 1000.0 2000.0 %.1f\n", T, 1000*T
       else printf "%.1f 1000.0 2000.0 %.1f %s\n", T, 1000*T, (mode == "zerorow" ? (T == 1 ? "0.0" : "0.5") : mode)
     }
-  }' > INPUT/part-properties.dat
+  }' > INPUT/properties.dat
 }
-refuse NoExchange/MK "emissivity: the key beside the column" \
-       "emis_table 0.8 && sed -i 's/^emissivity .*/emissivity = 0.8/' input.ini" \
-       "emissivity = 8.00000E-01 is set and the table gives the Emissivity column"
-refuse NoExchange/MK "emissivity: a column zero on one row" "emis_table zerorow" \
+accept NoExchange/MK "emissivity: 1 over a column of 0.8" \
+       "emis_table 0.8 && sed -i 's/^emissivity .*/emissivity = 1.0/' input.ini" \
+       "emissivity is given by input.ini, [ICE-Phase] 1.00000E+00, and by the Emissivity column"
+accept NoExchange/MK "emissivity: 0 over a column of 0.8" "emis_table 0.8" \
+       "emissivity is given by input.ini, [ICE-Phase] 0.00000E+00, and by the Emissivity column"
+accept NoExchange/MK "emissivity: 0 beside a table without the column" "emis_table none" "Time of operation"
+refuse NoExchange/MK "emissivity: a column zero on one row" "emis_table zerorow && $no_emis" \
        "Emissivity column: zero on some rows and not on others"
 # The column is read: a column of 1 radiates as the key 1 beside the same table without it
-accept NoExchange/MK "emissivity: a column of 1" "emis_table 1.0" "emissivity from the table"
+accept NoExchange/MK "emissivity: a column of 1" "emis_table 1.0 && $no_emis" "emissivity from the table"
 accept NoExchange/MK "emissivity: 1 beside a table without the column" \
        "emis_table none && sed -i 's/^emissivity .*/emissivity = 1.0/' input.ini" "Time of operation"
 outputs same "emissivity: a column of 1" "emissivity: 1 beside a table without the column"
+outputs same "emissivity: 1 over a column of 0.8" "emissivity: 1 beside a table without the column"
+outputs same "emissivity: 0 over a column of 0.8" "emissivity: 0 beside a table without the column"
+logged "solidification: T-melt of both files, equal" "the value of input.ini is used" 1
+logged "solidification: - leaves T-melt to the line" "the value of input.ini is used" 0
 refuse NoExchange/MK "emissivity: negative" "sed -i 's/^emissivity .*/emissivity = -0.5/' input.ini" \
        "emissivity must be >= 0"
 # A step far above the stable one (cfl 1.5, dt-max 1e-3; the default dt-max 1e-4 would bind) leaves negative densities:

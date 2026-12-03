@@ -30,7 +30,7 @@ numbered solutions and on a residual row (res-diter divides N: every run writes 
                      the iteration rows of the probe), steady stream, solutions on sol-diter
   past-transient-vtk the same, time-accurate, vtk raw: the probe's time rows after the solution go too
   killed             B runs N + N/2 iterations and loses its last solution, as a run stopped before its last write
-                     (the numbered series of sol-overwrite = false kept): the restart, with no part-field to read,
+                     (the numbered series of sol-overwrite = false kept): the restart, with no field to read,
                      takes the last numbered solution and runs N/2 more
   coupled-vtk        the steady stream in a uniform gas at half its speed that drags it (one-way coupling, Stokes),
                      its solutions in vtk raw: the restart reads its own field in sol-format and the gas field,
@@ -46,8 +46,8 @@ restart then reads the solution and its counters (data set auxiliary data) throu
                      of A and B would say nothing about the restart; the legs below run only when it passes
   steady-szplt, transient-szplt, multigrid-szplt, wedge-szplt, past-steady-szplt, killed-szplt
                      steady-tecplot, transient-tecplot, multigrid, wedge, past-steady-tec and killed in tecplot binary:
-                     the restart reads part-field.szplt, or, when killed took it, the last numbered .szplt
-  coupled-szplt      coupled-vtk in tecplot binary: the restart reads its own field from part-field.szplt and the gas
+                     the restart reads field.szplt, or, when killed took it, the last numbered .szplt
+  coupled-szplt      coupled-vtk in tecplot binary: the restart reads its own field from field.szplt and the gas
                      field from INPUT/gas.tec, in ic-format, not from INPUT/gas.szplt
 
 Without the counters every leg fails: the restart ramps the CFL again, numbers its solutions from 1, writes its
@@ -162,7 +162,7 @@ def past_families_leg(name):
     try:
         run(a)
         run(b)
-        shutil.copy(str(b / 'OUTPUT' / 'part-field2.tec'), str(b / 'OUTPUT' / 'part-field.tec'))
+        shutil.copy(str(b / 'OUTPUT' / 'field2.tec'), str(b / 'OUTPUT' / 'field.tec'))
         ini_set(b, 'ICE-Parameters', iter_threshold=N, newrun='false')
         run(b)
     except (RuntimeError, OSError) as e:
@@ -189,12 +189,12 @@ def wedge(work):
     xc = mc.cc(X, Y, Z)[0]
     one = np.ones(xc.shape)
     n = rho / (4.0 / 3.0 * math.pi * Rp**3 * rho_m)
-    mc.write_tec(str(d / 'INPUT/part-ic.tec'),
+    mc.write_tec(str(d / 'INPUT/ic.tec'),
                  ['x', 'y', 'z', 'rho', 'u', 'v', 'w', 'P11', 'P12', 'P13', 'P22', 'P23', 'P33', 'T', 'n'], X, Y, Z,
                  [rho * one, 2.0 * np.sin(2.0 * math.pi * xc / 0.1), 0 * one, 0 * one, P * one, 0 * one, 0 * one,
                   P * one, 0 * one, P * one, T * one, n * one])
-    mc.write_bc(str(d / 'INPUT/part-bc.txt'), *xc.shape, {1: 300, 2: 300, 3: 300, 4: 300, 5: 200, 6: 200})
-    (d / 'INPUT/part-phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+    mc.write_bc(str(d / 'INPUT/bc.txt'), *xc.shape, {1: 300, 2: 300, 3: 300, 4: 300, 5: 200, 6: 200})
+    (d / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
     mc.write_tec(str(d / 'MESH/mesh.tec'), ['x', 'y', 'z'], X, Y, Z, [])
     shutil.copy(str(TEST / 'Axis' / 'AG' / 'input.ini'), str(d / 'input.ini'))
     ini_set(d, 'ICE-Parameters', iter_threshold=2 * N)
@@ -232,7 +232,7 @@ def run(case_dir):
 def rows(case_dir):
     """[(iteration, density residual)] of the residual history."""
     out = []
-    for line in (Path(case_dir) / 'OUTPUT' / 'part-residual-history.dat').read_text().split('\n'):
+    for line in (Path(case_dir) / 'OUTPUT' / 'residual-history.dat').read_text().split('\n'):
         f = line.split()
         if len(f) >= 3:
             out.append((int(f[0]), float(f[2])))
@@ -291,7 +291,7 @@ def went_past_leg(name, steady, fmt):
     try:
         run(a)
         run(b)
-        shutil.copy(str(b / 'OUTPUT' / ('part-field2' + ext)), str(b / 'OUTPUT' / ('part-field' + ext)))
+        shutil.copy(str(b / 'OUTPUT' / ('field2' + ext)), str(b / 'OUTPUT' / ('field' + ext)))
         ini_set(b, 'ICE-Parameters', iter_threshold=N, newrun='false')
         run(b)
     except (RuntimeError, OSError) as e:
@@ -300,7 +300,7 @@ def went_past_leg(name, steady, fmt):
 
 
 def killed_leg(name, fmt='tecplot ascii'):
-    """B runs N + N/2 iterations (solutions every N/2, the last one number 3), its part-field and part-residuals are
+    """B runs N + N/2 iterations (solutions every N/2, the last one number 3), its field and residuals are
     removed, and the restart runs N/2 more."""
     def make(w):
         d = stream(w, True, fmt)
@@ -311,7 +311,7 @@ def killed_leg(name, fmt='tecplot ascii'):
     try:
         run(a)
         run(b)
-        for f in ('part-field', 'part-residuals'):
+        for f in ('field', 'residuals'):
             (b / 'OUTPUT' / (f + extension(fmt))).unlink()
         ini_set(b, 'ICE-Parameters', iter_threshold=N // 2, newrun='false')
         run(b)

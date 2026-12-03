@@ -8,6 +8,10 @@ change an input or a build.
 
 ### Added
 
+- `ICE_Mod_Step`: a coupler can give ICE and its gas one time step (`next_step`, `give_step`).
+- `set_gas_fraction`: a coupler gives each material its vapour, or its oxidiser, cell by cell.
+- `solidification` is a key of `[ICE-Physics]`. The set-up prints each constant with the file it comes from.
+- Verification case Q, [water drops in a column](docs/vv/verification/water-column.md): evaporation, freezing, both.
 - Inlet codes `411` and `413`: a `401` and a `403` whose field 2 is an acceleration length `delta` [m] instead of `kV`.
   The speed ratio is the one a particle released at rest reaches over `delta` under the run's drag law in the gas of
   the cell, computed at every ghost fill (`ICE_Lib_Injection`); the `411` density divides by it, so the mass flux is
@@ -59,6 +63,22 @@ change an input or a build.
 
 ### Changed
 
+- **Breaking.** `vapour-mass-fraction` and `X-eff` were removed: the gas gives them; ICE alone takes a dry gas, X = 1.
+- Evaporation measures mass fractions against the gas without its vapour: none into a saturated gas.
+- **Breaking.** ICE's files have no `part-` prefix by default (`ic.tec`, `field.tec`). To keep files named `part-...`,
+  set `phase = part`. Combustion with ICE alone must name one of the two phases (`phase` or `gas-phase`).
+- The User Guide follows MOSE's: prepare a case, configure, run, restart, advanced setup, reference.
+- A material's model holds for all its groups: words beyond the number of materials are ignored, with a warning.
+- **Breaking.** `[ICE-Physics]` holds the models only, one word for all materials or one each. Move the constants to
+  `[ICE-Phase]`, `[ICE-Evaporation]`, `[ICE-Combustion]`, `[ICE-Solidification]`; a key left behind stops, naming its section.
+- **Breaking.** The phase file holds constants only (0: not given), and `models.txt` is no longer read: both a model
+  word on the line and that file stop the run. See [Material Constants](docs/user/configure/constants.md).
+- **Breaking.** `input.ini` wins over the phase file and warns when both give a constant. `-`, no longer 0, leaves a
+  value to the phase file or the property table.
+- **Breaking.** The constants have no default: one that an active model needs and neither file gives stops the run.
+  `T-burn` is required by `combustion = direct`; `evaporation-coefficient` is now `alpha-e`.
+- **Breaking.** `emissivity`, `k-liq`, `mu-liq` and `vapour-specific-heat` of `input.ini` replace their columns, with a
+  warning. See [Material Constants](docs/user/configure/constants.md#columns-and-constants-together).
 - **Breaking.** `d-res` is renamed `d-stop`. A models-file row with `d-res` stops naming `d-stop`; in
   `[ICE-Physics]` it is a key ICE does not know, which stops the run.
 - **Breaking.** The constants of the burning models leave the material line for the models file: a constant on the
@@ -90,6 +110,7 @@ change an input or a build.
   file cannot be read.
 
 ### Fixed
+- Burnout removal with ifx and OpenMP: every burnt-out cell is emptied (some were missed, the books off by 0.3 %).
 
 - MUSCL face values stay between the two cells of the face on cells of different lengths (as in MOSE): before, a
   longer cell could overshoot its neighbour.

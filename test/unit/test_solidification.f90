@@ -286,7 +286,7 @@ contains
     character(len=160) :: msg
 
     mat%cs_al = cl; mat%rho_al = 2950._R8; mat%Tmelt = Tm; mat%Tnuc = Tn; mat%hFus = hf; mat%cpSol = cs
-    mat%solidSelect = 1; mat%solid = .true.
+    mat%solid = .true.
     states(:,1) = [2400._R8, 0._R8, 0._R8]
     states(:,2) = [2000._R8, 0._R8, 0.3_R8]
     states(:,3) = [Tm, 0.3_R8, 0.7_R8]
@@ -402,7 +402,7 @@ contains
     character(len=200) :: msg
 
     mat%cs_al = cl; mat%rho_al = 2950._R8; mat%Tmelt = Tm; mat%Tnuc = Tn; mat%hFus = hf; mat%cpSol = cs
-    mat%solidSelect = 1; mat%solid = .true.
+    mat%solid = .true.
     call assign_limiter('vanleer')
 
     ! U12: liquid states (f = 0; chi 0 and 0.3 in the band, or above T_m), MK, IG and AG
@@ -501,7 +501,7 @@ contains
     character(len=220) :: msg
 
     mat%cs_al = cl; mat%rho_al = 2950._R8; mat%Tmelt = Tm; mat%Tnuc = Tn; mat%hFus = hf; mat%cpSol = cs
-    mat%solidSelect = 1; mat%solid = .true.
+    mat%solid = .true.
     nan = ieee_value(1._R8, ieee_quiet_nan)
     check_prim => check_prim_MK
     call assign_limiter('vanleer')
@@ -580,7 +580,7 @@ contains
                ph2 == phSolid, trim(msg))
 
     mat%rho_al = 2950._R8; mat%Tmelt = Tm; mat%Tnuc = Tn; mat%hFus = hf; mat%cpSol = cs
-    mat%solidSelect = 1; mat%solid = .true.
+    mat%solid = .true.
     mat%use_table = .true.; mat%cs_varies = .true.; mat%T_min = 1; mat%T_max = 3000
     allocate(mat%rho_tab(1:3000), source=2950._R8)
     allocate(mat%cs_tab(1:3000), source=[(50._R8 + 0.5_R8*i, i = 1, 3000)])
