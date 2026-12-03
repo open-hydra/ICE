@@ -369,7 +369,11 @@ contains
     call Pair_Connections(grid, level)
 
     if (mpi_is_root) then
-      call Print_BC_Summary()
+      ! the fine level's counts are in the set-up's summary (ICE_Wrap_Setup)
+      if (level > 1) then
+        write(*,'(/,A,I0)') ' ICE grid level ', level
+        call Print_BC_Summary()
+      endif
       call Check_Phase_Groups(ngroups)
       if (n411 + n413 > 0) write(*,'(A,I0,A,I0,A,ES10.3,A,ES10.3,A)') '  [ICE::Setup_BC] inlets with an acceleration '// &
         'length: ', n411, ' records 411 and ', n413, ' records 413, delta from ', delta_lo, ' to ', delta_hi, &
@@ -902,17 +906,16 @@ contains
 
   end subroutine field_error
 
+  !> The boundary records of the level last read, by kind: a group of the set-up's summary.
   subroutine Print_BC_Summary()
     implicit none
-      write(*,*)
-      write(*,'(A)') ' Boundary Conditions:'
+      write(*,'(A)') ' Boundary conditions'
       if (nconn > 0) write(*,'(A,T35,I0)') '   Connection',    nconn
       if (nsym  > 0) write(*,'(A,T35,I0)') '   Symmetry',      nsym
       if (naxi  > 0) write(*,'(A,T35,I0)') '   Axisymmetry',   naxi
       if (nio   > 0) write(*,'(A,T35,I0)') '   Inflow',        nio
       if (next  > 0) write(*,'(A,T35,I0)') '   Extrapolation', next
       if (nchim > 0) write(*,'(A,T35,I0)') '   Chimera',       nchim
-      write(*,*)
   end subroutine Print_BC_Summary
 
   !> Which file a level reads. ATLAS BCB writes <prefix>bc.txt for the fine level and
