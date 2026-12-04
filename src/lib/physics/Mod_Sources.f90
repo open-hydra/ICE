@@ -411,7 +411,7 @@ contains
   end subroutine cell_surface
 
 
-  !> The burn-out of family p, after its last stage. Its drops burn without a residue (d-stop 0): in a cell where they
+  !> The burn-out of family p, after its last stage (of every family's, ICE_Mod_Explicit). Its drops burn without a residue (d-stop 0): in a cell where they
   !> burn (direct at its burning temperature, Beckstead from T-ign) and are at or below the removal size (d-burnout,
   !> else a drop mass of m_burnout), or where the mass the step took is all that is left, every drop goes at once.
   !> The cell is emptied (every primitive to ICE's empty state but its velocity, which stays). What it held is added
@@ -421,7 +421,7 @@ contains
     use ICE_Global_m
     use ICE_Advanced_Types_m
     use ICE_Parameters_m,   only: pi
-    use ICE_Config_Types_m, only: obj_condensed, COMB_DIRECT
+    use ICE_Config_Types_m, only: obj_condensed, obj_sim_param, COMB_DIRECT
     use ICE_Lib_Model,      only: prim_2_cons, cons_2_prim
     use ICE_Lib_Properties, only: mat_rho
     implicit none
@@ -429,9 +429,12 @@ contains
     integer(kind=I4), intent(in)  :: p
     integer(kind=I4) :: b, i, j, k, n
     real(kind=R8)    :: mb, dt, held(ncond(p)), zero(ncond(p)), empty(ncond(p)), Ton, sm(6), q(ncond(p)), s1
-    logical          :: gone
+    logical          :: gone, step_mean
 
     n    = nbase(p)
+    ! the mass the step took: the step's rate (add_stage_source), which the gas receives, whether or not ICE has
+    ! handed it yet (hand_step_source)
+    step_mean = obj_sim_param%twcoupled .and. nrk > 1
     zero = 0._R8
     associate (mat => obj_condensed(mat_of(p)))
     empty = cons_2_prim(zero, mat)
@@ -447,7 +450,11 @@ contains
       do j = 1, grid%blk(b)%dim(2)
       do i = 1, grid%blk(b)%dim(1)
           q  = grid%blk(b)%cond_phase(p)%prim(:,i,j,k)
-          s1 = grid%blk(b)%cond_phase(p)%source(1,i,j,k)
+          if (step_mean) then
+            s1 = grid%blk(b)%cond_phase(p)%source_step(1,i,j,k)
+          else
+            s1 = grid%blk(b)%cond_phase(p)%source(1,i,j,k)
+          endif
           if (.not. (q(1) > empty(1) .and. q(n) > 0._R8)) cycle
           ! a drop that does not burn is not removed: it stays an inert drop, whatever its size
           if (q(n-1) < Ton) cycle
@@ -503,20 +510,23 @@ contains
   !> added to the step's sum with the weight the update gives the stage (RK_accumulate, on a sum that starts from 0:
   !> Euler r1, RK2 (r1 + r2)/2, RK3 r1/6 + r2/6 + 2 r3/3). Over the step the generation family so receives what the
   !> burning family burnt. gen_due holds the sum as a birth packet; gen_rate its mass, momentum and energy, which
-  !> the gas does not receive (exchange_rate).
+  !> the gas does not receive (exchange_rate). A two-way coupled gas with more than one stage takes each stage's
+  !> exchange: gen_rate is then the stage's, and the step's sum after the step (hand_step_source).
   subroutine gen_accumulate (grid, p, srk)
     use ICE_Global_m
     use ICE_Advanced_Types_m
-    use ICE_Config_Types_m, only: obj_condensed
+    use ICE_Config_Types_m, only: obj_condensed, obj_sim_param
     use ICE_Lib_RK,         only: RK_accumulate
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(kind=I4),      intent(in)    :: p, srk
     integer(kind=I4) :: b, i, j, k, n
     real(kind=R8)    :: r(6)
+    logical          :: stage_rates
 
     if (obj_condensed(mat_of(p))%genFam == 0) return
     n = nbase(p)
+    stage_rates = obj_sim_param%twcoupled .and. nrk > 1
     associate (mat => obj_condensed(mat_of(p)))
     !$OMP PARALLEL PRIVATE(b, i, j, k, r)
     do b = 1, grid%nb
@@ -531,7 +541,12 @@ contains
                      grid%blk(b)%cond_phase(p)%prim(n-1,i,j,k), mat)
         grid%blk(b)%cond_phase(p)%gen_due(:,i,j,k)  = &
           RK_accumulate(srk, nrk, grid%blk(b)%cond_phase(p)%gen_due(:,i,j,k), r)
-        grid%blk(b)%cond_phase(p)%gen_rate(:,i,j,k) = grid%blk(b)%cond_phase(p)%gen_due(1:5,i,j,k)
+        ! the rate of the stage when the gas takes each stage's exchange (add_stage_source sums it), else the sum
+        if (stage_rates) then
+          grid%blk(b)%cond_phase(p)%gen_rate(:,i,j,k) = r(1:5)
+        else
+          grid%blk(b)%cond_phase(p)%gen_rate(:,i,j,k) = grid%blk(b)%cond_phase(p)%gen_due(1:5,i,j,k)
+        endif
       enddo ; enddo ; enddo
       !$OMP END DO nowait
     enddo

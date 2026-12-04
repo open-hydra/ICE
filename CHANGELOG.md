@@ -8,6 +8,8 @@ change an input or a build.
 
 ### Added
 
+- `Shared_Step_Begin`, `_Stage`, `_Events`, `_End` (`ICE_Mod_Explicit`): a coupler takes a step stage by stage,
+  handing ICE the gas of each stage.
 - `ICE_Mod_Step`: a coupler can give ICE and its gas one time step (`next_step`, `give_step`).
 - `set_gas_fraction`: a coupler gives each material its vapour, or its oxidiser, cell by cell.
 - `solidification` is a key of `[ICE-Physics]`. The set-up prints each constant with the file it comes from.

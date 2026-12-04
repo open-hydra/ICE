@@ -33,25 +33,30 @@ exists.
 ## 3. Watch it run
 
 ```
- Local time step 0-way coupled simulation
+ =========================================================================================
+ Set-up
+ =========================================================================================
+ Domain
+   Blocks                         1
+   Cells                          10000
+   Mesh type                      2-D, plane
 
- ICE phase model:
- - IG particle families  -->    1
-
- ICE numerical scheme:
- - Space   --> MUSCL with vanleer flux limiter
- - Time    --> Explicit RK2
-
- Boundary Conditions:
+ Boundary conditions
    Symmetry                       80
    Inflow                         20
    Extrapolation                  300
 
+ Time and coupling
+   Time step                      local: steady
+   Gas                            not coupled
+ =========================================================================================
+ ...
+
 ICE  | Iter =       10 | Global iter =       10 | Density residual = 0.234038E-01
 ```
 
-The first line says how the step is taken (local, so steady state) and how the phases
-are coupled — `0-way` because this case has no gas field. The progress line then
+The set-up says how the step is taken (local, so steady state) and how the phases are coupled: `not coupled`
+because this case has no gas field. The progress line then
 reports the density residual in steady-state mode, and the simulation time and step in
 time-accurate mode; `shell-diter` sets how often it appears.
 

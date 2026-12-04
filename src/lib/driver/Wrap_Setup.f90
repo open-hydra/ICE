@@ -96,12 +96,12 @@ contains
     ! Setup metrics for fine level
     call setup_metrics(sim%domain(1), sim%ODP(1))
 
-    ! Print simulation info onto the logfile/shell
-    if (mpi_is_root) call print_simulation_info()
-
     ! Setup boundaries. Each grid level reads its own file: the fine level
     ! <prefix>bc.txt, a coarse level <prefix>bc<level>.txt (see Setup_Multigrid).
     call Setup_BC(sim%domain(1), 1)
+
+    ! The set-up, the physical model and the numerical scheme, onto the logfile/shell
+    if (mpi_is_root) call print_simulation_info()
 
     ! Distribute the blocks over the MPI ranks (every rank keeps the whole domain but
     ! updates only its own blocks) and build the halo exchange for the ghost fill
@@ -355,77 +355,74 @@ contains
     end subroutine Print_Header
 
 
+    !> The set-up, the physical model and the numerical scheme, in the layout of MOSE and FUSS: sections between
+    !> rules, one item per line, its value from column 35.
     subroutine print_simulation_info()
+      use ICE_IO_BC, only: Print_BC_Summary
       integer :: m
       character(len=48) :: kl_text, mu_text
+      character(len=160) :: text
       character(len=16) :: angle
 
-      write(*,*)
-      write(*,'(A)') " Checking input file..."
-      write(*,'(A)') " - Mesh                   ---> OK"
-      !> The fine level's corners left out of the folding check (check_folded_cells)
-      if (ncollapsed_corners > 0) write(*,'(A,I0,A)') "   (", ncollapsed_corners, &
-        " cell corners on a collapsed edge, as at an axis, not checked for folding)"
+      call section('Set-up')
+      write(*,'(A)') ' Domain'
+      call item('Blocks', itoa(sim%domain(1)%nb))
+      write(text,'(I0)') count_cells(sim)
+      call item('Cells', trim(text))
       !> The type check_mesh_type takes from the nodes of every block
       write(angle,'(F16.6)') delthe * 180._8 / pi
       select case (meshType)
       case (1)
-        write(*,'(A)') " - Mesh type              ---> 1-D"
+        call item('Mesh type', '1-D')
       case (2)
         if (delthe == 0._8) then
-          write(*,'(A)') " - Mesh type              ---> 2-D, plane"
+          call item('Mesh type', '2-D, plane')
         else
-          write(*,'(A)') " - Mesh type              ---> 2-D, axisymmetric wedge of "//trim(adjustl(angle))//" degrees"
+          call item('Mesh type', '2-D, axisymmetric wedge of '//trim(adjustl(angle))//' degrees')
         end if
       case default
-        write(*,'(A)') " - Mesh type              ---> 3-D"
+        call item('Mesh type', '3-D')
       end select
-      write(*,'(A)') " - Initial conditions     ---> OK"
-      write(*,'(A)') " - Boundary conditions    ---> OK"
-      write(*,'(A)') " - Particle properties    ---> OK"
-
+      !> The fine level's corners left out of the folding check (check_folded_cells)
+      if (ncollapsed_corners > 0) call more('('//itoa(ncollapsed_corners)// &
+        ' cell corners on a collapsed edge, as at an axis, not checked for folding)')
       write(*,*)
+      call Print_BC_Summary()
+      write(*,*)
+      write(*,'(A)') ' Time and coupling'
       if (obj_time_scheme%time_accurate) then
-        write(*,'(A)', advance='no') " Global time step"
+        call item('Time step', 'global: time-accurate')
       else
-        write(*,'(A)', advance='no') " Local time step"
+        call item('Time step', 'local: steady')
       end if
       if (obj_sim_param%twcoupled) then
-        write(*,'(A)') " 2-way coupled simulation"
+        call item('Gas', 'two-way coupled')
       elseif (obj_sim_param%owcoupled) then
-        write(*,'(A)') " 1-way coupled simulation"
+        call item('Gas', 'one-way coupled')
       else
-        write(*,'(A)') " 0-way coupled simulation"
+        call item('Gas', 'not coupled')
       end if
+      call rule()
 
-      write(*,*)
-      write(*,'(A)') " ICE phase model:"
-      if (npop(1)>0) write(*,'(A,I4)') " - MK particle families  --> ", npop(1)
-      if (npop(2)>0) write(*,'(A,I4)') " - IG particle families  --> ", npop(2)
-      if (npop(3)>0) write(*,'(A,I4)') " - AG particle families  --> ", npop(3)
-
-      write(*,*)
-      write(*,'(A)') " ICE numerical scheme:"
-      if (trim(obj_space_scheme%space_reconstruction) /= 'MUSCL') then
-        write(*,'(A)') " - Space   --> first order"
-      else
-        write(*,'(A)') " - Space   --> MUSCL with "//trim(obj_space_scheme%flux_limiter)//" flux limiter"
-      end if
-      if (obj_space_scheme%SD) &
-        write(*,'(A)') " - Shock   --> "//trim(obj_space_scheme%shock_detector)//" detector"
-      if (trim(obj_time_scheme%solver_type) == 'euler') then
-        write(*,'(A)') " - Time    --> Explicit Euler"
-      else
-        write(*,'(A)') " - Time    --> Explicit "//trim(obj_time_scheme%solver_type)
-      end if
+      call section('Physical model')
+      write(*,'(A)') ' Families'
+      if (npop(1)>0) call item('MK (monokinetic)', itoa(npop(1)))
+      if (npop(2)>0) call item('IG (isotropic Gaussian)', itoa(npop(2)))
+      if (npop(3)>0) call item('AG (anisotropic Gaussian)', itoa(npop(3)))
       if (coupled) then
-        write(*,'(A)') " - Drag    --> "//trim(obj_time_scheme%drag)
-        write(*,'(A)') " - Heat    --> "//trim(obj_time_scheme%heat)//" ("//heat_formula(obj_time_scheme%heatSelect)//")"
-        do m = 1, nmat
-          write(*,'(A,I0,A)') " - Evap    --> material ", m, " ("//trim(obj_condensed(m)%name)//"): "// &
-            trim(obj_condensed(m)%evapWord)
+        write(*,*)
+        write(*,'(A)') ' Exchange with the gas'
+        call item('Drag', trim(obj_time_scheme%drag))
+        call item('Heat', trim(obj_time_scheme%heat)//' ('//heat_formula(obj_time_scheme%heatSelect)//')')
+        if (any(obj_condensed(:)%evapSelect /= 0)) call item('Blowing', trim(obj_time_scheme%blowing))
+      end if
+      do m = 1, nmat
+        write(*,*)
+        write(*,'(A)') ' Material '//itoa(m)//' ('//trim(obj_condensed(m)%name)//')'
+        if (coupled) then
+          call item('Evaporation', trim(obj_condensed(m)%evapWord))
           if (obj_condensed(m)%evapSelect /= 0) then
-            write(*,'(A)') " - Interf  --> "//trim(obj_condensed(m)%intfWord)
+            call item('Interface', trim(obj_condensed(m)%intfWord))
             if (obj_condensed(m)%liqSelect == 1) then
               if (obj_condensed(m)%use_kl) then
                 kl_text = ' from the Conductivity column'
@@ -437,32 +434,93 @@ contains
               else
                 write(mu_text, '(ES12.5,A)') obj_condensed(m)%muLiq, ' Pa s'
               endif
-              write(*,'(A)') ' - Liquid  --> P2T (k-liq'//trim(kl_text)//', mu-liq'//trim(mu_text)//')'
+              call item('Liquid', 'P2T (k-liq'//trim(kl_text)//', mu-liq'//trim(mu_text)//')')
             else
-              write(*,'(A)') " - Liquid  --> "//trim(obj_condensed(m)%liqWord)
+              call item('Liquid', trim(obj_condensed(m)%liqWord))
             endif
-            write(*,'(A)') " - Boiling --> "//trim(obj_condensed(m)%boilWord)
+            call item('Boiling', trim(obj_condensed(m)%boilWord))
           endif
-          if (obj_condensed(m)%combSelect == COMB_DIRECT) &
-            write(*,'(A,ES12.5,A,ES12.5,A,F0.2,A)') " - Comb    --> direct, q-comb ", obj_condensed(m)%qComb, &
-              " J/kg, d-stop ", obj_condensed(m)%dRes, " m, at ", obj_condensed(m)%Tboil, " K"
-        enddo
-        if (any(obj_condensed(:)%evapSelect /= 0)) &
-          write(*,'(A)') " - Blowing --> "//trim(obj_time_scheme%blowing)
-      end if
-      do m = 1, nmat
-        if (obj_condensed(m)%solid) &
-          write(*,'(A,I0,A,F0.2,A,F0.2,A,ES12.5,A,F0.2,A)') " - Solid   --> material ", m, " ("// &
-            trim(obj_condensed(m)%name)//"): T-melt ", obj_condensed(m)%Tmelt, " K, T-nuc ", obj_condensed(m)%Tnuc, &
-            " K, h-fus ", obj_condensed(m)%hFus, " J/kg, cp-solid ", obj_condensed(m)%cpSol, " J/(kg K)"
+          if (obj_condensed(m)%combSelect == COMB_DIRECT) then
+            write(text,'(A,ES12.5,A,ES12.5,A,F0.2,A)') 'direct, q-comb ', obj_condensed(m)%qComb, &
+              ' J/kg, d-stop ', obj_condensed(m)%dRes, ' m, at ', obj_condensed(m)%Tboil, ' K'
+            call item('Combustion', trim(text))
+          elseif (obj_condensed(m)%combSelect == COMB_BECKSTEAD) then
+            write(text,'(A,ES12.5,A,ES12.5,A,F0.2,A)') 'Beckstead, q-comb ', obj_condensed(m)%qComb, &
+              ' J/kg, d-stop ', obj_condensed(m)%dRes, ' m, from ', obj_condensed(m)%Tign, ' K'
+            call item('Combustion', trim(text))
+          else
+            call item('Combustion', 'none')
+          endif
+        end if
+        if (obj_condensed(m)%solid) then
+          write(text,'(A,F0.2,A,F0.2,A,ES12.5,A,F0.2,A)') 'T-melt ', obj_condensed(m)%Tmelt, ' K, T-nuc ', &
+            obj_condensed(m)%Tnuc, ' K, h-fus ', obj_condensed(m)%hFus, ' J/kg, cp-solid ', obj_condensed(m)%cpSol, &
+            ' J/(kg K)'
+          call item('Solidification', trim(text))
+        else
+          call item('Solidification', 'off')
+        end if
       enddo
       ! the steady burn-out's band (Mod_BC_Fluxes.f90), where a steady family burns out
       if (.not. obj_time_scheme%time_accurate .and. &
-          any(obj_condensed(1:nmat)%combSelect > 0 .and. .not. obj_condensed(1:nmat)%dRes > 0._R8)) &
-        write(*,'(A,2F7.3,A)') " - Burnout --> steady, burnout_band =", burnout_band, &
-          " x the removal size (d-burnout, else m_burnout's drop)"
+          any(obj_condensed(1:nmat)%combSelect > 0 .and. .not. obj_condensed(1:nmat)%dRes > 0._R8)) then
+        write(text,'(A,2F7.3,A)') 'steady, band', burnout_band, ' x the removal size'
+        write(*,*)
+        call item('Burn-out', trim(text))
+        call more('(d-burnout, else the drop of m_burnout)')
+      end if
+      call rule()
+
+      call section('Numerical scheme')
+      write(*,'(A)') ' Space'
+      if (trim(obj_space_scheme%space_reconstruction) /= 'MUSCL') then
+        call item('Reconstruction', 'first order')
+      else
+        call item('Reconstruction', 'MUSCL')
+        call item('Flux limiter', trim(obj_space_scheme%flux_limiter))
+      end if
+      if (obj_space_scheme%SD) call item('Shock detector', trim(obj_space_scheme%shock_detector))
+      write(*,*)
+      write(*,'(A)') ' Time'
+      if (trim(obj_time_scheme%solver_type) == 'euler') then
+        call item('Scheme', 'explicit Euler')
+      else
+        call item('Scheme', 'explicit '//trim(obj_time_scheme%solver_type))
+      end if
+      call rule()
 
     end subroutine print_simulation_info
+
+
+    subroutine section(title)
+      character(len=*), intent(in) :: title
+      write(*,*)
+      call rule()
+      write(*,'(A)') ' '//title
+      call rule()
+    end subroutine section
+
+    subroutine rule()
+      write(*,'(A)') ' '//repeat('=', 89)
+    end subroutine rule
+
+    subroutine item(label, value)
+      character(len=*), intent(in) :: label, value
+      write(*,'(A,T35,A)') '   '//label, value
+    end subroutine item
+
+    subroutine more(value)
+      character(len=*), intent(in) :: value
+      write(*,'(T35,A)') value
+    end subroutine more
+
+    function itoa(i) result(t)
+      integer, intent(in) :: i
+      character(len=:), allocatable :: t
+      character(len=16) :: a
+      write(a,'(I0)') i
+      t = trim(a)
+    end function itoa
 
 
   end subroutine ICE_setup

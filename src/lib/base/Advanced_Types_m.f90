@@ -76,6 +76,7 @@ module ICE_Advanced_Types_m
     ! The running weighted sums of source and heat over the stages of a two-way coupled multi-stage step
     real(R8), dimension(:,:,:,:),   allocatable :: source_step
     real(R8), dimension(:,:,:),     allocatable :: heat_step
+    real(R8), dimension(:,:,:,:),   allocatable :: gen_step     ! gen_rate's sum over the stages (add_stage_source)
     ! First ghost cells that hold an injected state (ghost_record, codes 401-403), which the
     ! reconstructions place at the boundary face; over prim's cells, never set on an interior one
     logical,  dimension(:,:,:),     allocatable :: inj

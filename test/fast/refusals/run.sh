@@ -308,7 +308,7 @@ refuse Doisneau/MK "materials: a vector of the wrong length" \
 # A material takes one word for all its groups: the words beyond the materials are ignored, too few are refused
 accept NoExchange/MK "materials: more words than materials" \
        "vapour_keys && put ICE-Physics 'evaporation = CEM none'" \
-       "evaporation carries 2 words for 1 material(s);used: CEM;ignored: none;material 1 (A): CEM;Time of operation"
+       "evaporation carries 2 words for 1 material(s);used: CEM;ignored: none;   Evaporation                    CEM;Time of operation"
 refuse Doisneau/MK "materials: fewer words than materials" \
        "printf 'condensed-dispersed phase\nA 1\nB 1\nC 1\n' > INPUT/phase.txt && printf '\n[ICE-Family2]\nclosure = MK\n\n[ICE-Family3]\nclosure = MK\n' >> input.ini && put ICE-Physics 'evaporation = CEM none'" \
        "evaporation carries 2 words for 3 material(s)"
@@ -342,7 +342,7 @@ refuse NoExchange/MK "line: the density" "line density=2000" "density is no cons
 valid='T-melt=2327 h-fus=1.07e6 cp-solid=600'
 solid_on="put ICE-Physics 'solidification = on'"
 accept Doisneau/MK "solidification: read and reported" "$solid_on && line '$valid' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
-       " - Solid   --> material 1 (A)"
+       "   Solidification                 T-melt 2327.00 K"
 solid_out=$WORK/$(echo "solidification: read and reported" | tr -c 'A-Za-z0-9\n' '_')/OUTPUT/field.tec
 # The names are quoted or bare, spaced or not, by the writer in use
 if grep -qE 'n_p1"? *"?f_p1"? *"?chi_p1' "$solid_out" 2>/dev/null; then
@@ -399,8 +399,8 @@ refuse NoExchange/MK "LK: without alpha-e" "$evap_on && vapour_keys && put ICE-P
        "evaporation-interface = LK requires alpha-e, which is not given"
 accept NoExchange/MK "P2T: read and reported" \
        "$evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
-       " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq 1.00000E-03 Pa s)"
-accept NoExchange/MK "ZGR: read and reported" "$evap_on && vapour_keys && put ICE-Physics 'boiling = ZGR'" " - Boiling --> ZGR"
+       "   Liquid                         P2T (k-liq 6.00000E-01 W/(m K), mu-liq 1.00000E-03 Pa s)"
+accept NoExchange/MK "ZGR: read and reported" "$evap_on && vapour_keys && put ICE-Physics 'boiling = ZGR'" "   Boiling                        ZGR"
 accept Doisneau/MK "models: P2T and ZGR in an uncoupled run" \
        "$p2t && put ICE-Physics 'boiling = ZGR' && sed -i 's/^iter-threshold .*/iter-threshold = 20/' input.ini" \
        "Time of operation"
@@ -422,13 +422,13 @@ accept NoExchange/MK "P2T: k-liq of input.ini over the column and the line" \
        "k-liq is given by input.ini, [ICE-Phase] 5.00000E-01, and by INPUT/phase.txt, 7.00000E-01;k-liq is given by input.ini, [ICE-Phase] 5.00000E-01, and by the Conductivity column;P2T (k-liq 5.00000E-01 W/(m K)"
 accept NoExchange/MK "P2T: the conductivity from the column" \
        "liquid_table Conductivity && $evap_on && vapour_keys && $p2t && line mu-liq=1e-3" \
-       " - Liquid  --> P2T (k-liq from the Conductivity column, mu-liq 1.00000E-03 Pa s)"
+       "   Liquid                         P2T (k-liq from the Conductivity column, mu-liq 1.00000E-03 Pa s)"
 refuse NoExchange/MK "P2T: mu-liq on the line beside a Viscosity column" \
        "liquid_table Viscosity && $evap_on && vapour_keys && $p2t && line 'k-liq=0.6 mu-liq=1e-3'" \
        "mu-liq is given both on the material line and as the Viscosity column"
 accept NoExchange/MK "P2T: the viscosity from the column" \
        "liquid_table Viscosity && $evap_on && vapour_keys && $p2t && line k-liq=0.6" \
-       " - Liquid  --> P2T (k-liq 6.00000E-01 W/(m K), mu-liq from the Viscosity column)"
+       "   Liquid                         P2T (k-liq 6.00000E-01 W/(m K), mu-liq from the Viscosity column)"
 accept NoExchange/MK "P2T: a Conductivity column on an ITC material" "liquid_table Conductivity && $evap_on && vapour_keys" \
        "Conductivity column not used: this material does not run liquid-conduction=P2T"
 refuse Doisneau/MK "line: an unknown constant" "line colour=blue" \

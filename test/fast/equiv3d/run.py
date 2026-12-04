@@ -129,9 +129,9 @@ def assert_detector(log, case):
     """The shock detector ICE_EQ_EXTRA asks for must be in the run's banner: FAIL otherwise."""
     args = ' '.join(EXTRA).replace('--shock-detector=', '--shock-detector ').split()
     sd = args[args.index('--shock-detector') + 1] if '--shock-detector' in args[:-1] else 'none'
-    if sd != 'none' and not re.search(r'Shock\s+-->\s+%s detector' % re.escape(sd), log):
+    if sd != 'none' and not re.search(r'Shock detector\s+%s\b' % re.escape(sd), log):
         raise SystemExit("[equiv3d] FAIL: ICE_EQ_EXTRA asks for the %s shock detector, but the log of %s "
-                         "has no ' - Shock   --> %s detector' line" % (sd, case, sd))
+                         "has no 'Shock detector  %s' line" % (sd, case, sd))
 
 
 # --- raw-appended VTK -------------------------------------------------------

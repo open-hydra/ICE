@@ -82,7 +82,7 @@ def check(target, M):
                 bad.append('cool cell at %g: Ts %.12g, T %.12g, not Ts < T - 1 K < T_B (P2T)' % (t, ts, T))
         print('[make_box] %s: Ts %.12g, T %.12g at the fifth record (T_B %.12g)' % (name, rows[-1][4], rows[-1][1], TB))
     log = (target / 'log').read_text(errors='replace')
-    for text in ('- Liquid  --> P2T', '- Boiling --> ZGR'):
+    for text in ('   Liquid                         P2T', '   Boiling                        ZGR'):
         if text not in log:
             bad.append('the banner does not report "%s"' % text)
     return bad

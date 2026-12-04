@@ -249,7 +249,9 @@ def evap_legs(rep):
 
     def log_check(label, case, texts):
         log = (case.dir / 'log').read_text()
-        rep.check(all(s in log for s in texts), '%s: the setup reports %s' % (label, '; '.join(texts)))
+        # a material's group of the setup ('Material <m> (<name>)', its evaporation on the next line)
+        rep.check(all(s in log for s in texts), '%s: the setup reports %s' % (label, '; '.join(
+            ' '.join(s.split()) for s in texts)))
 
     two = [dict(cp=F.CS_FROZEN, rho=F.RHO_L, zone='A'), dict(cp=2000.0, rho=2000.0, zone='B')]
 
@@ -259,7 +261,7 @@ def evap_legs(rep):
     if sol is not None:
         slope_check('L2', sol, 0)
         still_check('L2', sol, 1)
-        log_check('L2', case, ('material 1 (A): CEM', 'material 2 (B): none'))
+        log_check('L2', case, (' Material 1 (A)\n   Evaporation                    CEM', ' Material 2 (B)\n   Evaporation                    none'))
 
     print('   L2b evaporation = none CEM, the materials of the table swapped')
     case = evaporating('L2b', ('B 1', 'A 1'), two[::-1], model='none CEM')
@@ -267,7 +269,7 @@ def evap_legs(rep):
     if sol is not None:
         still_check('L2b', sol, 0)
         slope_check('L2b', sol, 1)
-        log_check('L2b', case, ('material 1 (B): none', 'material 2 (A): CEM'))
+        log_check('L2b', case, (' Material 1 (B)\n   Evaporation                    none', ' Material 2 (A)\n   Evaporation                    CEM'))
 
     print('   L2c one material, its constants on the line of the phase file')
     constants = ('latent-heat', 'vapour-molar-mass', 'boiling-temperature', 'lewis-number', 'alpha-e')

@@ -4,40 +4,69 @@ What ICE prints at the start, and how to time its iterations.
 
 ## The startup report
 
-Before the first iteration, ICE prints what it is about to do. For a coupled run with
-evaporation:
+Before the first iteration, ICE prints what it is about to do, in three sections: the set-up, the physical model and
+the numerical scheme. For a coupled run with evaporation:
 
 ```
- Global time step 1-way coupled simulation
+ =========================================================================================
+ Set-up
+ =========================================================================================
+ Domain
+   Blocks                         1
+   Cells                          10000
+   Mesh type                      2-D, plane
 
- ICE phase model:
- - IG particle families  -->    1
-
- ICE numerical scheme:
- - Space   --> MUSCL with vanleer flux limiter
- - Time    --> Explicit RK2
- - Drag    --> Schiller-Naumann
- - Heat    --> Ranz-Marshall (Nu = 2 + 0.6 Re^0.5 Pr^1/3)
- - Evap    --> material 1 (A): CEM
- - Interf  --> VLE
-
- Boundary Conditions:
+ Boundary conditions
    Symmetry                       80
    Inflow                         20
    Extrapolation                  300
+
+ Time and coupling
+   Time step                      global: time-accurate
+   Gas                            one-way coupled
+ =========================================================================================
+
+ =========================================================================================
+ Physical model
+ =========================================================================================
+ Families
+   IG (isotropic Gaussian)        1
+
+ Exchange with the gas
+   Drag                           Schiller-Naumann
+   Heat                           Ranz-Marshall (Nu = 2 + 0.6 Re^0.5 Pr^1/3)
+   Blowing                        none
+
+ Material 1 (A)
+   Evaporation                    CEM
+   Interface                      VLE
+   Liquid                         ITC
+   Boiling                        off
+   Combustion                     none
+   Solidification                 off
+ =========================================================================================
+
+ =========================================================================================
+ Numerical scheme
+ =========================================================================================
+ Space
+   Reconstruction                 MUSCL
+   Flux limiter                   vanleer
+
+ Time
+   Scheme                         explicit RK2
+ =========================================================================================
 ```
 
 Check it before a long run:
 
-- the first line: a global time step means time accurate, a local one steady state;
-  `0-way` means no gas field was found;
+- `Time step`: global means time-accurate, local steady state; `Gas`: `not coupled` means no gas field was found;
 - the number of families of each closure is the one you meant;
-- `Space` says `MUSCL` if you asked for it, not `first order`;
-- every boundary type you expect is listed. A type that is missing has no face
-  carrying it.
+- `Reconstruction` says `MUSCL` if you asked for it, not `first order`;
+- every boundary type you expect is listed. A type that is missing has no face carrying it.
 
-The exchange models appear only in a coupled run, and the drop's conduction and
-boiling lines only when they are switched on.
+The exchange with the gas and each material's evaporation and combustion appear only in a coupled run; the drop's
+interface, liquid and boiling models only when it evaporates.
 
 With MPI, ICE also prints how it split the blocks among the ranks:
 
