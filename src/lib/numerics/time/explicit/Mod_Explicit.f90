@@ -384,7 +384,7 @@ contains
 
 
   !> Adds the source, heat and generation rate of stage srk of family p to the step's running sums, weighted as the update weighs
-  !> the stage's residual (RK_accumulate).
+  !> the stage's residual (RK_accumulate). The first stage starts the sums afresh: RK_accumulate returns its value alone.
   subroutine add_stage_source(grid, p, srk)
     use ICE_Advanced_Types_m, only: ICE_domain_type
     use ICE_Global_m,         only: nrk

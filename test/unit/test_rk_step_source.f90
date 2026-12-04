@@ -3,6 +3,8 @@
 !>   W1 for euler, RK2 and RK3 and stage sources that differ, U_n - U_0 = dt * acc_n to round-off
 !>   W2 the weights: acc_n = S_1 (euler), (S_1 + S_2)/2 (RK2), S_1/6 + S_2/6 + 2 S_3/3 (RK3)
 !>   W3 with RK2 and RK3 the last stage's source alone misses the change (the coupling's old hand-off)
+!>   W4 a step that starts from the sums of the step before (the accumulators are kept between steps) gives the same
+!>      sums, bit for bit: the first stage starts them afresh
 !> Prints every assertion and exits non-zero if any failed.
 program test_rk_step_source
   use, intrinsic :: iso_fortran_env, only: R8 => real64
@@ -37,6 +39,12 @@ program test_rk_step_source
     call check(maxval(abs(acc - want)) <= 1.e-13_R8*maxval(abs(want)), trim(tag)//' W2 the weights', ok)
     if (n > 1) call check(maxval(abs(U - U0 - DT*S(:,n))) > 1.e-3_R8*maxval(abs(U - U0)), &
                           trim(tag)//' W3 the last stage alone misses the change', ok)
+    want = acc
+    acc  = 7.e5_R8                                     ! the sums a previous step left
+    do k = 1, n
+      acc = RK_accumulate(k, n, acc, S(:,k))
+    end do
+    call check(all(acc == want), trim(tag)//' W4 a new step starts its sums afresh', ok)
   end do
 
   if (.not. ok) then
