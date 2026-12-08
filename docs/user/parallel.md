@@ -32,8 +32,10 @@ in the launch command. (ATLAS MDB cuts a mesh into balanced blocks.)
 ones, so there is no need to add blocks for the threads. When the threads of one rank
 span several sockets and the rank holds several blocks, ICE gives each block to the
 threads of one socket (*thread groups*), so a block's memory stays on its socket. This
-is automatic when the threads are pinned (`OMP_PROC_BIND`); `ICE_THREAD_GROUPS=<n>`
-forces `n` groups, and `1` turns them off.
+is automatic on Linux when the threads are pinned (`OMP_PROC_BIND`): ICE reads each
+thread's socket from the kernel, which other systems (macOS) do not offer, so there
+the threads form one group unless asked otherwise. `ICE_THREAD_GROUPS=<n>` forces `n`
+groups on any system, and `1` turns them off.
 
 **Every rank holds the whole domain**, and updates only its own blocks. Before each
 Runge-Kutta stage, the ranks exchange the cells their neighbours' ghost cells need;
