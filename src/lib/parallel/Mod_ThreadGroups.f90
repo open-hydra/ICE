@@ -26,12 +26,16 @@ module ICE_Mod_ThreadGroups
   integer, allocatable, public :: tg_thr_hi(:)        !< Last thread id of group g
   integer, public :: tg_rounds = 0                    !< Most blocks owned by one group
 
+  ! sched_getcpu is glibc's (Linux): elsewhere (macOS) the CPU of a thread stays unknown, -1, and the groups are not
+  ! split by socket, as on a Linux host whose topology cannot be read
+#if defined(__linux__)
   interface
     function sched_getcpu() bind(C, name='sched_getcpu')
       import :: c_int
       integer(c_int) :: sched_getcpu
     end function sched_getcpu
   end interface
+#endif
 
   public :: setup_thread_groups, thread_group, split_range, block_group, cell_slice
 
@@ -142,9 +146,11 @@ contains
 
     allocate(cpu(0:n_tthreads-1), pkg(0:n_tthreads-1))
     cpu = -1
+#if defined(__linux__)
     !$OMP PARALLEL
     !$ cpu(omp_get_thread_num()) = int(sched_getcpu())
     !$OMP END PARALLEL
+#endif
     do t = 0, n_tthreads - 1
       if (cpu(t) < 0) return
       write(path,'(A,I0,A)') '/sys/devices/system/cpu/cpu', cpu(t), '/topology/physical_package_id'
