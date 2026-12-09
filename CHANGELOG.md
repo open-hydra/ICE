@@ -14,7 +14,6 @@ change an input or a build.
   See [Theoretical Guide](docs/theory/index.md).
 - Coupling Interface: the stage-by-stage step (`Shared_Step_*`).
 - `CITATION.cff`: version, abstract and keywords; authors ordered by contribution.
-- The documentation build also checks the anchors of the links.
 
 ## [2.0.1] - 2026-12-09
 
