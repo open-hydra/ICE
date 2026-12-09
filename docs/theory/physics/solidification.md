@@ -6,11 +6,11 @@ A material with solidification on freezes and melts:
 - a solid or partly frozen drop heated past the melting point **melts** there.
 
 Its families carry two more variables after $n_p$, both carried with the mass: the frozen fraction $f$ and the
-nucleated fraction $\chi$. The other symbols are those of [Drag & Heat Transfer](drag-heat.md#notation).
+nucleated fraction $\chi$. The other symbols are those of [Drag & Heat Transfer](exchange/index.md#notation).
 
 !!! info "Switching it on"
     `solidification = on` in `[ICE-Physics]`, its constants in `[ICE-Solidification]`: see
-    [Solidification](../user/configure/solidification.md).
+    [Solidification](../../user/configure/solidification.md).
 
 ```mermaid
 stateDiagram-v2
@@ -81,7 +81,7 @@ time-step error is the nucleation switch, at the end of a stage: the plateau is 
 $\pi d_p k_g Nu\,(T_m - T_{nuc})\,\Delta t/(m h_{fus})$ in $f$. Melting has no such error.
 
 **In space.** In a steady stream the nucleation front and both melting points are located within one cell. The
-reconstruction works on $T_\ell$ instead of $T_p$ ([Reconstruction](numerics.md#reconstruction)), which has no jump at
+reconstruction works on $T_\ell$ instead of $T_p$ ([Reconstruction](../numerics/spatial/reconstruction.md)), which has no jump at
 the nucleation front, so a steady run converges there with MUSCL as at first order. Two approximations remain:
 
 - a cell where contents of different histories meet ($0 < \chi < 1$) holds one state, decided by the majority;

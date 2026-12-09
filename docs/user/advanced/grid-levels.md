@@ -10,7 +10,7 @@
 
 `levels = 2` adds a coarse grid with half the cells in every direction, so every block dimension must be divisible by
 $2^{levels-1}$. The run starts on the coarsest level and goes to the next after its `level<n>-iter` iterations.
-Theory: [Grid sequencing](../../theory/time-integration.md#grid-sequencing).
+Theory: [Grid sequencing](../../theory/numerics/time/grid-sequencing.md).
 
 Each level needs **its own boundary file**, because the records are per boundary cell:
 

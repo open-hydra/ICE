@@ -64,22 +64,11 @@ negative or not finite, stops the setup.
 
 ATLAS writes `411` or `413` for a `401` or `403` inlet section that gives an acceleration
 length `delta`: the same record, with `delta` in metres in place of `kV`. The particles
-are taken as released at rest at the face and accelerated by the drag of the
-run over the distance `delta`. Their speed ratio $K$ to the gas is the one a particle
-reaches there, in a gas at the constant speed $U$ of the cell (`411`: its velocity along
-the inward normal, as for `401`; `413`: its speed, as for `403`):
-
-$$
-\frac{dv}{dt} = \frac{U - v}{\tau(U - v)}, \qquad v(0) = 0, \qquad K = \frac{v}{U} \text{ where } x = \delta
-$$
-
-$\tau$ is the relaxation time of the source term at the slip $U - v$: the `drag` law of
-`[ICE-Physics]`, the record's radius, the material density at the inlet temperature, and
-the temperature ratio $T_p/T_g$ of the injection. With $v = U(1 - e^{-W})$, ICE integrates
-$dx/dW = U(1 - e^{-W})\,\tau(U e^{-W})$ by Simpson's rule in steps of 0.05 in $W$, and
-bisects the step where $x$ reaches `delta`; past $W = 40$, $K = 1$. In the Stokes regime
-$K$ solves $-\ln(1 - K) - K = \delta / (U\tau)$. IGLOO computes the same ratio for each
-parcel.
+are taken as released at rest at the face and accelerated by the drag of the run over the
+distance `delta`; their speed is the gas speed times the ratio $K$ a particle reaches there
+(`411`: the gas velocity along the inward normal, as for `401`; `413`: its speed, as for
+`403`). How $K$ is computed is in the
+[Theoretical Guide](../../theory/numerics/boundaries.md#acceleration-length).
 
 - **Where it is computed.** At a ghost fill, for each face cell and family. Each record
   keeps its last ratio with the exact bits of its inputs (gas speed, density, viscosity,

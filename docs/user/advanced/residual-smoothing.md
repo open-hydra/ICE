@@ -10,4 +10,4 @@
 
 Implicit residual smoothing widens the stability region, so a larger `cfl` becomes usable. It changes the transient,
 so it belongs to steady runs: a time-accurate run with `irs = true` stops at set-up.
-Theory: [Residual smoothing](../../theory/time-integration.md#residual-smoothing).
+Theory: [Residual smoothing](../../theory/numerics/time/residual-smoothing.md).

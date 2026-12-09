@@ -61,7 +61,7 @@ flowchart LR
 
 A drop that does not burn is never removed. `d-stop` and `d-burnout` exclude each other: 0 in `input.ini` cancels the
 one the phase file gives.
-Theory: [Burn-out](../../theory/combustion.md#burn-out).
+Theory: [Burn-out](../../theory/physics/combustion/burn-out.md).
 
 !!! tip "Comparing with IGLOO"
     To compare a material with its IGLOO run, give `d-burnout` in both decks, at about 0.1 of the injected diameter:
@@ -71,7 +71,7 @@ Theory: [Burn-out](../../theory/combustion.md#burn-out).
 
 ICE running alone generates none. Inside hydra, a coupler that knows the reaction declares it, and the oxide of the
 burning drops is born in another family, with the diameter `d-gen`
-([Generated mass](../../theory/combustion.md#generated-mass)).
+([Generated mass](../../theory/physics/combustion/generated-mass.md)).
 
 ## The gas the burnt mass becomes
 
@@ -94,4 +94,4 @@ Inside hydra the coupler owns the gas, and ICE reads no gas phase file.
 - `d-stop` beside `d-burnout`;
 - with ICE running alone, a gas phase file that does not declare one species, or that is also the file of the drops.
 
-Theory: [Combustion](../../theory/combustion.md).
+Theory: [Combustion](../../theory/physics/combustion/index.md).

@@ -69,7 +69,7 @@ I=5000, F=POINT
 Other columns are ignored. `Enthalpy` is relative ($c_p T$ for a constant $c_p$);
 `Enthalpy_abs` is absolute, and its offset is kept as the material's datum. When $c_p$
 varies, the particle energy is the enthalpy column itself, so its datum does not matter
-([Energy and temperature](../../theory/governing-equations.md#energy-and-temperature)).
+([Energy and temperature](../../theory/physics/governing-equations/energy.md)).
 
 The optional columns are read only where they apply: `Psat`, `Lv`, `Mv` and `Cpv` for
 a material that evaporates, `Conductivity` and `Viscosity` for one that runs

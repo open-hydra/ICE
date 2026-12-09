@@ -20,7 +20,7 @@ sweeps:
 
 On a slow run, check `dt-max` first: if the reported `Delta t` equals `cfl * dt-max`,
 the ceiling sets the pace, and raising it costs nothing in stability
-([Time Integration](../theory/time-integration.md#the-time-step)).
+([Time Integration](../theory/numerics/time/time-step.md)).
 
 ## OpenMP
 

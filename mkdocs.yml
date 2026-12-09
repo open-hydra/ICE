@@ -17,6 +17,7 @@ validation:
     not_found: warn
     absolute_links: warn
   links:
+    anchors: warn
     not_found: warn
     absolute_links: warn
     unrecognized_links: warn
@@ -152,14 +153,43 @@ nav:
 
   - Theoretical Guide:
     - theory/index.md
-    - Governing Equations: theory/governing-equations.md
-    - Spatial Discretization: theory/numerics.md
-    - Time Integration: theory/time-integration.md
-    - Drag & Heat Transfer: theory/drag-heat.md
-    - Evaporation: theory/evaporation.md
-    - Solidification: theory/solidification.md
-    - Combustion: theory/combustion.md
-
+    - Physics:
+      - theory/physics/index.md
+      - Governing Equations:
+        - The Eulerian Description: theory/physics/governing-equations/index.md
+        - Closures: theory/physics/governing-equations/closures.md
+        - Energy and Temperature: theory/physics/governing-equations/energy.md
+      - Exchange with the Gas:
+        - Notation: theory/physics/exchange/index.md
+        - Drag: theory/physics/exchange/drag.md
+        - Heat Transfer: theory/physics/exchange/heat.md
+      - Evaporation:
+        - The Surface State: theory/physics/evaporation/index.md
+        - Evaporation Models: theory/physics/evaporation/models.md
+        - Conduction Inside the Drop: theory/physics/evaporation/internal-conduction.md
+        - Boiling: theory/physics/evaporation/boiling.md
+      - Solidification: theory/physics/solidification.md
+      - Combustion:
+        - theory/physics/combustion/index.md
+        - Direct Model: theory/physics/combustion/direct.md
+        - Beckstead Model: theory/physics/combustion/beckstead.md
+        - Burn-out: theory/physics/combustion/burn-out.md
+        - Generated Mass: theory/physics/combustion/generated-mass.md
+      - Coupling with the Gas: theory/physics/coupling.md
+    - Numerics:
+      - theory/numerics/index.md
+      - Spatial Discretization:
+        - Finite Volumes: theory/numerics/spatial/index.md
+        - Reconstruction: theory/numerics/spatial/reconstruction.md
+        - Limiters: theory/numerics/spatial/limiters.md
+        - Shock Detector: theory/numerics/spatial/shock-detector.md
+      - Riemann Solvers: theory/numerics/riemann.md
+      - Boundary Faces: theory/numerics/boundaries.md
+      - Time Integration:
+        - Runge-Kutta Schemes: theory/numerics/time/index.md
+        - The Time Step: theory/numerics/time/time-step.md
+        - Residual Smoothing: theory/numerics/time/residual-smoothing.md
+        - Grid Sequencing: theory/numerics/time/grid-sequencing.md
   - Verification & Validation:
     - vv/index.md
     - Code Verification:

@@ -24,14 +24,14 @@ radiation, evaporation and combustion act in a coupled run only
 
 | Model | Switch it on | Its constants | Theory |
 |---|---|---|---|
-| Drag | `drag = <name>` | | [Drag](../../theory/drag-heat.md#drag) |
-| Convective heat | `heat-transfer = <name>` | | [Convective heat](../../theory/drag-heat.md#convective-heat-transfer) |
-| Radiation | `emissivity` > 0 | `[ICE-Phase]` | [Radiation](../../theory/drag-heat.md#radiation) |
-| Evaporation | `evaporation = <model>` | `[ICE-Phase]`, `[ICE-Evaporation]` | [Evaporation](../../theory/evaporation.md) |
-| Conduction inside the drop | `liquid-conduction = P2T` | `[ICE-Phase]` | [Conduction](../../theory/evaporation.md#conduction-inside-the-drop) |
-| Boiling | `boiling = ZGR` | | [Boiling](../../theory/evaporation.md#boiling) |
-| Solidification | `solidification = on` | `[ICE-Solidification]` | [Solidification](../../theory/solidification.md) |
-| Combustion | `combustion = direct` or `Beckstead` | `[ICE-Combustion]` | [Combustion](../../theory/combustion.md) |
+| Drag | `drag = <name>` | | [Drag](../../theory/physics/exchange/drag.md) |
+| Convective heat | `heat-transfer = <name>` | | [Convective heat](../../theory/physics/exchange/heat.md#convective-heat-transfer) |
+| Radiation | `emissivity` > 0 | `[ICE-Phase]` | [Radiation](../../theory/physics/exchange/heat.md#radiation) |
+| Evaporation | `evaporation = <model>` | `[ICE-Phase]`, `[ICE-Evaporation]` | [Evaporation](../../theory/physics/evaporation/index.md) |
+| Conduction inside the drop | `liquid-conduction = P2T` | `[ICE-Phase]` | [Conduction](../../theory/physics/evaporation/internal-conduction.md) |
+| Boiling | `boiling = ZGR` | | [Boiling](../../theory/physics/evaporation/boiling.md) |
+| Solidification | `solidification = on` | `[ICE-Solidification]` | [Solidification](../../theory/physics/solidification.md) |
+| Combustion | `combustion = direct` or `Beckstead` | `[ICE-Combustion]` | [Combustion](../../theory/physics/combustion/index.md) |
 
 ## Models of each material
 

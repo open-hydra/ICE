@@ -26,4 +26,4 @@
   ([Initial Conditions](../initial-conditions.md#variable-order)).
 - The set-up prints each solidifying material's values.
 
-Theory: [Solidification](../../theory/solidification.md).
+Theory: [Solidification](../../theory/physics/solidification.md).

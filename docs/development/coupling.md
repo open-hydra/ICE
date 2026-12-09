@@ -139,6 +139,34 @@ Here $h$ is the heat one drop exchanges per kelvin, by conduction (with the heat
 For one family and Stokes drag, the first row gives $f\,\tau/(1 + \rho_p/\rho_g)$. `tau-factor = 0` switches off this
 limit and that of the drops.
 
+## A step stage by stage
+
+A coupler that advances its gas with a partitioned Runge-Kutta scheme takes ICE's step in four parts, from
+`ICE_Mod_Explicit` (`src/lib/numerics/time/explicit/Mod_Explicit.f90`):
+
+| Call | What it does |
+|---|---|
+| `Shared_Step_Begin(domain)` | counts the iteration, takes the step (the one `give_step` set, or ICE's own), advances the time, saves the state, sets the number of stages `nrk` |
+| `Shared_Step_Stage(domain, k)` | stage `k` of every family: its sources at the stage's state, the ghost cells, the fluxes, the residual, the update |
+| `Shared_Step_Events(domain)` | after the last stage: the burn-out (time-accurate) and the birth of the generated mass |
+| `Shared_Step_End(domain)` | hands the step's rates to `exchange_rate`, evaluates the residual norm when needed, decides whether to go on, write or stop |
+
+```fortran
+call Shared_Step_Begin(domain)
+do k = 1, nrk
+  ! set_gas and set_gas_fraction with the gas of stage k, in every cell
+  call Shared_Step_Stage(domain, k)
+  ! the gas takes its stage k with ICE's sources
+end do
+call Shared_Step_Events(domain)
+call Shared_Step_End(domain)
+! exchange_rate and take_removed, as after any step
+```
+
+`Explicit_Step` is the same four calls with every stage of a family taken before the next family's; the families do
+not meet within a step, so both orders give the same step. The theory is under
+[Stage by stage](../theory/physics/coupling.md#stage-by-stage).
+
 ## What a family gives the gas
 
 `exchange_rate` and `take_removed` return an `exchange_t`:
@@ -228,4 +256,4 @@ ICE's developers can find the routes in these fields of each family, `cond_phase
 | `imports` | the births, absorptions and removals a coupler set, in the family's conservative slots | `add_birth_rate`, `add_absorption_rate`, `add_removal_rate` | `add_births` |
 | `births_gen` | steady runs: the birth rates of ICE's own generated mass | `gen_birth` | `add_births` |
 
-The physics behind these routes is in [Generated mass](../theory/combustion.md#generated-mass).
+The physics behind these routes is in [Generated mass](../theory/physics/combustion/generated-mass.md).

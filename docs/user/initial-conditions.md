@@ -17,7 +17,7 @@ The families follow one another, and each brings the variables of its closure:
 | IG | `rho_p` `u_p` `v_p` `w_p` `P_p` `T_p` `n_p` |
 | AG | `rho_p` `u_p` `v_p` `w_p` `P11_p` `P12_p` `P13_p` `P22_p` `P23_p` `P33_p` `T_p` `n_p` |
 
-A family of a [solidifying](../theory/solidification.md#solidification) material has two more
+A family of a [solidifying](../theory/physics/solidification.md#liquid-plateau-or-solid) material has two more
 variables after `n_p`: `f_p`, the frozen fraction, and `chi_p`, the nucleated fraction.
 They may be left out of the file for every solidifying family at once: ICE then takes
 a particle at or below `T-nuc` as solid, and above it as liquid.

@@ -44,7 +44,7 @@ $(\rho_p, n)$ the relaxation time goes as $\rho_{al}^{1/3}$.
 ### A specific heat that varies
 
 The energy of a material whose `Cp` column varies is $\rho_p e(T_p)$ with $e = h - h_{off}$
-([Energy and temperature](../../theory/governing-equations.md#energy-and-temperature)). The
+([Energy and temperature](../../theory/physics/governing-equations/energy.md)). The
 tables below have $c_s = 1000 + 2T$ on the rows 1 to 5000 K, $h$ its exact integral (whose
 values are integers, so that every subtraction is exact), and a density of 1000 kg/m³.
 
