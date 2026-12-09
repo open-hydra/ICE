@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""S: a field of one coordinate kept so by the second order of a cut-overlap mesh, walls at its sides.
+
+The pair common.cut_pair('flat', 1): G = [0, 1] x [0.14, 1] x [0, 1] (12 x 10 x 12 cells) and the owner H = [0, 1] x
+[0, 0.47] x [0, 1] (12 x 7 x 12), the same node lines along x and z: H's face y = 0.47 (105) cuts G across its whole
+section, G's face y = 0.14 (106) lies inside H, every face across x and z is a wall (300) of both blocks, so the band
+of G meets the walls along its sides and, in its four corner columns, two walls at once. The field depends on y only:
+rho = 1 + 0.4 sin(2 pi y) cos(3 y), v = 0.4 sin(pi y), u = w = 0 (IG: P, AG: P11, P22, P33 proportional to rho, as
+common.write_cut_case writes them).
+
+  S1 MK, IG and AG, MUSCL with minmod and with van Leer, RK2 cfl 0.4, 40 steps: in every cell of both blocks but the
+     retired ones |u| and |w| at most 1e-13, and across every row j of each block the spread (largest less smallest
+     over i and k) of rho, v and the closure's pressures at most 1e-13: what the mirror symmetry of the band's
+     least-squares stencils (the images of the cells across the walls, at edges and corners too) and of its wall
+     faces (the same face state on both sides whether a normal velocity of round-off size mirrors the ghost or copies
+     it) leaves at round-off. Measured 1.8e-16 and 1.1e-15 at most.
+
+ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass."""
+import math
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from common import Report, cut_pair, cut_pair_cells, write_cut_case, run_ice, read_solution, try_run  # noqa: E402
+
+WORK = HERE / 'work'
+BOUND = 1e-13
+PRESSURES = {'MK': [], 'IG': [4], 'AG': [4, 7, 9]}
+
+
+def state(x):
+    y = x[1]
+    return 1.0 + 0.4 * math.sin(2.0 * math.pi * y) * math.cos(3.0 * y), 0.0, 0.4 * math.sin(math.pi * y), 0.0
+
+
+def run(d):
+    run_ice(d)
+    return True
+
+
+def s1(rep):
+    pair = cut_pair('flat', 1)
+    for lim in ('minmod', 'vanleer'):
+        for closure in ('MK', 'IG', 'AG'):
+            d = WORK / ('s1-%s-%s' % (lim, closure))
+            write_cut_case(d, pair, state, 40, 1e9, scheme='RK2', cfl=0.4, closure=closure,
+                           comment='ICE test/verification/S-cut-symmetry/run.py',
+                           ini={'ICE-Numerics': {'space-reconstruction': 'MUSCL', 'flux-limiter': lim}})
+            if try_run(rep, run, d) is None:
+                continue
+            uw, uw_at, spread, spread_at = 0.0, None, 0.0, None
+            for z, b in enumerate(('G', 'H')):
+                var = read_solution(d / 'OUTPUT' / 'field.tec', zone=z)['var']
+                rows = {}
+                for q, (c, _, _) in enumerate(cut_pair_cells(pair, b)):
+                    if b == 'G' and c in pair['cells'] and pair['cells'][c][0] == 2:
+                        continue
+                    t = max(abs(var[1][q]), abs(var[3][q]))
+                    if t > uw:
+                        uw, uw_at = t, (b,) + c
+                    rows.setdefault(c[1], []).append(q)
+                for iv in [0, 2] + PRESSURES[closure]:
+                    for j, qs in rows.items():
+                        vals = [var[iv][q] for q in qs]
+                        if max(vals) - min(vals) > spread:
+                            spread, spread_at = max(vals) - min(vals), (b, j, iv)
+            rep.check(uw <= BOUND and spread <= BOUND, 'S1 %s, %s, 40 steps: |u|, |w| at most %.2e (at %s), the '
+                      'spread across a row of rho, v and the pressures at most %.2e (block, row, variable %s) (bound '
+                      '%.0e)' % (closure, lim, uw, uw_at, spread, spread_at, BOUND))
+
+
+def main():
+    rep = Report('S-cut-symmetry')
+    WORK.mkdir(parents=True, exist_ok=True)
+    s1(rep)
+    rep.close(WORK)
+
+
+if __name__ == '__main__':
+    main()

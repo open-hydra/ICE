@@ -606,11 +606,15 @@ contains
     real(kind=R8),        intent(out) :: flux(nc)
     real(kind=R8) :: prim(nc,-1:2), length(-1:2), bf
 
-    !> A mesh with cut-overlap boundaries: a face the owner block covers whole carries nothing, and is not evaluated
+    !> A mesh with cut-overlap boundaries: a face the owner block covers whole carries nothing, and is not evaluated;
+    !> at second order a face of a band cell takes the band's state on that cell's side (cut_face_flux)
     if (allocated(blk%cut_cls)) then
       if (.not. blk%dir(d)%f(i,j,k)%A > 0._R8) then
         flux = 0._R8
         return
+      end if
+      if (allocated(blk%cut_bidx)) then
+        if (cut_face_flux(blk, b, p, nc, d, i, j, k, flux)) return
       end if
     end if
 
@@ -658,6 +662,63 @@ contains
                           [b, i, j, k, 2*d])
     end select
   end subroutine face_flux
+
+
+  !> The face of direction d between cell (i,j,k) of block blk and its upper neighbour on a mesh with cut-overlap
+  !> boundaries solved at second order, when one of its two cells is a band cell: that side's state is the band's
+  !> (band_state, at the face's point), the other side's ICE's MUSCL of its own cells as face_flux takes it. False,
+  !> flux untouched, when neither cell is a band cell.
+  logical function cut_face_flux(blk, b, p, nc, d, i, j, k, flux) result(done)
+    use ICE_Advanced_Types_m
+    use ICE_Global_m,       only: mat_of, solid_of
+    use ICE_Config_Types_m, only: obj_condensed
+    use ICE_Lib_Riemann,    only: riemann
+    use ICE_Mod_CutBand,    only: band_state
+    implicit none
+    type(ICE_block_type), intent(in)  :: blk
+    integer(kind=I4),     intent(in)  :: b, p, nc, d, i, j, k
+    real(kind=R8),        intent(out) :: flux(nc)
+    real(kind=R8)    :: prim(nc,-1:2), length(-1:2), bf, priml(nc), primr(nc)
+    integer(kind=I4) :: sl, su, up(3), n, ijk(3)
+
+    ijk = [i, j, k]
+    up = [i, j, k]
+    up(d) = up(d) + 1
+    sl = blk%cut_bidx(i,j,k)
+    su = blk%cut_bidx(up(1),up(2),up(3))
+    done = sl > 0 .or. su > 0
+    if (.not. done) return
+
+    bf = min(blk%cond_phase(p)%beta(i,j,k), blk%cond_phase(p)%beta(up(1),up(2),up(3)))
+    if (sl == 0 .or. su == 0) then
+      do n = -1, 2
+        select case (d)
+        case (1)
+          prim(1:nc,n) = blk%cond_phase(p)%prim(1:nc,i+n,j,k) ; length(n) = blk%dl(i+n,j,k)%c(1)
+        case (2)
+          prim(1:nc,n) = blk%cond_phase(p)%prim(1:nc,i,j+n,k) ; length(n) = blk%dl(i,j+n,k)%c(2)
+        case (3)
+          prim(1:nc,n) = blk%cond_phase(p)%prim(1:nc,i,j,k+n) ; length(n) = blk%dl(i,j,k+n)%c(3)
+        end select
+      enddo
+      if (ijk(d) == 1) then
+        if (blk%cond_phase(p)%inj(i-merge(1,0,d==1),j-merge(1,0,d==2),k-merge(1,0,d==3))) length(-1) = 0._R8
+      end if
+      if (ijk(d) == blk%dim(d)-1) then
+        if (blk%cond_phase(p)%inj(i+merge(2,0,d==1),j+merge(2,0,d==2),k+merge(2,0,d==3))) length(2) = 0._R8
+      end if
+      call state_reconstruction(prim(:,-1), prim(:,0), prim(:,1), prim(:,2), 0.5_R8*(length(-1)+length(0)), &
+                                0.5_R8*(length(0)+length(1)), 0.5_R8*(length(1)+length(2)), 0.5d0*length(0),      &
+                                0.5d0*length(1), priml, primr, bf, obj_condensed(mat_of(p)), solid_of(p),         &
+                                [b, i, j, k, 2*d])
+    end if
+    if (sl > 0) call band_state(blk, p, nc, sl, blk%cut_band%xf(:,2*d,sl), bf, obj_condensed(mat_of(p)), &
+                                solid_of(p), priml)
+    if (su > 0) call band_state(blk, p, nc, su, blk%cut_band%xf(:,2*d-1,su), bf, obj_condensed(mat_of(p)), &
+                                solid_of(p), primr)
+    flux = riemann(priml, primr, blk%dir(d)%f(i,j,k)%N, obj_condensed(mat_of(p))) * blk%dir(d)%f(i,j,k)%A
+
+  end function cut_face_flux
 
 
   subroutine compute_flux_ (prim, length, normal, area, flux, nvar, beta, mat, solid, loc)

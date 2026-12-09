@@ -64,6 +64,8 @@ order, an MK cloud (rho = (1 - r^2/R^2)^2, R = 0.14, centred at (0.3, 0.4, 0.5),
 which carry it across the cut; its two blocks allow two thread groups at most: 2 groups of 4 threads and of 3 (uneven
 1 + 2). Measured RED, 3 runs of 3 at 2 threads (124 to 679 cells differ), on a scratch build whose cut
 cells gather their pieces' fluxes with an !$OMP ATOMIC scatter in the order the pieces fall to the threads.
+ICE_EQ_LIMITER=<limiter> runs the cut case with MUSCL and that flux limiter (the band's least squares, the owner's
+gradients at the pieces, the vacuum rule).
 ICE_EQ_THREADS and ICE_EQ_GROUPS (groups x threads) narrow the thread counts of the two legs, as on a host with fewer
 cores free.
 
@@ -95,6 +97,7 @@ MPIRUN = os.environ.get('MPIRUN', 'mpirun')
 RANKS = [int(r) for r in os.environ.get('ICE_EQ_RANKS', '2 3 4 5').replace(',', ' ').split()]   # the ranks leg's counts
 PROBE = os.environ.get('ICE_EQ_PROBE', '0') == '1'    # the binary must be an ICE_RACE_PROBE build
 CASE = os.environ.get('ICE_EQ_CASE', 'bench')          # bench: the small preset of make_case.py; cut: a cut pair
+LIMITER = os.environ.get('ICE_EQ_LIMITER', '')         # cut: MUSCL with this flux limiter (first order when unset)
 THREADS = [int(t) for t in os.environ.get('ICE_EQ_THREADS', '2 3 4 8').replace(',', ' ').split()]
 GROUPS = [tuple(int(v) for v in g.split('x')) for g in
           os.environ.get('ICE_EQ_GROUPS', '2x4 2x3' if CASE == 'cut' else '2x4 3x6 4x8 2x3').replace(',', ' ').split()]
@@ -259,8 +262,9 @@ def make(name, extra=()):
     if CASE == 'cut':
         sys.path.insert(0, str(ROOT / 'test' / 'verification'))
         from common import cut_pair, write_cut_case
+        muscl = {'ICE-Numerics': {'space-reconstruction': 'MUSCL', 'flux-limiter': LIMITER}} if LIMITER else None
         write_cut_case(case, cut_pair('box', 1), cut_cloud, ITERS or 40, 1e30, sol_format='vtk raw',
-                       comment='ICE test/fast/equiv3d/run.py')
+                       comment='ICE test/fast/equiv3d/run.py', ini=muscl)
         return case
     args = [str(case), '--preset', 'small'] + list(extra)
     if ITERS:

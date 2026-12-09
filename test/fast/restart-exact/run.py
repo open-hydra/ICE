@@ -41,6 +41,8 @@ numbered solutions and on a residual row (res-diter divides N: every run writes 
                      each cell that the solution writes last and the restart reads and ignores
   cut-side           the same on the pair whose blocks overlap between walls: a 106 face, and wall records of G whose
                      cell is retired, their ghosts filled again once the retired cells are
+  cut-box-muscl      cut-box with MUSCL (minmod): the band's gradients and the owner's at the pieces, rebuilt from the
+                     states at every stage
 
 ICE_RESTART_RANKS=<n> runs every run on n MPI ranks (an MPI build; the ring's blocks, and its probe, then go to
 different ranks).
@@ -209,8 +211,9 @@ def wedge(work):
     return d
 
 
-def cut(layout):
-    """An MK cloud crossing a cut-overlap pair (common.cut_pair at r = 1) of the given layout, RK2, first order"""
+def cut(layout, limiter=None):
+    """An MK cloud crossing a cut-overlap pair (common.cut_pair at r = 1) of the given layout, RK2, first order, or
+    MUSCL with the given flux limiter"""
     def cloud(x):
         r2 = (x[0] - 0.45) ** 2 + (x[1] - 0.42) ** 2 + (x[2] - 0.5) ** 2
         return ((1.0 - r2 / 0.2 ** 2) ** 2 if r2 < 0.2 ** 2 else 0.0), 0.5, -1.0, 0.3
@@ -218,8 +221,9 @@ def cut(layout):
     def made(work):
         sys.path.insert(0, str(TEST / 'verification'))
         from common import cut_pair, write_cut_case
+        muscl = {'ICE-Numerics': {'space-reconstruction': 'MUSCL', 'flux-limiter': limiter}} if limiter else None
         write_cut_case(work, cut_pair(layout, 1), cloud, 2 * N, 1e30, sol_diter=5,
-                       comment='ICE test/fast/restart-exact/run.py')
+                       comment='ICE test/fast/restart-exact/run.py', ini=muscl)
         ini_set(work, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
         ini_set(work, 'ICE-IO', res_diter=3)
         return Path(work)
@@ -428,6 +432,7 @@ def main():
     if RANKS == 1:
         fails += leg('cut-box', cut('box'))
         fails += leg('cut-side', cut('side'))
+        fails += leg('cut-box-muscl', cut('box', 'minmod'))
     print('[fast] %s: a run of 2N iterations and one of N restarted for N more write the same files (%d rank%s)'
           % ('PASS' if fails == 0 else 'FAIL', RANKS, '' if RANKS == 1 else 's'))
     sys.exit(1 if fails else 0)

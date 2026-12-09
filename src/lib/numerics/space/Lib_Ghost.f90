@@ -18,6 +18,8 @@ module ICE_Lib_Ghost
   implicit none
   private
   public :: compute_ghost, fill_second_ghost
+  !> the rule of a record's ghosts, for the band's boundary faces of a cut-overlap mesh
+  public :: ghost_rule, GHOST_MIRROR, GHOST_COPY
 
   !> How the ghosts of a symmetry, wall or inlet record are filled (ghost_rule)
   integer, parameter :: GHOST_COPY = 0, GHOST_MIRROR = 1, GHOST_INJECT = 2

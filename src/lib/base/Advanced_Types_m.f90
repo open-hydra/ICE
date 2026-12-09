@@ -82,6 +82,34 @@ module ICE_Advanced_Types_m
     logical,  dimension(:,:,:),     allocatable :: inj
   end type ICE_cond_phase_type
 
+  !> The band of a block of a mesh with cut-overlap boundaries solved at second order (ICE_Mod_CutBand): its cut cells,
+  !> the members of its groups and every other cell that is not retired with one of those or a retired cell among its
+  !> neighbours. A band cell's state at a face is its unit's state (its group's, or its own) plus the unit's gradient,
+  !> weighted least squares over the units around it, limited at its open faces and pieces.
+  type :: ICE_band_type
+    integer :: ncell = 0, nunit = 0
+    ! band cell s: its unit, and where the states of its faces are evaluated: faces 1 to 6 (-i, +i, -j, +j, -k, +k),
+    ! the centroid of the open part of a listed face, the mean of the four nodes of any other
+    integer,  dimension(:),     allocatable :: unit_of
+    real(R8), dimension(:,:,:), allocatable :: xf           ! (3, 6, ncell)
+    ! unit u: the cell holding its state (i j k; a group's holder), its position, its least-squares points (the cells
+    ! i j k whose states it reads, ghost cells across one face of the block among them, pt_first(u) to pt_first(u+1)-1)
+    ! with their weights (the gradient is sum_n pc(:, n) (U_n - U_c)), and the points where its gradient is limited
+    ! (offsets from its position: the centroids of its open faces and pieces, tg_first(u) to tg_first(u+1)-1).
+    ! pt_img(n) > 0: point n stands across an edge or a corner of the block, the image of cell pt(:, n) through the
+    ! faces of the family-1 records img_rec(:, pt_img(n)) in turn (0 past the last)
+    integer,  dimension(:,:),   allocatable :: rep          ! (3, nunit)
+    real(R8), dimension(:,:),   allocatable :: xc           ! (3, nunit)
+    integer,  dimension(:),     allocatable :: pt_first, tg_first
+    integer,  dimension(:,:),   allocatable :: pt           ! (3, npt)
+    integer,  dimension(:),     allocatable :: pt_img       ! (npt)
+    integer,  dimension(:,:),   allocatable :: img_rec      ! (3, nimg)
+    real(R8), dimension(:,:),   allocatable :: pc, tg       ! (3, npt), (3, ntg)
+    ! the limited gradient of each unit's state in the stage of one family, (ncond_max, 3, nunit); zero for a unit at
+    ! first order
+    real(R8), dimension(:,:,:), allocatable :: grad
+  end type ICE_band_type
+
   type, extends(block_type) :: ICE_block_type
     type(ICE_gas_phase_type),                 allocatable :: gas_phase
     type(ICE_cond_phase_type), dimension(:),  allocatable :: cond_phase
@@ -98,6 +126,10 @@ module ICE_Advanced_Types_m
     ! cut_x: the position a cell stands for, (3, 0:ni+1, 0:nj+1, 0:nk+1): the open centroid of a cut cell, the
     ! centroid of a group for both members, the position the cut file gives a retired cell; NaN where none is set
     real(R8), dimension(:,:,:,:), allocatable :: cut_x
+    ! At second order only (setup_cut_band), on every block: cut_bidx the number of a band cell (0 elsewhere), cut_band
+    ! the band; cut_x then holds the position of every interior cell and of the ghost cells across one face
+    integer,  dimension(:,:,:),   allocatable :: cut_bidx
+    type(ICE_band_type),          allocatable :: cut_band
   end type ICE_block_type
 
   !> The boundary cells of one family that this rank owns, each with its records
@@ -178,6 +210,12 @@ module ICE_Advanced_Types_m
     integer,  dimension(:),     allocatable :: post106, refill
     ! The flux of each piece in the stage of one family, out of the owner's cell (ncond_max, npiece)
     real(R8), dimension(:,:),   allocatable :: pc_F
+    ! At second order only (setup_cut_band): the owner's cells that hold pieces (b, i, j, k), the one of each piece,
+    ! and the gradient of each one's state in the stage of one family (ncond_max, 3, nhc)
+    integer                                 :: nhc = 0
+    integer,  dimension(:,:),   allocatable :: hc
+    integer,  dimension(:),     allocatable :: pc_hc
+    real(R8), dimension(:,:,:), allocatable :: hc_g
   end type ICE_cut_type
 
   type, extends(bc_type) :: ICE_bc_type

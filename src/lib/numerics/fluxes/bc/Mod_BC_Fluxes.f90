@@ -1,7 +1,8 @@
 module ICE_Mod_BC_Fluxes
   use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64
   use ICE_Mod_MPI, only: is_local_block
-  use ICE_Lib_Ghost, only: compute_ghost, fill_second_ghost
+  use ICE_Lib_Ghost, only: compute_ghost, fill_second_ghost, ghost_rule, GHOST_MIRROR, GHOST_COPY
+  use ICE_Mod_CutBand, only: cut_band_stage, band_state, owner_state
   use ICE_Mod_GhostExchange, only: exchange_conn_flux, exchange_conn_beta
   use ICE_Mod_ThreadGroups, only: n_tgroups, thread_group, split_range
   !$ use omp_lib, only: omp_get_thread_num
@@ -38,6 +39,12 @@ contains
     !> The residual was zeroed by zero_residual at the start of the stage and
     !> nothing has written it since, so the boundary fluxes are its first terms.
     bad_recon = .false.
+
+    !> A mesh with cut-overlap boundaries solved at second order: the gradients of the band and of the owner's cells
+    !> that hold pieces, of this stage, before any face, record or piece reads them
+    if (allocated(grid%cut)) then
+      if (allocated(grid%cut%hc)) call cut_band_stage(grid, p)
+    end if
 
     !> The flux of every connection face (101/201) of family p, once, by the face's owner record,
     !> before any cell takes it: the owner's cell then adds it and the partner's cell its negative
@@ -108,7 +115,8 @@ contains
 
 
   !> The flux of each piece of family p, out of the owner's cell into the cut cell through the piece's area vector:
-  !> the Riemann flux of the two cells' states (the cut cell's is its group's), first order.
+  !> the Riemann flux of the two cells' states (the cut cell's is its group's), first order; at second order the
+  !> states at the piece's centroid (piece_fluxes_2).
   subroutine piece_fluxes(grid, p)
     use ICE_Global_m
     use ICE_Advanced_Types_m
@@ -121,6 +129,10 @@ contains
     real(kind=R8)    :: area
 
     nc = ncond(p)
+    if (allocated(grid%cut%hc)) then
+      call piece_fluxes_2(grid, p)
+      return
+    end if
     !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, hb, hi, hj, hk, gb, gi, gj, gk, area) SCHEDULE(DYNAMIC, 64)
     do q = 1, grid%cut%npiece
       area = norm2(grid%cut%pc_S(:,q))
@@ -137,6 +149,40 @@ contains
     !$OMP END PARALLEL DO
 
   end subroutine piece_fluxes
+
+
+  !> piece_fluxes at second order: the owner's state at the piece's centroid from its cell's gradient (owner_state), the
+  !> cut cell's from its unit's (band_state), each with the smaller of the two cells' shock-detector weights.
+  subroutine piece_fluxes_2(grid, p)
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    use ICE_Lib_Riemann
+    use ICE_Config_Types_m, only: obj_condensed
+    implicit none
+    type(ICE_domain_type), intent(inout) :: grid
+    integer(kind=I4),      intent(in)    :: p
+    integer(kind=I4) :: q, nc, hb, hi, hj, hk, gb, gi, gj, gk
+    real(kind=R8)    :: area, bf, UH(ncond_max), UG(ncond_max)
+
+    nc = ncond(p)
+    !$OMP PARALLEL DO DEFAULT(SHARED) PRIVATE(q, hb, hi, hj, hk, gb, gi, gj, gk, area, bf, UH, UG) SCHEDULE(DYNAMIC, 64)
+    do q = 1, grid%cut%npiece
+      area = norm2(grid%cut%pc_S(:,q))
+      if (.not. area > 0._R8) then
+        grid%cut%pc_F(1:nc,q) = 0._R8
+        cycle
+      end if
+      hb = grid%cut%pc_h(1,q) ; hi = grid%cut%pc_h(2,q) ; hj = grid%cut%pc_h(3,q) ; hk = grid%cut%pc_h(4,q)
+      gb = grid%cut%pc_g(1,q) ; gi = grid%cut%pc_g(2,q) ; gj = grid%cut%pc_g(3,q) ; gk = grid%cut%pc_g(4,q)
+      bf = min(grid%blk(hb)%cond_phase(p)%beta(hi,hj,hk), grid%blk(gb)%cond_phase(p)%beta(gi,gj,gk))
+      call owner_state(grid, p, nc, q, bf, obj_condensed(mat_of(p)), solid_of(p), UH(1:nc))
+      call band_state(grid%blk(gb), p, nc, grid%blk(gb)%cut_bidx(gi,gj,gk), grid%cut%pc_x(:,q), bf, &
+                      obj_condensed(mat_of(p)), solid_of(p), UG(1:nc))
+      grid%cut%pc_F(1:nc,q) = riemann(UH(1:nc), UG(1:nc), grid%cut%pc_S(:,q)/area, obj_condensed(mat_of(p))) * area
+    enddo
+    !$OMP END PARALLEL DO
+
+  end subroutine piece_fluxes_2
 
 
   !> Each cut cell of family p gains the fluxes of its pieces, in the order of the cut file.
@@ -272,6 +318,18 @@ contains
       i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k
       f = grid%bc(n)%f
 
+      !> A mesh with cut-overlap boundaries solved at second order: a band cell's face (band_record_flux)
+      if (allocated(grid%blk(b)%cut_bidx)) then
+        if (grid%blk(b)%cut_bidx(i,j,k) > 0) then
+          if (present(beta_face)) then
+            call band_record_flux(grid, p, n, flux, beta_face)
+          else
+            call band_record_flux(grid, p, n, flux, grid%blk(b)%cond_phase(p)%beta(i,j,k))
+          end if
+          return
+        end if
+      end if
+
       !> Ghost and interior neighbor coordinates
       ig  = i -   guide(f,1) ; jg  = j -   guide(f,2) ; kg  = k -   guide(f,3)
       ig2 = i - 2*guide(f,1) ; jg2 = j - 2*guide(f,2) ; kg2 = k - 2*guide(f,3)
@@ -342,6 +400,63 @@ contains
       end select
 
   end subroutine record_flux
+
+  !> record_flux on a mesh with cut-overlap boundaries solved at second order, record n's cell a band cell: the cell's
+  !> side the band's state at the face's point (band_state); the ghost's side the mirror of that state where the
+  !> record's ghosts mirror the cell (ghost_rule, from the cell's own velocity as the ghost fill took it), that state
+  !> itself where they copy the cell (an extrapolation face; a wall or an inlet the particles leave through), the first
+  !> ghost's state otherwise. A copied ghost leaves an index reconstruction no slope at the face, its two sides equal:
+  !> the band's two sides agree there too, and the flux does not jump when a normal velocity of round-off size turns
+  !> a wall's mirror into a copy.
+  subroutine band_record_flux(grid, p, n, flux, beta_val)
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    use ICE_Lib_Riemann
+    use ICE_Lib_AG,         only: mirror_tensor_AG
+    use ICE_Config_Types_m, only: obj_condensed
+    implicit none
+    type(ICE_domain_type), intent(in)  :: grid
+    integer(kind=I4),      intent(in)  :: p, n
+    real(kind=R8),         intent(out) :: flux(:)
+    real(kind=R8),         intent(in)  :: beta_val
+    integer(kind=I4) :: b, f, i, j, k, ig, jg, kg, dir, s, nc, fi(3), rule
+    real(kind=R8)    :: normal(3), area, qc(ncond_max), qg(ncond_max), veln
+
+    b = grid%bc(n)%b
+    i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k
+    f = grid%bc(n)%f
+    nc = ncond(p)
+    ig = i - guide(f,1) ; jg = j - guide(f,2) ; kg = k - guide(f,3)
+    dir = (f+1)/2
+    fi = [i, j, k]
+    if (mod(f,2) == 1) fi(dir) = fi(dir) - 1
+    normal = grid%blk(b)%dir(dir)%f(fi(1),fi(2),fi(3))%N
+    area   = grid%blk(b)%dir(dir)%f(fi(1),fi(2),fi(3))%A
+    s = grid%blk(b)%cut_bidx(i,j,k)
+    call band_state(grid%blk(b), p, nc, s, grid%blk(b)%cut_band%xf(:,f,s), beta_val, obj_condensed(mat_of(p)), &
+                    solid_of(p), qc(1:nc))
+    qg(1:nc) = grid%blk(b)%cond_phase(p)%prim(1:nc,ig,jg,kg)
+    select case (grid%bc(n)%type)
+      case (200, 300, 301, 401:403)
+        veln = dot_product(grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), normal)
+        rule = ghost_rule(grid%bc(n), veln)
+        if (rule == GHOST_MIRROR) then
+          qg(1:nc) = qc(1:nc)
+          qg(2:4)  = qc(2:4) - 2._R8*dot_product(qc(2:4), normal)*normal
+          if (nbase(p) == 12) qg(5:10) = mirror_tensor_AG(qc(5:10), normal)
+        else if (rule == GHOST_COPY) then
+          qg(1:nc) = qc(1:nc)
+        end if
+      case (400)
+        qg(1:nc) = qc(1:nc)
+    end select
+    if (mod(f,2) == 1) then
+      flux(1:nc) =   riemann(qg(1:nc), qc(1:nc), normal, obj_condensed(mat_of(p))) * area
+    else
+      flux(1:nc) = - riemann(qc(1:nc), qg(1:nc), normal, obj_condensed(mat_of(p))) * area
+    end if
+
+  end subroutine band_record_flux
 
   !> Steady runs, a burning family without a residue (d-stop 0): the steady burn-out diverts this family (its stages
   !> keep the residual after compute_bound for divert_burnout)

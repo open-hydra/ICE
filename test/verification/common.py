@@ -371,6 +371,8 @@ def cut_pair(layout='box', r=1, thin=False, wedge=0.0):
     layout 'side': G = [0, 1] x [0.14, 1] x [0, 1], H = [0, 1] x [0, 0.47] x [0, 1] (cells 12 r x 10 r x 12 r and
       15 r x 7 r x 15 r): the blocks overlap in y between walls (300) of both, G's face 3 a 106 face inside H (the
       second 106 ghost layer within half a cell of H's face 3: donors in H's first ghost layer), H's face 4 a 105 face;
+    layout 'flat': 'side' with H's x and z node lines those of G (12 r cells each): the cut plane y = 0.47 spans the
+      whole cross-section, every face across x and z a wall (300) of both blocks;
     layout 'aligned': G = [0, 1]^3 of cells 1/(12 r), H = [1/4, 3/4] x [1/3, 2/3] x [1/3, 2/3] of 8 r x 6 r x 6 r
       cells, every face of H on a node plane of G and a 105 face, G's faces 400: the cells of G that touch a face of H
       from outside are cut cells open whole, their face on H closed and H's facelets on it their pieces.
@@ -382,9 +384,10 @@ def cut_pair(layout='box', r=1, thin=False, wedge=0.0):
         G = [(-0.25, 1.0, 15 * r), (0.0, 1.0, 12 * r), (0.0, 1.0, 12 * r)]
         H = [(0.27, 0.27 + 8.0 / 15.0, 8 * r), (0.29, 0.69, 6 * r), (0.31, 0.71, 6 * r)]
         codes = {1: dict.fromkeys(range(1, 7), 400), 2: dict.fromkeys(range(1, 7), 105)}
-    elif layout == 'side':
+    elif layout in ('side', 'flat'):
         G = [(0.0, 1.0, 12 * r), (0.14, 1.0, 10 * r), (0.0, 1.0, 12 * r)]
-        H = [(0.0, 1.0, 15 * r), (0.0, 0.47, 7 * r), (0.0, 1.0, 15 * r)]
+        nh = 12 * r if layout == 'flat' else 15 * r
+        H = [(0.0, 1.0, nh), (0.0, 0.47, 7 * r), (0.0, 1.0, nh)]
         codes = {1: {1: 300, 2: 300, 3: 106, 4: 400, 5: 300, 6: 300},
                  2: {1: 300, 2: 300, 3: 300, 4: 105, 5: 300, 6: 300}}
     elif layout == 'aligned':
@@ -392,7 +395,7 @@ def cut_pair(layout='box', r=1, thin=False, wedge=0.0):
         H = [(3 * r, 9 * r, 8 * r), (4 * r, 8 * r, 6 * r), (4 * r, 8 * r, 6 * r)]    # node indices of G, set below
         codes = {1: dict.fromkeys(range(1, 7), 400), 2: dict.fromkeys(range(1, 7), 105)}
     else:
-        raise ValueError('layout is box, side or aligned')
+        raise ValueError('layout is box, side, flat or aligned')
     if thin:
         t = 1e-3 * (G[0][1] - G[0][0]) / G[0][2]
         G[2] = H[2] = (0.0, t, 1)

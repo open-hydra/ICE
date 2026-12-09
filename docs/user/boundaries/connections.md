@@ -23,9 +23,16 @@ H, is solved; one with less than half of its volume open steps together with a f
 pieces, the parts of each `105` face of H inside each cut cell. ICE reads and checks the file at setup, and stops,
 naming the file, the line or the record and the cell, on anything that does not fit the mesh or the BC file.
 
-- The flux between the two blocks is one flux per piece, between H's cell and the cut cell (its group), at first
-  order: what leaves one enters the other, so mass and momentum are conserved across the cut. A `106` face carries
-  nothing of its own; a face of G that H covers whole carries nothing.
+- The flux between the two blocks is one flux per piece, between H's cell and the cut cell (its group): what leaves
+  one enters the other, so mass and momentum are conserved across the cut. A `106` face carries nothing of its own; a
+  face of G that H covers whole carries nothing.
+- With `space-reconstruction = MUSCL`, the cells of G next to the cut (its cut cells, the cells of its groups and
+  their neighbours: the band) take their state at a face or a piece from their group's or their own value and a
+  least-squares gradient over the cells around them (at an edge or a corner of symmetry or wall faces, the mirror
+  images of the cells across them), limited so that no value there leaves the range of those cells
+  and no density goes below 0; at first order where the cell or one of those cells is empty (a density at or below
+  10⁻⁶ kg/m³). H's cell takes its state at a piece from its own MUSCL slopes. Every other face keeps ICE's MUSCL.
+  The set-up prints `Cut-overlap, second order:` with the band's size.
 - The ghost cells of a `105` face are a weighted blend of G's donors, those of a `106` face of H's; a retired cell
   is filled from H in the same way, and takes no step of its own. The ghost cells that read a retired cell are filled
   again once it is.
@@ -37,9 +44,7 @@ naming the file, the line or the record and the cell, on anything that does not 
   `cell_volume` of `ICE_Mod_Exchange`); a birth, absorption or removal at a retired cell or at the group's other
   cell stops ICE.
 
-Such a mesh runs at first order only: `space-reconstruction = MUSCL` stops ICE at setup with `[ERROR] ICE:
-space-reconstruction = MUSCL on a mesh with cut-overlap boundaries (105/106) is not supported by this version: use
-first-order`. Implicit residual smoothing is off on it: `irs = true` stops ICE at setup with `[ERROR] ICE:
+Implicit residual smoothing is off on such a mesh: `irs = true` stops ICE at setup with `[ERROR] ICE:
 [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries (105/106) is not supported by this version: set irs =
 false`, and at the step after a reading of `input.ini` that sets it. It runs on one grid level and one MPI rank, and a
 BC file may not hold both chimera (`102`) and cut-overlap records. On this version the cut region of a cut block may

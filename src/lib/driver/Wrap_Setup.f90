@@ -18,6 +18,7 @@ contains
     use ICE_Mod_Metrics
     use ICE_IO_BC,          only: Setup_BC
     use ICE_IO_Cut,         only: Setup_Cut
+    use ICE_Mod_CutBand,    only: setup_cut_band
     use ICE_Setup_Materials, only: Setup_Materials
     use ICE_Lib_Heat,       only: heat_formula
     use ICE_IO_Probes,      only: Setup_Probes, Restart_Probes
@@ -112,14 +113,11 @@ contains
     call build_local_bc_index(sim%domain(1))
 
     ! A mesh with cut-overlap boundaries (105, 106): its cut file read, checked and stored, the open
-    ! volumes and faces in place of the whole ones (a mesh without them is left as it is). Such a mesh is solved at
-    ! first order only, without implicit residual smoothing
+    ! volumes and faces in place of the whole ones (a mesh without them is left as it is); at second order the band
+    ! next to the cut (setup_cut_band). Such a mesh is solved without implicit residual smoothing
     call Setup_Cut(sim%domain(1))
-    if (allocated(sim%domain(1)%cut) .and. trim(obj_space_scheme%space_reconstruction) == 'MUSCL') then
-      if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: space-reconstruction = MUSCL on a mesh with cut-overlap '// &
-        'boundaries (105/106) is not supported by this version: use first-order'
-      error stop 1
-    end if
+    if (allocated(sim%domain(1)%cut) .and. trim(obj_space_scheme%space_reconstruction) == 'MUSCL') &
+      call setup_cut_band(sim%domain(1))
     if (allocated(sim%domain(1)%cut) .and. obj_irs%enabled) then
       if (mpi_is_root) write(*,'(A)') '[ERROR] ICE: [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries '// &
         '(105/106) is not supported by this version: set irs = false'

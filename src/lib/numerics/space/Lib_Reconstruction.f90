@@ -4,6 +4,8 @@ module ICE_Lib_Reconstruction
   implicit none
   private
   public :: state_reconstruction
+  !> the bounds of a cell's limited slope, for the owner's gradients at the pieces of a cut-overlap mesh
+  public :: slope_bounds
 
   !> Set when a stencil is unphysical even at first order; each caller clears it before its
   !  parallel region and stops after it.

@@ -148,6 +148,10 @@ ice_add_verification(LinearStrain      H-linear-strain     "verification;sources
 # case that exercises the j-direction fluxes.
 ice_add_verification(VortexCloud       I-vortex-cloud      "verification;sources;transport;2D")
 
+# A field of one coordinate at second order on a cut-overlap pair whose cut spans the section between walls: kept so
+# (no velocity across it, every row alike) to round-off with the MK, IG and AG closures and two limiters
+ice_add_verification(CutSymmetry       S-cut-symmetry      "fast;verification;transport;cut;3D")
+
 # A cloud on cut-overlap pairs (105, 106) at first order: a free stream kept on the 3-D pair and on a wedge pair and
 # the composite mass and momentum conserved while the cloud crosses the cut (and does cross it), with the MK, IG and
 # AG closures; no density floored in a translation and in a collision of two clouds, on the pair and on the cut block
@@ -364,6 +368,10 @@ ice_add_equiv3d(Equiv3DGroupsSD groups "ICE_EQ_EXTRA='--shock-detector Jameson'"
 # all run on 1 thread and on 2, 3, 4, 8, and in 2 groups of 4 and of 3 threads.
 ice_add_equiv3d(Equiv3DCutThreads threads "ICE_EQ_CASE=cut" "fast;implementation;3D;openmp;cut")
 ice_add_equiv3d(Equiv3DCutGroups  groups  "ICE_EQ_CASE=cut" "fast;implementation;3D;openmp;cut")
+# The same with MUSCL (minmod): the band's gradients, the owner's at the pieces and the second-order faces, records and
+# pieces of the stage, each written by one thread
+ice_add_equiv3d(Equiv3DCutThreadsMUSCL threads "ICE_EQ_CASE=cut ICE_EQ_LIMITER=minmod" "fast;implementation;3D;openmp;cut")
+ice_add_equiv3d(Equiv3DCutGroupsMUSCL  groups  "ICE_EQ_CASE=cut ICE_EQ_LIMITER=minmod" "fast;implementation;3D;openmp;cut")
 
 # Each family alone against the three together: the ghost fill and the halo
 # must carry every family.
@@ -496,6 +504,10 @@ foreach(_pair box aligned wedge side)
                        "${CMAKE_CURRENT_BINARY_DIR}/unit/CutExchangeUnit/INPUT/${_pair}-${_to}.txt" COPYONLY)
     endforeach()
 endforeach()
+
+# The position a cell stands for in the band least squares of a cut-overlap mesh (cell_centroid24): the 24-tetrahedron
+# volume centroid and volume of four pinned cells (cube, sheared, wedge, warped), the volume also compute_metrics's
+ice_add_unit_test(CentroidUnit unit/test_centroid24.f90 "fast;unit;implementation;cut")
 
 # The step of the empty cells of a family a source fills (bound_empty_dt): steady, at most what the source's speed, the
 # family's occupied cells and the cell's own width allow; time-accurate, the global step at most the source's; without
