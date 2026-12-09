@@ -62,7 +62,7 @@ Two refinements:
 | `evaporation-interface` | `VLE`, `LK` (`VLE`) | equilibrium at the surface, or Langmuir-Knudsen non-equilibrium, which needs the accommodation coefficient `alpha-e` of `[ICE-Evaporation]` |
 | `evaporation-blowing` (every material) | `none`, `LK` (`none`) | the Stefan-blowing reduction of the convective heat; ignored under `ASM` and `TC` |
 
-The run stops on `evaporation-interface = LK` with the `d2-law`. Theory: [Evaporation](../../theory/evaporation.md).
+The run stops on `evaporation-interface = LK` with the `d2-law`. Theory: [Evaporation](../../theory/physics/evaporation/index.md).
 
 ## Conduction and boiling
 
@@ -86,5 +86,5 @@ Both apply to an evaporating material only: the run stops on `P2T` or `ZGR` for 
 | `liquid-conduction` | `ITC` (uniform drop temperature), `P2T` (parabolic profile) | `P2T`: `k-liq` [W/(m K)] and `mu-liq` [Pa s], or the `Conductivity` and `Viscosity` columns |
 | `boiling` | `clamp` (hold the vapour fraction below 1), `ZGR` (Zuo-Gomes-Rutland boiling branch) | |
 
-Theory: [Conduction inside the drop](../../theory/evaporation.md#conduction-inside-the-drop),
-[Boiling](../../theory/evaporation.md#boiling).
+Theory: [Conduction inside the drop](../../theory/physics/evaporation/internal-conduction.md),
+[Boiling](../../theory/physics/evaporation/boiling.md).

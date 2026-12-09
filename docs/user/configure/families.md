@@ -21,7 +21,7 @@ closure = AG
 | `closure` | `MK`, `IG`, `AG` | yes |
 
 The families share the mesh, the gas field and the scheme. Each has its own state, and they do not interact, except
-for the [generated mass](../../theory/combustion.md#generated-mass) a burning family can give another. A polydisperse
+for the [generated mass](../../theory/physics/combustion/generated-mass.md) a burning family can give another. A polydisperse
 cloud is one family per size.
 
 ## Choosing the closure
@@ -53,7 +53,7 @@ flowchart TD
   ([Numerics](numerics.md#riemann-solver)).
 - A coupled IG or AG run with `RK2` wants `tau-factor = 0.5` ([Time Step](../advanced/time-step.md)).
 
-The equations of each closure are in [Governing Equations](../../theory/governing-equations.md#the-closure-problem), and
+The equations of each closure are in [Governing Equations](../../theory/physics/governing-equations/closures.md), and
 the crossing-jets test in [Crossing Jets](../../vv/crossing-jets.md).
 
 ## The material of each family

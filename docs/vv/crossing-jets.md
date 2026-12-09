@@ -78,7 +78,7 @@ both jets have reached the line, from $x = 0.305$ on, the merged jet carries 0.0
 - **AG** is the only closure that lets the jets cross. Downstream they are much wider and
   weaker than the exact bands.
 
-The three closures run without the [shock detector](../theory/numerics.md#shock-detector).
+The three closures run without the [shock detector](../theory/numerics/spatial/shock-detector.md).
 For MK and AG this is a trade-off:
 
 - **Without the detector** both stay nearer their exact solution. MK's RMS distance is
@@ -106,7 +106,7 @@ $2 \times 10^{-13}$ for AG, relative to the peak density.
 
 The domain starts empty ($10^{-20}$ kg/m³ at $10^{-20}$ K), and the cells no jet reaches keep
 that content: 4174 MK cells, and 116 AG cells below 1 K at about $10^{-22}$ kg/m³
-([governing equations](../theory/governing-equations.md)). AG's temperature residual, which
+([governing equations](../theory/physics/governing-equations/index.md)). AG's temperature residual, which
 counts them, stalls at 0.35; the regression compares the density and the number density.
 
 ## Running them

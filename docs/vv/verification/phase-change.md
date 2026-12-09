@@ -195,7 +195,7 @@ surface temperature `Ts_p1` of a cell. Five legs:
 
 The reference is ICE's own time scheme on the same equations, written in the test driver: RK2
 in $(\rho_p, \rho_p e)$ with $n$ fixed, the sources from the
-[models](../../theory/evaporation.md#conduction-inside-the-drop) at $Re = 0$, each root found by
+[models](../../theory/physics/evaporation/internal-conduction.md) at $Re = 0$, each root found by
 bisection, and $T_s$ at each row's state.
 
 | Check | Tolerance | Measured |
@@ -247,7 +247,7 @@ A mistyped constant passes every other check and fails these:
 M5c runs M5 at `dt-max` = 1e-4 s, which does not resolve the switch at $T_B$: the step that
 crosses it removes 0.977 of the drop mass (at 61.3 ms, the reference's value to four digits).
 ICE must write the
-[warning](../../theory/evaporation.md#boiling) of an unresolved
+[warning](../../theory/physics/evaporation/boiling.md) of an unresolved
 step exactly once. M2, M3 and M5, whose fractions are 1.3e-4, 1.3e-4 and 0.012, must write
 none. Without the warning, M5c fails.
 

@@ -18,7 +18,7 @@ valid names.
 | `heat-transfer` | `Stokes`, `JAXA1`, `JAXA2`, `JAXA3`, `JAXA4`, `Ranz-Marshall`, `Kavanau-Drake` | `NoHeat` |
 
 `NoDrag` and `NoHeat` switch the exchange off on purpose. The word `Chang` is refused with a pointer to `JAXA3`, which
-is its formula. The correlations are in [Drag & Heat Transfer](../../theory/drag-heat.md).
+is its formula. The correlations are in [Drag & Heat Transfer](../../theory/physics/exchange/index.md).
 
 ## Radiation
 

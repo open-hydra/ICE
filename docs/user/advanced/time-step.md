@@ -22,4 +22,4 @@ limiters act, for example `cfl = 0.8` with `RK2`.
 `tau-factor = 1` keeps the velocity relaxation stable; a coupled IG or AG run with `RK2` wants `tau-factor = 0.5`, as
 the dispersion relaxes twice as fast. In a time-accurate run the step follows the smallest relaxation time in the
 domain, so a family of small or burning drops slows the whole run.
-Theory: [The time step](../../theory/time-integration.md#the-time-step).
+Theory: [The time step](../../theory/numerics/time/time-step.md).

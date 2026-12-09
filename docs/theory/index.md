@@ -4,64 +4,30 @@ title: Theoretical Guide
 
 # Theoretical Guide
 
-Mathematical and physical foundations of the ICE solver.
+The equations ICE solves and how it solves them. **Physics** describes the condensed phase as a continuum, its
+closures, and how the drops exchange momentum, heat and mass with the gas; **Numerics** the finite-volume scheme on
+multi-block grids and the explicit time integration.
 
 <div class="grid cards" markdown>
 
--   :material-math-integral:{ .lg .middle } __Governing Equations__
+-   :material-atom:{ .lg .middle } __Physics__
 
     ---
 
-    Eulerian condensed-phase equations and the three closures
+    The Eulerian description and its closures, drag and heat, evaporation, solidification, combustion, and the
+    coupling with the gas
 
-    [:octicons-arrow-right-24: Governing equations](governing-equations.md)
+    [:octicons-arrow-right-24: Physics](physics/index.md)
 
--   :material-grid:{ .lg .middle } __Spatial Discretization__
-
-    ---
-
-    Finite volume, reconstruction, limiters and Riemann solvers
-
-    [:octicons-arrow-right-24: Numerics](numerics.md)
-
--   :material-clock-fast:{ .lg .middle } __Time Integration__
+-   :material-grid:{ .lg .middle } __Numerics__
 
     ---
 
-    Runge-Kutta schemes, the time step, smoothing and grid sequencing
+    Finite volumes, reconstruction and limiters, Riemann solvers, boundary faces, Runge-Kutta schemes and the time
+    step
 
-    [:octicons-arrow-right-24: Time integration](time-integration.md)
-
--   :material-arrow-right-bold-outline:{ .lg .middle } __Drag & Heat Transfer__
-
-    ---
-
-    The notation, drag, convective heat and radiation correlations
-
-    [:octicons-arrow-right-24: Drag & heat](drag-heat.md)
-
--   :material-water-outline:{ .lg .middle } __Evaporation__
-
-    ---
-
-    Surface state, the evaporation models, conduction inside the drop, boiling
-
-    [:octicons-arrow-right-24: Evaporation](evaporation.md)
-
--   :material-snowflake:{ .lg .middle } __Solidification__
-
-    ---
-
-    Supercooling, recalescence, freezing and melting
-
-    [:octicons-arrow-right-24: Solidification](solidification.md)
-
--   :material-fire:{ .lg .middle } __Combustion__
-
-    ---
-
-    The direct and Beckstead models, burn-out, the generated mass
-
-    [:octicons-arrow-right-24: Combustion](combustion.md)
+    [:octicons-arrow-right-24: Numerics](numerics/index.md)
 
 </div>
+
+The symbols of the physics pages are listed once, under [Notation](physics/exchange/index.md#notation).
