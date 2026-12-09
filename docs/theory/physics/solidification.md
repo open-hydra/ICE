@@ -6,7 +6,7 @@ A material with solidification on freezes and melts:
 - a solid or partly frozen drop heated past the melting point **melts** there.
 
 Its families carry two more variables after $n_p$, both carried with the mass: the frozen fraction $f$ and the
-nucleated fraction $\chi$. The other symbols are those of [Drag & Heat Transfer](exchange/index.md#notation).
+nucleated fraction $\chi$. The other symbols are those of [Exchange with the Gas](exchange/index.md#notation).
 
 !!! info "Switching it on"
     `solidification = on` in `[ICE-Physics]`, its constants in `[ICE-Solidification]`: see

@@ -44,7 +44,7 @@ Two settings make that signature $O(1)$ and must not be changed:
   `verify.py` refuses to judge when a table is present.
 
 IG runs at CFL 0.5, AG at 0.8. The slab is 0.01 thick; since a direction of a single cell
-adds no limit to the step ([Time integration](../theory/numerics/time/index.md)), the thickness
+adds no limit to the step ([Runge-Kutta Schemes](../theory/numerics/time/index.md)), the thickness
 does not set the step.
 
 The total energy $\sum E V$ is printed but is not the gate: the scheme is conservative whatever

@@ -1,7 +1,7 @@
 # Combustion
 
 A burning drop loses its mass to the gas and gives it the heat of reaction. The symbols are those of
-[Drag & Heat Transfer](../exchange/index.md#notation).
+[Exchange with the Gas](../exchange/index.md#notation).
 
 !!! info "Switching it on"
     `combustion = direct` or `Beckstead` in `[ICE-Physics]`, its constants in `[ICE-Combustion]`: see

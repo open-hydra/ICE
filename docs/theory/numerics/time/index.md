@@ -56,4 +56,4 @@ and $\chi$ of a solidifying family, to 0.
 Drag, convective and radiative heat, evaporation and combustion are evaluated **explicitly**, once per Runge-Kutta
 stage, from the current primitive state, and added to the residual before it is integrated. There is no
 point-implicit or operator-split treatment, which is why the time step is bounded by the relaxation time
-([Time Integration](time-step.md#why-dt-max-and-tau-factor)).
+([The Time Step](time-step.md#why-dt-max-and-tau-factor)).

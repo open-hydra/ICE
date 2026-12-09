@@ -2,7 +2,7 @@
 
 The scheme ICE advances the families with: time integration, step size, reconstruction, Riemann solver, residual
 smoothing and grid levels. The keys are in `[ICE-Numerics]` and `[ICE-Multigrid]`; the methods are in
-[Spatial Discretization](../../theory/numerics/spatial/index.md) and [Time Integration](../../theory/numerics/time/index.md).
+[Finite Volumes](../../theory/numerics/spatial/index.md) and [Runge-Kutta Schemes](../../theory/numerics/time/index.md).
 
 | To get | Set | Default |
 |---|---|---|
