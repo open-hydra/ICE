@@ -1,17 +1,38 @@
 cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
 title: "ICE: Integration of a Condensed phase via an Eulerian method"
-authors:
-  - family-names: "Cocirla"
-    given-names: "Gianluca"
-  - family-names: "Passarani"
-    given-names: "Giacomo"
-    affiliation: "Sapienza University of Rome"
-  - family-names: "Grossi"
-    given-names: "Marco"
-    affiliation: "Sapienza University of Rome"
-    orcid: "https://orcid.org/0000-0002-8487-1932"
-license: GPL-3.0
-repository-code: "https://github.com/open-hydra/ICE"
-url: "https://open-hydra.github.io/ICE/"
-doi: ""
+abstract: >-
+  An open-source solver for dispersed condensed phases (drops and particles)
+  in the Hydra suite, written in modern Fortran. It carries the cloud as a
+  continuum on multi-block structured grids, with monokinetic, isotropic
+  Gaussian and anisotropic Gaussian closures, and exchanges momentum, heat
+  and mass with the gas through drag, convection, radiation, evaporation and
+  boiling, solidification, and combustion (direct and Beckstead models, with
+  burn-out and generated oxide). It runs alone on a frozen gas field or
+  two-way coupled with a gas solver, including a shared stage-by-stage
+  Runge-Kutta step, with OpenMP and MPI parallelism.
 type: software
+version: 2.0.2
+date-released: 2026-12-09
+authors:
+  - family-names: Cocirla
+    given-names: Gianluca
+  - family-names: Grossi
+    given-names: Marco
+    affiliation: Sapienza University of Rome
+    orcid: https://orcid.org/0000-0002-8487-1932
+  - family-names: Passarani
+    given-names: Giacomo
+    affiliation: Sapienza University of Rome
+license: GPL-3.0-only
+repository-code: https://github.com/open-hydra/ICE
+url: https://open-hydra.github.io/ICE/
+keywords:
+  - computational fluid dynamics
+  - dispersed multiphase flow
+  - Eulerian moment methods
+  - droplet evaporation
+  - particle combustion
+  - solidification
+  - multi-block structured grids
+  - Fortran
