@@ -3,7 +3,9 @@ module ICE_Mod_Metrics
 
   implicit none
   private
-  public :: setup_metrics, mirror_planes, delthe, meshType, ncollapsed_corners
+  public :: setup_metrics, mirror_planes, delthe, meshType, ncollapsed_corners, cell_centroid24
+  !> compute_metrics of one block: for a unit test that compares a volume with ICE's
+  public :: compute_metrics
 
   integer(kind=I4) :: meshType ! 1 -> 1D, 2 -> 2D, 3 -> 3D
   real(kind=R8)    :: delthe = 0._R8  ! angle of the axisymmetric wedge of a 2-D mesh, 0 on any other mesh
@@ -688,6 +690,43 @@ contains
     w = [ u(2)*v(3) - u(3)*v(2), u(3)*v(1) - u(1)*v(3), u(1)*v(2) - u(2)*v(1) ]
 
   end function cross
+
+
+  !> The volume centroid x and the volume v of a hexahedron split into 24 tetrahedra: each face a fan of 4 triangles
+  !> about the mean of its 4 nodes, the apexes at the mean c of the 8 nodes. r(:, 1 + a + 2 b + 4 c) is node
+  !> (i-1+a, j-1+b, k-1+c) of cell (i, j, k), as compute_metrics numbers them. A tetrahedron of the face fan about m,
+  !> on the edge (q, q') of the face taken in the cycle that turns out of the cell, has the volume
+  !> (m - c) . ((q - c) x (q' - c)) / 6 and the centroid (c + m + q + q') / 4. The faces of the fans are the bilinear
+  !> faces' area vectors and first moments, so v is the trilinear volume of compute_metrics; x is the centroid of the
+  !> polyhedron the fans bound (not the trilinear cell's on a twisted one). Positions are taken from c, so the
+  !> rounding is that of the size of the cell.
+  pure subroutine cell_centroid24(r, x, v)
+    implicit none
+    real(kind=R8), intent(in)  :: r(3,8)
+    real(kind=R8), intent(out) :: x(3), v
+    !> The outward cycle of the corners of each face: -i, +i, -j, +j, -k, +k
+    integer(kind=I4), parameter :: cyc(4,6) = reshape([1, 5, 7, 3,   2, 4, 8, 6,   1, 2, 6, 5, &
+                                                       3, 7, 8, 4,   1, 3, 4, 2,   5, 6, 8, 7], [4,6])
+    real(kind=R8)    :: c(3), q(3,8), m(3), s(3), vt
+    integer(kind=I4) :: f, e
+
+    c = 0.125_R8*(((r(:,1) + r(:,2)) + (r(:,3) + r(:,4))) + ((r(:,5) + r(:,6)) + (r(:,7) + r(:,8))))
+    do e = 1, 8
+      q(:,e) = r(:,e) - c
+    enddo
+    v = 0._R8
+    s = 0._R8
+    do f = 1, 6
+      m = 0.25_R8*((q(:,cyc(1,f)) + q(:,cyc(2,f))) + (q(:,cyc(3,f)) + q(:,cyc(4,f))))
+      do e = 1, 4
+        vt = dot_product(m, cross(q(:,cyc(e,f)), q(:,cyc(mod(e,4)+1,f))))/6._R8
+        v  = v + vt
+        s  = s + vt*(m + q(:,cyc(e,f)) + q(:,cyc(mod(e,4)+1,f)))
+      enddo
+    enddo
+    x = c + 0.25_R8*s/v
+
+  end subroutine cell_centroid24
 
 
   subroutine compute_metric_tensor (b, ib, level)
