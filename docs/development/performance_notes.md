@@ -71,7 +71,7 @@ end-of-run number hides it.
 A rank whose threads span several sockets and which holds many blocks shares every
 block's pages among all the sockets, and the kernel keeps migrating them.
 `Mod_ThreadGroups` cuts the threads into groups — by default one per socket, when the
-threads are pinned — and gives each block to one group, balancing the cells
+threads are pinned on Linux (`sched_getcpu` and `/sys` topology; elsewhere one group) — and gives each block to one group, balancing the cells
 (`lpt_assign`, the same rule as blocks over ranks). Every phase then keeps a block on
 its group:
 
