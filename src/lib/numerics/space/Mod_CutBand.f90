@@ -8,11 +8,11 @@
 !> empty (rho <= rho_empty), as a side of ICE's MUSCL with an empty cell. The owner's cells that hold pieces take the
 !> state at a piece from their limited index slopes (ICE's MUSCL slope of each direction, zero where one of its three
 !> cells is empty) through the cell metric. Positions: the cut file's for its cells, the 24-tetrahedron centroid
-!> (cell_centroid24) for every other cell; a mirror ghost at the image of its cell's position across the face (across
-!> each face in turn for an edge or corner image), a connection or periodic ghost at its source cell's position carried
-!> across the face, an inlet ghost on the face; any other ghost at its own centroid. Set up once at second order
-!> (setup_cut_band); the gradients at each stage of a family (cut_band_stage), before any face reads them; the states
-!> at a point (band_state, owner_state).
+!> (cell_centroid24) for every other cell; a mirror or an extrapolation (400) ghost at the image of its cell's position
+!> across the face (an edge or corner image across each mirror face in turn), a connection or periodic ghost at its
+!> source cell's position carried across the face, an inlet ghost on the face; any other ghost at its own centroid.
+!> Set up once at second order (setup_cut_band); the gradients at each stage of a family (cut_band_stage), before any
+!> face reads them; the states at a point (band_state, owner_state).
 module ICE_Mod_CutBand
   use, intrinsic :: iso_fortran_env, only: I4 => int32, R8 => real64
   use, intrinsic :: ieee_arithmetic, only: ieee_is_nan
@@ -121,9 +121,10 @@ contains
 
 
   !> The position of the ghost cell of record n (family 1's), when no other record gave it one: a mirror face (200, 300,
-  !> 301) the image of its cell's position across the face's plane; a connection or a periodic face (101, 201) its
-  !> source cell's position carried from the source's face to this one; an inlet (401 to 403) the face's centre; any
-  !> other its own 24-tetrahedron centroid
+  !> 301) or an extrapolation face (400) the image of its cell's position across the face's plane (a 400 ghost copies
+  !> its cell, a cut cell's open part too: at the ghost cell's own centroid it would stand off that part); a connection
+  !> or a periodic face (101, 201) its source cell's position carried from the source's face to this one; an inlet (401
+  !> to 403) the face's centre; any other its own 24-tetrahedron centroid
   subroutine ghost_position(grid, n)
     use ICE_Global_m,         only: ndir, guide
     use ICE_Advanced_Types_m, only: ICE_domain_type
@@ -139,7 +140,7 @@ contains
     if (.not. ieee_is_nan(grid%blk(b)%cut_x(1, ig, jg, kg))) return
     xf = face_centre(grid, b, i, j, k, f)
     select case (grid%bc(n)%type)
-      case (200, 300, 301)
+      case (200, 300, 301, 400)
         fi = [i, j, k]
         if (mod(f, 2) == 1) fi(d) = fi(d) - 1
         nrm = grid%blk(b)%dir(d)%f(fi(1), fi(2), fi(3))%N

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""S: a field of one coordinate kept so by the second order of a cut-overlap mesh, walls at its sides.
+"""S: a field of one coordinate kept so by the second order of a cut-overlap mesh, walls or extrapolation faces at its
+sides.
 
 The pair common.cut_pair('flat', 1): G = [0, 1] x [0.14, 1] x [0, 1] (12 x 10 x 12 cells) and the owner H = [0, 1] x
 [0, 0.47] x [0, 1] (12 x 7 x 12), the same node lines along x and z: H's face y = 0.47 (105) cuts G across its whole
@@ -14,6 +15,15 @@ common.write_cut_case writes them).
      least-squares stencils (the images of the cells across the walls, at edges and corners too) and of its wall
      faces (the same face state on both sides whether a normal velocity of round-off size mirrors the ghost or copies
      it) leaves at round-off. Measured 1.8e-16 and 1.1e-15 at most.
+  S2 S1 on the 2-D pair common.cut_pair('flat', 1, thin=True) whose faces across x are extrapolation faces (400) of
+     both blocks: the band meets them along its sides, where its cut cells' and groups' states at a face lie off their
+     cell's average. Kept to round-off only if a 400 ghost of the band stands at its cell's image across the face (it
+     copies the cell, a cut cell's open part too) and both sides of such a face take the band's state there, as a
+     copied ghost gives ICE's MUSCL. Measured 2.0e-16 and 1.1e-15 at most; RED with the ghost at its own whole-cell
+     centroid (MK row spreads 1.3e-3 and 1.5e-3, IG and AG |u| up to 6.5e-3) and with the cell's average on the
+     ghost's side of the face (IG and AG |u| up to 5.4e-6, spreads up to 1.6e-5; MK passes). 2-D because in 3-D the
+     band is one-sided across an edge of two 400 faces (only mirror faces give the cell across an edge), which breaks
+     the symmetry at the corner columns.
 
 ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass."""
 import math
@@ -41,10 +51,20 @@ def run(d):
 
 
 def s1(rep):
-    pair = cut_pair('flat', 1)
+    symmetry(rep, 'S1', cut_pair('flat', 1))
+
+
+def s2(rep):
+    pair = cut_pair('flat', 1, thin=True)
+    for b in (1, 2):
+        pair['codes'][b][1] = pair['codes'][b][2] = 400
+    symmetry(rep, 'S2', pair)
+
+
+def symmetry(rep, tag, pair):
     for lim in ('minmod', 'vanleer'):
         for closure in ('MK', 'IG', 'AG'):
-            d = WORK / ('s1-%s-%s' % (lim, closure))
+            d = WORK / ('%s-%s-%s' % (tag.lower(), lim, closure))
             write_cut_case(d, pair, state, 40, 1e9, scheme='RK2', cfl=0.4, closure=closure,
                            comment='ICE test/verification/S-cut-symmetry/run.py',
                            ini={'ICE-Numerics': {'space-reconstruction': 'MUSCL', 'flux-limiter': lim}})
@@ -66,15 +86,16 @@ def s1(rep):
                         vals = [var[iv][q] for q in qs]
                         if max(vals) - min(vals) > spread:
                             spread, spread_at = max(vals) - min(vals), (b, j, iv)
-            rep.check(uw <= BOUND and spread <= BOUND, 'S1 %s, %s, 40 steps: |u|, |w| at most %.2e (at %s), the '
+            rep.check(uw <= BOUND and spread <= BOUND, '%s %s, %s, 40 steps: |u|, |w| at most %.2e (at %s), the '
                       'spread across a row of rho, v and the pressures at most %.2e (block, row, variable %s) (bound '
-                      '%.0e)' % (closure, lim, uw, uw_at, spread, spread_at, BOUND))
+                      '%.0e)' % (tag, closure, lim, uw, uw_at, spread, spread_at, BOUND))
 
 
 def main():
     rep = Report('S-cut-symmetry')
     WORK.mkdir(parents=True, exist_ok=True)
     s1(rep)
+    s2(rep)
     rep.close(WORK)
 
 
