@@ -53,7 +53,7 @@ flowchart TD
   ([Numerics](numerics.md#riemann-solver)).
 - A coupled IG or AG run with `RK2` wants `tau-factor = 0.5` ([Time Step](../advanced/time-step.md)).
 
-The equations of each closure are in [Governing Equations](../../theory/physics/governing-equations/closures.md), and
+The equations of each closure are in [Closures](../../theory/physics/governing-equations/closures.md), and
 the crossing-jets test in [Crossing Jets](../../vv/crossing-jets.md).
 
 ## The material of each family

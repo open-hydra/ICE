@@ -1,7 +1,7 @@
 # Evaporation
 
 A drop that evaporates loses mass to the gas as vapour, and its surface cools by the latent heat. The symbols are those
-of [Drag & Heat Transfer](../exchange/index.md#notation).
+of [Exchange with the Gas](../exchange/index.md#notation).
 
 !!! info "Switching it on"
     `evaporation = <model>` in `[ICE-Physics]`, its constants in `[ICE-Phase]` and `[ICE-Evaporation]`: see

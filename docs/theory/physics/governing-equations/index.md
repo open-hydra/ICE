@@ -35,7 +35,7 @@ $\mathbf{S}$ collects, for every closure,
 The latent heat of fusion of a solidifying material has no term of its own: it is inside the energy, and it reaches
 the gas through the convective exchange.
 
-The expressions are in the physics pages ([Drag & Heat Transfer](../exchange/index.md), [Evaporation](../evaporation/index.md), [Combustion](../combustion/index.md)). All of them vanish when no gas
+The expressions are in the physics pages ([Exchange with the Gas](../exchange/index.md), [Evaporation](../evaporation/index.md), [Combustion](../combustion/index.md)). All of them vanish when no gas
 field is present, which is the 0-way coupled mode.
 
 ## Several families
