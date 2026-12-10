@@ -31,8 +31,11 @@ naming the file, the line or the record and the cell, on anything that does not 
   least-squares gradient over the cells around them (at an edge or a corner of symmetry or wall faces, the mirror
   images of the cells across them), limited so that no value there leaves the range of those cells
   and no density goes below 0; at first order where the cell or one of those cells is empty (a density at or below
-  10⁻⁶ kg/m³). H's cell takes its state at a piece from its own MUSCL slopes. Every other face keeps ICE's MUSCL.
-  The set-up prints `Cut-overlap, second order:` with the band's size.
+  10⁻⁶ kg/m³). H's cell takes its state at a piece from its own MUSCL slopes. A state at a face or a piece that is
+  unphysical (a negative density or pressure) has its slopes halved until it is not, as at any face
+  ([Boundary Faces](../../theory/numerics/boundaries.md)); no other bound applies there: a bound on H's density
+  gradient at its pieces and a rule that gives an empty side no velocity were measured and not taken. Every other face
+  keeps ICE's MUSCL. The set-up prints `Cut-overlap, second order:` with the band's size.
 - The ghost cells of a `105` face are a weighted blend of G's donors, those of a `106` face of H's; a retired cell
   is filled from H in the same way, and takes no step of its own. The ghost cells that read a retired cell are filled
   again once it is.
@@ -53,3 +56,9 @@ whose cell is retired on either side or on both, stops ICE at setup. So does a `
 nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106` records.
 Chained pairs are not read either: a donor of a `106` record or of a retired cell that is a ghost cell of a cut or
 retired cell (its block the cut block of another pair) stops ICE at setup, as ATLAS refuses that layout.
+
+At second order, the band's least squares takes the cell across an edge or a corner of the block only between mirror
+faces (`200`, `300`, `301`). Where a connection or periodic face (`101`, `201`), or a face of any other kind, meets
+another face, it leaves that cell out and is one-sided there: through a connection the cell is two hops away (across
+the face, then one cell along the other block), which this version does not take. On a connection or periodic face of
+a band cell, the ghost's side of the flux takes the ghost cell's value.

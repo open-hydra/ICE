@@ -65,7 +65,7 @@ which carry it across the cut; its two blocks allow two thread groups at most: 2
 1 + 2). Measured RED, 3 runs of 3 at 2 threads (124 to 679 cells differ), on a scratch build whose cut
 cells gather their pieces' fluxes with an !$OMP ATOMIC scatter in the order the pieces fall to the threads.
 ICE_EQ_LIMITER=<limiter> runs the cut case with MUSCL and that flux limiter (the band's least squares, the owner's
-gradients at the pieces, the vacuum rule).
+gradients at the pieces).
 ICE_EQ_THREADS and ICE_EQ_GROUPS (groups x threads) narrow the thread counts of the two legs, as on a host with fewer
 cores free.
 
