@@ -25,9 +25,9 @@ change an input or a build.
   that a source fills too. The solution ends with `cut_class`, which a restart ignores. `ICE_Mod_Exchange` gains
   `cut_class`, `holder_of`, `cell_volume` and `fold_groups`: a group's exchange is read at its holder per unit volume
   of the group, and a birth, absorption or removal at a retired cell or at a group's other cell stops ICE.
-  `space-reconstruction = MUSCL` on such a mesh stops the setup; so do `irs = true` (implicit residual smoothing),
-  which a reading of `input.ini` during the run that sets it stops at the next step, a connection or periodic record
-  (`101`, `201`) whose cell is retired on either side or on both, or whose face the cut file lists (the cut region of
+  `irs = true` (implicit residual smoothing) on such a mesh stops the setup, and a reading of `input.ini` during the
+  run that sets it stops ICE at the next step; so do a connection or periodic record (`101`, `201`) whose cell is
+  retired on either side or on both, or whose face the cut file lists (the cut region of
   a cut block may not reach a connection or periodic face of that block in this version), a `106` record on a cell
   neither cut nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106`
   records. The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and AG
@@ -36,16 +36,18 @@ change an input or a build.
   coupled paths: sources, step bounds, a steady burn-out that takes a group as one cell, generated mass and births),
   the legs `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs`
   leg of `IniError`.
-- Such a mesh is solved at second order too (`space-reconstruction = MUSCL`, which no longer stops the setup): next to
-  the cut, the cells of the cut block take their state at a face or a piece from a weighted least-squares gradient of
-  their group or cell (at an edge or a corner of mirror faces over the images of the cells across them too), limited
-  by Barth and Jespersen at the centroids of their open faces and pieces, the density kept in [0, 2 rho]; at a wall or
-  inlet face whose ghost copies the cell, and at an extrapolation face, both sides of the face take that state; the
-  owner's cell takes its state at a piece from its own MUSCL slopes through its metric. The positions are the cut
-  file's and the 24-tetrahedron centroid of every other cell (`cell_centroid24`, `ICE_Mod_Metrics`, which also makes
-  `compute_metrics` public). The unit test `CentroidUnit`, the verification case `CutSymmetry`, the legs
-  `Equiv3DCutThreadsMUSCL`, `Equiv3DCutGroupsMUSCL` and `cut-box-muscl` of `RestartExact`, and accept rows of
-  `Refusals` that solve the stored pairs with MUSCL.
+- Such a mesh is solved at second order too (`space-reconstruction = MUSCL`): next to the cut, the cells of the cut
+  block take their state at a face or a piece from a weighted least-squares gradient of their group or cell (at an
+  edge or a corner of mirror faces over the images of the cells across them too), limited by Barth and Jespersen at
+  the centroids of their open faces and pieces, the density kept in [0, 2 rho]; at a wall or inlet face whose ghost
+  copies the cell, and at an extrapolation face, both sides of the face take that state; the owner's cell takes its
+  state at a piece from its own MUSCL slopes through its metric. A state there that the closure refuses (a negative
+  density or pressure) has its slopes halved until it is accepted, as at any face; no other bound applies (a bound on
+  the owner's density gradient at its pieces and a rule that gives an empty side no velocity were measured and not
+  taken). The positions are the cut file's and the 24-tetrahedron centroid of every other cell (`cell_centroid24`,
+  `ICE_Mod_Metrics`, which also makes `compute_metrics` public). The unit test `CentroidUnit`, the verification case
+  `CutSymmetry`, the legs `Equiv3DCutThreadsMUSCL`, `Equiv3DCutGroupsMUSCL` and `cut-box-muscl` of `RestartExact`,
+  and accept rows of `Refusals` that solve the stored pairs with MUSCL.
 
 ## [2.0.2] - 2026-12-09
 
