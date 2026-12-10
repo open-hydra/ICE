@@ -60,5 +60,8 @@ retired cell (its block the cut block of another pair) stops ICE at setup, as AT
 At second order, the band's least squares takes the cell across an edge or a corner of the block only between mirror
 faces (`200`, `300`, `301`). Where a connection or periodic face (`101`, `201`), or a face of any other kind, meets
 another face, it leaves that cell out and is one-sided there: through a connection the cell is two hops away (across
-the face, then one cell along the other block), which this version does not take. On a connection or periodic face of
-a band cell, the ghost's side of the flux takes the ghost cell's value.
+the face, then one cell along the other block), which this version does not take. The one-sided stencils cost
+accuracy along such edges: on a pair whose cut spans the section between extrapolation faces (`400`), a field of the
+coordinate normal to the cut departs from that symmetry, from the edge columns inward, by up to 10⁻⁵ with MK and
+2·10⁻³ (IG) or 6·10⁻³ (AG) after 40 steps; between walls (`300`) it keeps it to round-off. On a connection or periodic
+face of a band cell, the ghost's side of the flux takes the ghost cell's value.
