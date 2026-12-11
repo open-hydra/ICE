@@ -18,6 +18,18 @@ the length of an injecting ghost as zero, so the first cell's slope toward the i
 face, and the scheme stays second order at the inlet. Where the particles leave through an inlet face, or its mass
 flux is zero, the ghost is a copy or a mirror of the cell and keeps its length.
 
+**Cut-overlap** (`105`, `106`). An owner block H that lies over part of a block G and cuts it
+([Connections & Chimera](../../user/boundaries/connections.md#cut-overlap)) meets G through its pieces, the parts of its
+`105` faces inside G's cut cells: one flux per piece, between H's cell and the cut cell, which one block loses and the
+other gains, so mass and momentum are conserved across the cut. A cut cell is solved on its open part, through its open
+faces and its pieces; one open less than half steps with a face neighbour as one group. G's cells inside H are retired:
+filled from H's cells, they take no step and no exchange. The ghost cells of a `105` face are a weighted blend of G's
+cells, those of a `106` face of H's. At second order the cells of G next to the cut take their state at a face or a
+piece from a weighted least-squares gradient over the cells around them, limited so that no value there leaves the range
+of those cells; a ghost cell it reads stands where its state belongs: one that mirrors or copies its cell at the image
+of the cell's position across the face, an injected state on the face, as for the reconstructions above. H's cell takes
+its state at a piece from its own MUSCL slopes.
+
 **Unphysical states.** A reconstructed state that is unphysical has its slopes halved until it is not. If it is still
 unphysical at first order (a ghost that nothing filled, a NaN in the stencil), ICE prints the stencil and stops with a
 non-zero status.
