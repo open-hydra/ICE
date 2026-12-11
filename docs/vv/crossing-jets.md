@@ -25,7 +25,7 @@ the test:
 | Upper inlet (face 1) | $y \in [0.2, 0.3]$ (MK: $[0.21, 0.31]$), direction $-45°$ |
 | Inlet condition | ATLAS `402`: mass flux $g = 0.7071$ kg/(m² s), speed $10$ m/s, $T_p = 300$ K, $r_p = 1$ µm |
 | Inlet density | $\rho = g / \lvert \mathbf{u}\cdot\mathbf{n} \rvert = 0.1$ kg/m³ |
-| Rest of face 1 | Symmetry (`300`) |
+| Rest of face 1 | Dispersed-phase wall (`301`): a drop moving out through it leaves |
 | Faces 2–4 | Extrapolation (`400`) |
 | Coupling | 0-way (no gas) |
 | Time | Local time stepping, 5000 iterations, CFL 0.8, `dt-max` $10^{-4}$ s (the default) |

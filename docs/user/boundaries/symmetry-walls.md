@@ -4,12 +4,31 @@
 
 The ghost copies the interior cell with its velocity mirrored about the face (for AG,
 the dispersion tensor too, $\mathsf{P}' = H\mathsf{P}H$ with
-$H = I - 2\hat{\mathbf n}\hat{\mathbf n}^T$). A cloud that reaches the face is
-reflected.
+$H = I - 2\hat{\mathbf n}\hat{\mathbf n}^T$). A cloud that reaches a symmetry face
+(`300`) is reflected: no drop crosses it, as the cloud on the other side of the plane would
+send as many back.
 
-A cloud moving **out** through the face is let go instead: the ghost is not mirrored,
-and the face acts as an outflow. The exception is face 3, the axis of an axisymmetric
-case, which always mirrors.
+A dispersed-phase wall (`301`) lets a cloud moving **out** through it go instead: the
+ghost is not mirrored, and the face acts as an outflow, the drops that reach the wall
+leaving the domain. A cloud moving away from it is mirrored, so a `301` face never lets
+drops in. On face 3 a `301` always mirrors.
+
+Which code a face takes:
+
+| Face | Code |
+|---|---|
+| A plane of symmetry of the flow, or a side of a closed box: the dispersed mass is conserved | `300` |
+| A wall the drops hit and deposit on | `301` |
+| An outer or far-field face meant as an outflow for the drops | `301` |
+
+An extrapolation face (`400`) also lets the drops leave, but its ghost copies the interior
+cell whatever the direction: a cloud moving away from it draws drops in through it
+([Extrapolation](inlets-extrapolation.md#extrapolation-400)).
+
+**Limit.** A pressureless (MK) cloud that reaches a `300` face piles up against it: no
+mass crosses the face, and the drops collect in the row of cells next to it, still moving
+toward it, as MK has no pressure to turn them back. An IG or AG cloud is turned back by
+its pressure, as a reflected shock.
 
 ## Axisymmetry (`200`)
 

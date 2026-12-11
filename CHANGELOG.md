@@ -6,6 +6,14 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking.** A symmetry face (`300`) mirrors the dispersed phase always, as `200` and face 3 already did: drops
+  moving out through it no longer leave the domain, and a cloud that drifts onto it stays in. A dispersed-phase wall
+  (`301`) still lets the drops that move out through it go, and mirrors on face 3. A `300` face meant as an outflow
+  for the drops, such as an outer or far-field face, must now be `301`; the Doisneau cases are, on face 1. See
+  [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md). The fast test `SymmetryOutflow`.
+
 ## [2.0.2] - 2026-12-09
 
 ### Changed

@@ -60,9 +60,10 @@ contains
   !      102      chimera
   !      200      wedge side face        ghosts mirrored; boundary flux for IG/AG (the hoop
   !                                      pressure), none for MK
-  !      300      symmetry
-  !      301      dispersed-phase wall   treated as 300: the symmetry ghost already absorbs
-  !                                      particles moving toward the face and mirrors receding ones
+  !      300      symmetry               ghosts mirrored
+  !      301      dispersed-phase wall   ghosts copied where the particles move toward the face
+  !                                      (they leave the domain), mirrored where they recede and
+  !                                      on face 3
   !      400      extrapolation
   !      401-403  inlet (see Read payload below)
   !      411, 413 inlet: a 401, a 403 whose field 2 is the acceleration length delta [m] instead of kV

@@ -254,6 +254,10 @@ ice_add_fast_script(Inflow400 fast/inflow-400 "fast;implementation;bc")
 # exactly zero, and a wedge whose side faces do not carry 200 is refused.
 ice_add_fast_script(MirrorModes fast/mirror-modes "fast;implementation;bc;1D;2D")
 
+# Drops moving onto a symmetry face (300) stay in the domain, onto a dispersed-phase wall (301) leave it, with
+# the face-3 exception of 301: the slab of NoExchange/MK with faces 3-4 = 300 or 301 and the drops moving up or down
+ice_add_fast_script(SymmetryOutflow fast/symmetry-outflow "fast;implementation;bc;2D")
+
 # A restart goes on from the time of its solution: a steady one from its iteration count (minus
 # the solution time), Tecplot ASCII and vtk raw, a time-accurate one from the TIME of a vtk solution
 ice_add_fast_script(RestartTime fast/restart "fast;implementation")

@@ -134,8 +134,8 @@ contains
 
 
         case (200, 300, 301) !> symmetry (300), the dispersed-phase wall ATLAS tags 301 and the wedge side
-                             !>  face (200): a 300/301 face extrapolates particles moving towards it and
-                             !>  mirrors the others; 200 and face 3, usually the axis, always mirror
+                             !>  face (200): 200 and 300 always mirror; a 301 face extrapolates particles
+                             !>  moving towards it and mirrors the others, and on face 3 always mirrors
           if (fm <= 2) then
             ic = im - mod(fm,2)
             normal = grid%blk(bm)%dir(1)%f(ic,jm,km)%N
@@ -417,10 +417,10 @@ contains
 
 
   !> The rule of the ghosts of a symmetry, wall or inlet record, from the normal velocity veln of its cell:
-  !> the wedge side face (200) mirrors; a 300/301 face mirrors unless the particles move out through it, and
-  !> face 3, usually the axis, always mirrors; an inlet copies the cell when they move out through it, mirrors
-  !> it with a zero mass flux and injects otherwise. Both ghost layers take their rule from here, and nothing
-  !> writes the cell between the two fills, so the two layers always follow the same rule.
+  !> the wedge side face (200) and a symmetry face (300) mirror; a dispersed-phase wall (301) mirrors unless the
+  !> particles move out through it, and on face 3 always mirrors; an inlet copies the cell when they move out
+  !> through it, mirrors it with a zero mass flux and injects otherwise. Both ghost layers take their rule from
+  !> here, and nothing writes the cell between the two fills, so the two layers always follow the same rule.
   pure integer function ghost_rule(bc, veln)
     implicit none
     type(ICE_bc_type), intent(in) :: bc
@@ -428,9 +428,9 @@ contains
 
     ghost_rule = GHOST_COPY
     select case (bc%type)
-      case (200)
+      case (200, 300)
         ghost_rule = GHOST_MIRROR
-      case (300, 301)
+      case (301)
         if (veln*real(1-2*mod(bc%f,2))<=0._R8 .or. bc%f==3) ghost_rule = GHOST_MIRROR
       case (401:403)
         if (.not. (veln*real(1-2*mod(bc%f,2))>0._R8)) then
