@@ -305,7 +305,9 @@ contains
   !> difference. Each rate is the drops' own (the fastest family's) plus the gas's (the sum over the families), which
   !> grows with the load of drops: for one family and Stokes drag, tau/(1 + rho_p/rho_g). Heat takes the heat law's
   !> Nusselt number and the radiation. Smallest over the cells of this rank; huge with tau_factor = 0, which bounds no
-  !> step by the relaxation. Outside parallel regions.
+  !> step by the relaxation. On a mesh with cut-overlap boundaries the cells that exchange nothing of their own are left
+  !> out, as compute_source leaves them out (source_apart): a retired cell, and the other member of a group, which
+  !> takes its holder's exchange. Outside parallel regions.
   real(R8) function gas_relaxation_step(grid, tau_factor) result(dt)
     use ICE_Global_m
     use ICE_Parameters_m,     only: pi, sigma_SB
@@ -337,6 +339,10 @@ contains
         do k = 1, d(3)
         do j = 1, d(2)
         do i = 1, d(1)
+          if (allocated(grid%blk(b)%cut_cls)) then
+            if (grid%blk(b)%cut_cls(i,j,k) == 2) cycle
+            if (any(grid%blk(b)%cut_hold(:,i,j,k) /= [i, j, k])) cycle
+          end if
           rp_ = c%prim(1,i,j,k)
           n   = c%prim(nb_,i,j,k)
           if (.not. (rp_ > rho_empty .and. n > 0._R8)) cycle
