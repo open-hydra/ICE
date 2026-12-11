@@ -14,7 +14,7 @@ and a failure means that a model or a scheme is wrong.
 - Each case states its tolerance and why it was chosen. Where the pages list *what fails it*,
   that is the error a broken model would make, which is how the tolerance was set.
 
-The problems are of two kinds:
+The problems are of three kinds:
 
 - **A uniform cloud** (A, B, D to F, J, K, M, N, P): nothing varies in space, so the exact answer
   is the same in every cell and the mesh only exercises the flux loops. These cases measure
@@ -22,6 +22,8 @@ The problems are of two kinds:
 - **A cloud carried by a flow** (C, G to I, O, Q): a localized cloud crosses a frozen gas field,
   or a stream reaches a steady state, so the answer varies from cell to cell and the mesh
   resolution is part of what is measured.
+- **A cut-overlap mesh** (R, S): an owner block cuts another; a uniform or a moving cloud across
+  the cut, and a field the second order must keep as it is.
 
 L runs two or three families side by side, each on its own material, some at rest and some
 fed by an inlet.
@@ -49,6 +51,8 @@ Sorted by letter; each page groups its cases by what they check.
 | O | `SolidAdvection` | The nucleation front and the plateau in a steady stream | [Solidification](solidification.md#o-a-steady-stream) |
 | P | `DirectCombustion` | Drops burning on the $d^2$ law down to their residue, ignition | [Combustion](combustion.md#p-a-closed-cell) |
 | Q | `WaterColumn` | Water drops in a column of air: the wet-bulb drop, a spray with slip, freezing, evaporation then freezing, two materials | [Water in a Column](water-column.md) |
+| R | `CutOverlap` | The first order across a cut: free stream, conservation across the pieces, positivity, a steady inflow, drag, two families | [Cut-overlap](cut-overlap.md#r-a-cloud-on-a-cut-overlap-pair) |
+| S | `CutSymmetry` | The second order next to a cut: a field of one coordinate kept so between walls, extrapolation faces and inlets | [Cut-overlap](cut-overlap.md#s-a-field-of-one-coordinate) |
 
 The letters are the directory names under `test/verification/`, given in the order the cases
 were written.
@@ -60,7 +64,7 @@ ctest --test-dir build -L verification --output-on-failure   # these and the oth
 ctest --test-dir build -R DropHeating -V                     # one case, with live output
 ```
 
-- A, B, C, J, K, L, M, N, O and P also carry the `fast` label, so the pre-push hook runs them.
+- A, B, C, J, K, L, M, N, O, P, R and S also carry the `fast` label, so the pre-push hook runs them.
 - The rest are in the default tier only: D, E and F because each correlation is a separate
   run of the solver, and G, H and I because each refinement level is. I, in two dimensions, is
   the longest.
