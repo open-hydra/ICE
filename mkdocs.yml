@@ -200,6 +200,7 @@ nav:
       - Water in a Column: vv/verification/water-column.md
       - Material Properties: vv/verification/materials.md
       - Transport: vv/verification/transport.md
+      - Cut-overlap: vv/verification/cut-overlap.md
     - Closures and Waves:
       - Crossing Jets: vv/crossing-jets.md
       - Berthon Riemann Problems: vv/berthon.md
