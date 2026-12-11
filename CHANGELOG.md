@@ -39,12 +39,13 @@ change an input or a build.
 - Such a mesh is solved at second order too (`space-reconstruction = MUSCL`): next to the cut, the cells of the cut
   block take their state at a face or a piece from a weighted least-squares gradient of their group or cell (at an
   edge or a corner of mirror faces over the images of the cells across them too), limited by Barth and Jespersen at
-  the centroids of their open faces and pieces, the density kept in [0, 2 rho]; at a wall or inlet face whose ghost
-  copies the cell, and at an extrapolation face, both sides of the face take that state; the owner's cell takes its
-  state at a piece from its own MUSCL slopes through its metric. A state there that the closure refuses (a negative
-  density or pressure) has its slopes halved until it is accepted, as at any face; no other bound applies (a bound on
-  the owner's density gradient at its pieces and a rule that gives an empty side no velocity were measured and not
-  taken). The positions are the cut file's and the 24-tetrahedron centroid of every other cell (`cell_centroid24`,
+  the centroids of their open faces and pieces, the density kept in [0, 2 rho]; the ghost of a mirror or extrapolation
+  face, or of an inlet of no mass flux, at its cell's image across the face, that of any other inlet on the face; at a
+  wall or inlet face whose ghost copies the cell, and at an extrapolation face, both sides of the face take that state;
+  the owner's cell takes its state at a piece from its own MUSCL slopes through its metric. A state there that the
+  closure refuses (a negative density or pressure) has its slopes halved until it is accepted, as at any face; no other
+  bound applies (a bound on the owner's density gradient at its pieces and a rule that gives an empty side no velocity
+  were measured and not taken). The positions are the cut file's and the 24-tetrahedron centroid of every other cell (`cell_centroid24`,
   `ICE_Mod_Metrics`, which also makes `compute_metrics` public). The unit test `CentroidUnit`, the verification case
   `CutSymmetry`, the legs `Equiv3DCutThreadsMUSCL`, `Equiv3DCutGroupsMUSCL` and `cut-box-muscl` of `RestartExact`,
   and accept rows of `Refusals` that solve the stored pairs with MUSCL.

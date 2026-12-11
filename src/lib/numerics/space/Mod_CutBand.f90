@@ -8,9 +8,10 @@
 !> empty (rho <= rho_empty), as a side of ICE's MUSCL with an empty cell. The owner's cells that hold pieces take the
 !> state at a piece from their limited index slopes (ICE's MUSCL slope of each direction, zero where one of its three
 !> cells is empty) through the cell metric. Positions: the cut file's for its cells, the 24-tetrahedron centroid
-!> (cell_centroid24) for every other cell; a mirror or an extrapolation (400) ghost at the image of its cell's position
-!> across the face (an edge or corner image across each mirror face in turn), a connection or periodic ghost at its
-!> source cell's position carried across the face, an inlet ghost on the face; any other ghost at its own centroid.
+!> (cell_centroid24) for every other cell; a mirror or an extrapolation (400) ghost, or the ghost of an inlet of no
+!> mass flux, at the image of its cell's position across the face (an edge or corner image across each mirror face in
+!> turn), a connection or periodic ghost at its source cell's position carried across the face, the ghost of any other
+!> inlet on the face; any other ghost at its own centroid.
 !> Set up once at second order (setup_cut_band); the gradients at each stage of a family (cut_band_stage), before any
 !> face reads them; the states at a point (band_state, owner_state).
 module ICE_Mod_CutBand
@@ -120,41 +121,49 @@ contains
   end function face_centre
 
 
-  !> The position of the ghost cell of record n (family 1's), when no other record gave it one: a mirror face (200, 300,
-  !> 301) or an extrapolation face (400) the image of its cell's position across the face's plane (a 400 ghost copies
-  !> its cell, a cut cell's open part too: at the ghost cell's own centroid it would stand off that part); a connection
-  !> or a periodic face (101, 201) its source cell's position carried from the source's face to this one; an inlet (401
-  !> to 403) the face's centre; any other its own 24-tetrahedron centroid
+  !> The position of the ghost cell of record n (family 1's; an inlet's from the records of every family), when no other
+  !> record gave it one: a mirror face (200, 300, 301), an extrapolation face (400) or an inlet (401 to 403) of no mass
+  !> flux in any family the image of its cell's position across the face's plane (these ghosts copy or mirror their
+  !> cell, a cut cell's open part too: at the ghost cell's own centroid or at the face's centre they would stand off
+  !> that part); any other inlet the face's centre, where its injected state stands (while drops leave through it, its
+  !> ghost copies the cell there); a connection or a periodic face (101, 201) its source cell's position carried from
+  !> the source's face to this one; any other its own 24-tetrahedron centroid
   subroutine ghost_position(grid, n)
-    use ICE_Global_m,         only: ndir, guide
+    use ICE_Global_m,         only: ndir, guide, ngroups
     use ICE_Advanced_Types_m, only: ICE_domain_type
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
     integer(I4),           intent(in)    :: n
     integer(I4) :: b, i, j, k, f, ig, jg, kg, d, fi(3)
     real(R8)    :: xf(3), xs(3), nrm(3)
+    logical     :: image
     b = grid%bc(n)%b ; i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k ; f = grid%bc(n)%f
     d = (f + 1)/2
     if (d > ndir) return
     ig = i - guide(f, 1) ; jg = j - guide(f, 2) ; kg = k - guide(f, 3)
     if (.not. ieee_is_nan(grid%blk(b)%cut_x(1, ig, jg, kg))) return
     xf = face_centre(grid, b, i, j, k, f)
+    image = .false.
     select case (grid%bc(n)%type)
       case (200, 300, 301, 400)
-        fi = [i, j, k]
-        if (mod(f, 2) == 1) fi(d) = fi(d) - 1
-        nrm = grid%blk(b)%dir(d)%f(fi(1), fi(2), fi(3))%N
-        xs  = grid%blk(b)%cut_x(:, i, j, k)
-        grid%blk(b)%cut_x(:, ig, jg, kg) = xs - 2._R8*dot_product(xs - xf, nrm)*nrm
+        image = .true.
+      case (401:403)
+        image = .not. any(grid%bc(n:n+ngroups-1)%massflux /= 0._R8)
+        if (.not. image) grid%blk(b)%cut_x(:, ig, jg, kg) = xf
       case (101, 201)
         grid%blk(b)%cut_x(:, ig, jg, kg) = grid%blk(grid%bc(n)%bs)%cut_x(:, grid%bc(n)%is, grid%bc(n)%js, &
                                            grid%bc(n)%ks) + xf - face_centre(grid, grid%bc(n)%bs, grid%bc(n)%is, &
                                            grid%bc(n)%js, grid%bc(n)%ks, grid%bc(n)%fs)
-      case (401:403)
-        grid%blk(b)%cut_x(:, ig, jg, kg) = xf
       case default
         grid%blk(b)%cut_x(:, ig, jg, kg) = x24(grid, b, ig, jg, kg)
     end select
+    if (image) then
+      fi = [i, j, k]
+      if (mod(f, 2) == 1) fi(d) = fi(d) - 1
+      nrm = grid%blk(b)%dir(d)%f(fi(1), fi(2), fi(3))%N
+      xs  = grid%blk(b)%cut_x(:, i, j, k)
+      grid%blk(b)%cut_x(:, ig, jg, kg) = xs - 2._R8*dot_product(xs - xf, nrm)*nrm
+    endif
   end subroutine ghost_position
 
 

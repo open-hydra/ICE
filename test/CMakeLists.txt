@@ -149,8 +149,9 @@ ice_add_verification(LinearStrain      H-linear-strain     "verification;sources
 ice_add_verification(VortexCloud       I-vortex-cloud      "verification;sources;transport;2D")
 
 # A field of one coordinate at second order on a cut-overlap pair whose cut spans the section between walls, and on its
-# 2-D form between extrapolation faces: kept so (no velocity across it, every row alike) to round-off with the MK, IG
-# and AG closures and two limiters
+# 2-D form between extrapolation faces, between inlets of no mass flux (they mirror the cell) and with a stream that
+# leaves by such an inlet (it copies the cell): kept so (no velocity across it, every row alike) to round-off with the
+# MK, IG and AG closures and two limiters
 ice_add_verification(CutSymmetry       S-cut-symmetry      "fast;verification;transport;cut;3D")
 
 # A cloud on cut-overlap pairs (105, 106) at first order: a free stream kept on the 3-D pair and on a wedge pair and
