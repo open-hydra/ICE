@@ -24,7 +24,9 @@ change an input or a build.
   and state per group, the step of a cut cell on its open geometry (its open faces and its pieces), an empty one's
   that a source fills too. The solution ends with `cut_class`, which a restart ignores. `ICE_Mod_Exchange` gains
   `cut_class`, `holder_of`, `cell_volume` and `fold_groups`: a group's exchange is read at its holder per unit volume
-  of the group, and a birth, absorption or removal at a retired cell or at a group's other cell stops ICE.
+  of the group, and a birth, absorption or removal at a retired cell or at a group's other cell stops ICE. The step a
+  coupler asks for (`next_step`) is bounded by the relaxation of the cells that exchange (`tau-factor`): the retired
+  cells and a group's other cell, which take no exchange of their own, are left out (the unit test `StepUnit`).
   `irs = true` (implicit residual smoothing) on such a mesh stops the setup, and a reading of `input.ini` during the
   run that sets it stops ICE at the next step; so do a connection or periodic record (`101`, `201`) whose cell is
   retired on either side or on both, or whose face the cut file lists (the cut region of

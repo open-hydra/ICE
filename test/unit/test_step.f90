@@ -11,6 +11,11 @@
 !>      of rho_p/(rho_g tau); the temperatures', h n/(rho_p c_p) of the faster plus the sum of h n/(rho_g c_v), with
 !>      h = 2 pi d k + 4 pi d^2 eps sigma T^3. Drag alone, heat alone, both (the smaller step); proportional to
 !>      tau_factor; huge with tau_factor = 0, without drag and heat, and where a cell holds no drops
+!>   T7 gas_relaxation_step on a mesh with cut-overlap boundaries: a group (holder and member) and a retired cell,
+!>      each of the two with a step at least 100 times shorter than the holder's, by the size of its drops (the
+!>      retired cell's stale state) or by its gas (the member's, 1e-3 of the holder's): the holder's step, as
+!>      compute_source takes the holder's exchange for the group and none for a retired cell; the same cells without
+!>      the cut: the shortest step of the three
 !> Prints every assertion and exits non-zero if any failed.
 program test_step
   use, intrinsic :: iso_fortran_env, only: R8 => real64
@@ -106,6 +111,7 @@ program test_step
   call check(index(why, 'steady run') > 0 .and. grid%dt_given == 0._R8, 'T5 give_step: a steady run refuses it')
 
   call relaxation()
+  call cut_cells()
 
   if (nfail > 0) error stop 1
   write(*,'(A)') ' test_step: all passed'
@@ -176,6 +182,66 @@ contains
     g%blk(1)%cond_phase(2)%prim(:,1,1,1) = 0._R8
     call check(gas_relaxation_step(g, 1._R8) == huge(dt), 'T6 no limit without drops')
   end subroutine relaxation
+
+
+  !> T7: cell 1 holds the group of cells 1 and 2 (1 kg/m^3 of 10 um drops in 1 kg/m^3 of gas); cell 2, its member,
+  !> holds the same drops in 1e-3 kg/m^3 of gas; cell 3, retired, 1 kg/m^3 of 0.5 um drops. Drag Stokes, no heat.
+  subroutine cut_cells()
+    real(R8), parameter :: PI = acos(-1._R8), RHO = 1000._R8, D = 1.e-5_R8, RP = 1._R8, RG = 1._R8, MU = 5.e-5_R8
+    type(ICE_domain_type) :: g
+    real(R8) :: tau, dtV, dt2, dt3, dt, gas(3), dia(3)
+    integer  :: i
+    character(len=160) :: msg
+
+    ! one family, on T6's arrays of two (a second reallocation of them stops ifx 2023.1 -O2 with an internal error)
+    ngroups = 1
+    ncond = 6; nbase = 6; mat_of = 1; solid_of = .false.
+    obj_condensed(1)%rho_al = RHO
+    obj_condensed(1)%cs_al  = 1000._R8
+    obj_condensed(1)%emiss  = 0._R8
+    call assign_drag('Stokes', obj_time_scheme%dragSelect)
+    call assign_heat('NoHeat', obj_time_scheme%heatSelect)
+    g%nb = 1
+    allocate(g%blk(1))
+    g%blk(1)%dim = [3, 1, 1]
+    allocate(g%blk(1)%gas_phase, g%blk(1)%cond_phase(1))
+    allocate(g%blk(1)%gas_phase%prim(5,3,1,1), g%blk(1)%gas_phase%R(3,1,1), g%blk(1)%gas_phase%gam(3,1,1), &
+             g%blk(1)%gas_phase%mu(3,1,1), g%blk(1)%gas_phase%k(3,1,1), g%blk(1)%gas_phase%x(1,3,1,1))
+    allocate(g%blk(1)%cond_phase(1)%prim(6,3,1,1))
+    gas = [RG, 1.e-3_R8*RG, RG]
+    dia = [D, D, 0.05_R8*D]
+    do i = 1, 3
+      g%blk(1)%gas_phase%prim(:,i,1,1) = [gas(i), 10._R8, 0._R8, 0._R8, 300._R8]
+      g%blk(1)%cond_phase(1)%prim(:,i,1,1) = [RP, 2._R8, 0._R8, 0._R8, 300._R8, RP/(RHO*PI/6._R8*dia(i)**3)]
+    enddo
+    g%blk(1)%gas_phase%R = 300._R8 ; g%blk(1)%gas_phase%gam = 1.4_R8
+    g%blk(1)%gas_phase%mu = MU     ; g%blk(1)%gas_phase%k = 0.03_R8
+    g%blk(1)%gas_phase%x = 0._R8
+    tau = RHO*D**2/(18._R8*MU)
+    dtV = 1._R8/(1._R8/tau + RP/(RG*tau))
+    dt2 = 1._R8/(1._R8/tau + RP/(1.e-3_R8*RG*tau))
+    dt3 = 1._R8/(400._R8/tau + 400._R8*RP/(RG*tau))
+    dt = gas_relaxation_step(g, 1._R8)
+    write(msg, '(A,ES9.2,A)') 'T7 without the cut: the shortest step of the three (', dt/dtV, ' of the holder''s)'
+    call check(near(dt, min(dt2, dt3)) .and. dt2 < 0.01_R8*dtV .and. dt3 < 0.01_R8*dtV, trim(msg))
+    allocate(g%blk(1)%cut_cls(3,1,1), g%blk(1)%cut_hold(3,3,1,1), g%blk(1)%cut_mate(3,3,1,1))
+    g%blk(1)%cut_cls = reshape([1, 1, 2], [3, 1, 1])
+    g%blk(1)%cut_hold(:,1,1,1) = [1, 1, 1] ; g%blk(1)%cut_mate(:,1,1,1) = [2, 1, 1]
+    g%blk(1)%cut_hold(:,2,1,1) = [1, 1, 1] ; g%blk(1)%cut_mate(:,2,1,1) = [1, 1, 1]
+    g%blk(1)%cut_hold(:,3,1,1) = 0         ; g%blk(1)%cut_mate(:,3,1,1) = 0
+    dt = gas_relaxation_step(g, 1._R8)
+    write(msg, '(A,ES9.2,A)') 'T7 a group and a retired cell: the holder''s step (', dt/dtV, ' of it)'
+    call check(near(dt, dtV), trim(msg))
+    g%blk(1)%cond_phase(1)%prim(:,2,1,1) = 0._R8
+    dt = gas_relaxation_step(g, 1._R8)
+    write(msg, '(A,ES9.2,A)') 'T7 a retired cell faster than the active ones: left out (', dt/dtV, ' of the holder''s)'
+    call check(near(dt, dtV), trim(msg))
+    g%blk(1)%cond_phase(1)%prim(:,2,1,1) = g%blk(1)%cond_phase(1)%prim(:,1,1,1)
+    g%blk(1)%cond_phase(1)%prim(:,3,1,1) = 0._R8
+    dt = gas_relaxation_step(g, 1._R8)
+    write(msg, '(A,ES9.2,A)') 'T7 a member in a lighter gas than its holder: left out (', dt/dtV, ' of the holder''s)'
+    call check(near(dt, dtV), trim(msg))
+  end subroutine cut_cells
 
 
   logical function near(a, b)
