@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""S: a field of one coordinate kept so by the second order of a cut-overlap mesh, walls or extrapolation faces at its
-sides.
+"""S: a field of one coordinate kept so by the second order of a cut-overlap mesh, walls, extrapolation faces or inlets
+at its sides.
 
 The pair common.cut_pair('flat', 1): G = [0, 1] x [0.14, 1] x [0, 1] (12 x 10 x 12 cells) and the owner H = [0, 1] x
 [0, 0.47] x [0, 1] (12 x 7 x 12), the same node lines along x and z: H's face y = 0.47 (105) cuts G across its whole
@@ -24,6 +24,18 @@ common.write_cut_case writes them).
      ghost's side of the face (IG and AG |u| up to 5.4e-6, spreads up to 1.6e-5; MK passes). 2-D because in 3-D the
      band is one-sided across an edge of two 400 faces (only mirror faces give the cell across an edge), which breaks
      the symmetry at the corner columns.
+  S3 S2 with the faces across x inlets (402) of zero mass flux, of both blocks: their ghosts mirror the cell, as a
+     wall's would (u = 0). G's records at rows 1 to 3 are on retired cells (inside H): the units of row 4 read those
+     ghosts as points across a face of the block. Kept to round-off only if an inlet ghost that mirrors or copies its
+     cell stands at its cell's image, as a 400 or a wall ghost does. Measured 2.0e-16 and 1.1e-15 at most; RED with
+     the ghost on the face's centre (MK row spreads 2.2e-3 and 2.8e-3, IG and AG |u| up to 1.3e-3, spreads up to
+     4.3e-3).
+  S4 S2 with a stream u = U4 = 0.5 m/s across: face 1 of both blocks 400, face 2 an inlet (402) of zero mass flux that
+     the drops leave by (its ghost copies the cell); |u - U4| in place of |u|. Measured 5.0e-16 and 1.3e-15 at most
+     (as with face 2 a 400 face); RED with the ghost on the face's centre (MK row spreads 1.5e-3 and 1.8e-3, IG and AG
+     |u - U4| up to 1.45e-3, spreads up to 2.8e-3). An inlet with a mass flux keeps its ghost on the face's centre,
+     where the state it injects stands, also while the drops leave through it and its ghost copies the cell: S4 with a
+     mass flux at face 2 spreads its rows by 1.5e-3 to 2.8e-3; not a leg.
 
 ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass."""
 import math
@@ -33,16 +45,23 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from common import Report, cut_pair, cut_pair_cells, write_cut_case, run_ice, read_solution, try_run  # noqa: E402
+from common import (Report, cut_pair, cut_pair_cells, write_cut_case, run_ice, read_solution, try_run,  # noqa: E402
+                    inlet_payload)
 
 WORK = HERE / 'work'
 BOUND = 1e-13
 PRESSURES = {'MK': [], 'IG': [4], 'AG': [4, 7, 9]}
+U4 = 0.5                       # the stream of S4 along x [m/s]
 
 
 def state(x):
     y = x[1]
     return 1.0 + 0.4 * math.sin(2.0 * math.pi * y) * math.cos(3.0 * y), 0.0, 0.4 * math.sin(math.pi * y), 0.0
+
+
+def stream(x):
+    rho, _, v, w = state(x)
+    return rho, U4, v, w
 
 
 def run(d):
@@ -61,11 +80,32 @@ def s2(rep):
     symmetry(rep, 'S2', pair)
 
 
-def symmetry(rep, tag, pair):
+def inlets(pair, faces):
+    """pair with faces of both blocks made inlets (402) of zero mass flux"""
+    pair['payload'] = {}
+    for b in (1, 2):
+        for f in faces:
+            pair['codes'][b][f] = 402
+            pair['payload'][(b, f)] = inlet_payload(0.0, 1.0, 300.0, 5e-5)
+    return pair
+
+
+def s3(rep):
+    symmetry(rep, 'S3', inlets(cut_pair('flat', 1, thin=True), (1, 2)))
+
+
+def s4(rep):
+    pair = inlets(cut_pair('flat', 1, thin=True), (2,))
+    for b in (1, 2):
+        pair['codes'][b][1] = 400
+    symmetry(rep, 'S4', pair, stream, U4)
+
+
+def symmetry(rep, tag, pair, st=state, u0=0.0):
     for lim in ('minmod', 'vanleer'):
         for closure in ('MK', 'IG', 'AG'):
             d = WORK / ('%s-%s-%s' % (tag.lower(), lim, closure))
-            write_cut_case(d, pair, state, 40, 1e9, scheme='RK2', cfl=0.4, closure=closure,
+            write_cut_case(d, pair, st, 40, 1e9, scheme='RK2', cfl=0.4, closure=closure,
                            comment='ICE test/verification/S-cut-symmetry/run.py',
                            ini={'ICE-Numerics': {'space-reconstruction': 'MUSCL', 'flux-limiter': lim}})
             if try_run(rep, run, d) is None:
@@ -77,7 +117,7 @@ def symmetry(rep, tag, pair):
                 for q, (c, _, _) in enumerate(cut_pair_cells(pair, b)):
                     if b == 'G' and c in pair['cells'] and pair['cells'][c][0] == 2:
                         continue
-                    t = max(abs(var[1][q]), abs(var[3][q]))
+                    t = max(abs(var[1][q] - u0), abs(var[3][q]))
                     if t > uw:
                         uw, uw_at = t, (b,) + c
                     rows.setdefault(c[1], []).append(q)
@@ -96,6 +136,8 @@ def main():
     WORK.mkdir(parents=True, exist_ok=True)
     s1(rep)
     s2(rep)
+    s3(rep)
+    s4(rep)
     rep.close(WORK)
 
 

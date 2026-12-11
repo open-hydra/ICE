@@ -683,7 +683,8 @@ def write_tec_nodes(path, names, blocks):
 
 def write_cut_pair(case_dir, pair, comment='a cut-overlap pair in closed form'):
     """INPUT/bc.txt and INPUT/cut.txt of a pair (cut_pair) in case_dir, in ATLAS's formats; returns the
-    lines of each, as written"""
+    lines of each, as written. An inlet record (401 to 403) takes the payload pair['payload'][(block, face)], a line
+    (inlet_payload) or a function of the cell (i, j, k) that returns one"""
     E = '%24.16E'
     bc = []
     for b, key in ((1, 'G'), (2, 'H')):
@@ -692,6 +693,9 @@ def write_cut_pair(case_dir, pair, comment='a cut-overlap pair in closed form'):
             code = pair['codes'][b][f]
             for c in _face_cells(f, n):
                 bc.append('%8d%8d%8d%8d%8d%8d' % ((b,) + c + (f, code)))
+                if code in (401, 402, 403):
+                    pl = pair['payload'][(b, f)]
+                    bc.append('   ' + (pl(c) if callable(pl) else pl))
                 if code == 201:
                     # periodic: the cell behind the opposite face of the same block, the face's indices kept
                     d = (f - 1) // 2
