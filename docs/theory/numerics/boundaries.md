@@ -21,7 +21,7 @@ block that computes it is the one on the low-index side when the face is the hig
 the other, otherwise the first in (block, face, k, j, i) order. With MPI, the other block's rank sends its cell's
 detector weight and gets the flux back, once per stage.
 
-**Mirror faces.** At a face whose ghosts are the cell mirrored (`300`, `200` off a wedge's side faces, `301` where
+**Mirror faces.**{ #mirror-faces } At a face whose ghosts are the cell mirrored (`300`, `200` off a wedge's side faces, `301` where
 the drops do not leave and on face 3, an inlet with no mass flux), the state on the ghost's side of the face is the
 mirror image of the state reconstructed on the cell's side, about the face's normal $\hat{\mathbf n}$: the velocity
 $\mathbf u - 2(\mathbf u\cdot\hat{\mathbf n})\hat{\mathbf n}$, the AG tensor $H\mathsf PH$, the scalars kept. The
