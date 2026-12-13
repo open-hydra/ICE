@@ -19,6 +19,15 @@ change an input or a build.
   (the axis, a plane or 3-D mesh) mirrors as before; the set-up names the rule of each face, and warns on a 3-D mesh.
   The unit test `WedgeGhostUnit`.
 
+### Fixed
+
+- IG and AG on an axisymmetric wedge lost mass through the side faces (`200` on faces 5 and 6) whenever the flow
+  moved off the axis: the MUSCL reconstruction across the turned ghosts, component by component in the frame of the
+  mesh, gave the two faces of a cell different fluxes, 1.3e-5 of the mass of a ring doubling its radius on a
+  1-degree wedge, 5.3e-5 on a 2-degree one. The flux of a side face is now the cell's own state turned into the face,
+  as in MOSE: no mass, energy or number crosses the side faces, exactly, and the pressure gives the hoop force. Wedge
+  cases at rest or along the axis move at round-off. The fast test `WedgeMass`.
+
 ## [2.0.2] - 2026-12-09
 
 ### Changed

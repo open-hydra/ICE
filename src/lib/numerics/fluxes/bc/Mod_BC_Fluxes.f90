@@ -1,7 +1,7 @@
 module ICE_Mod_BC_Fluxes
   use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64
   use ICE_Mod_MPI, only: is_local_block
-  use ICE_Lib_Ghost, only: compute_ghost, fill_second_ghost
+  use ICE_Lib_Ghost, only: compute_ghost, fill_second_ghost, wedge_side, turn_state
   use ICE_Mod_GhostExchange, only: exchange_conn_flux, exchange_conn_beta
   use ICE_Mod_ThreadGroups, only: n_tgroups, thread_group, split_range
   !$ use omp_lib, only: omp_get_thread_num
@@ -119,22 +119,27 @@ contains
       b = grid%bc(n)%b
       i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k
 
-      !> Nothing crosses a symmetry face of a pressureless cloud
-      if (grid%bc(n)%type == 200 .and. trim(obj_time_scheme%model(p)) == 'MK') cycle
+      if (wedge_side(grid%bc(n))) then
+        !> A side face of an axisymmetric wedge, every closure: the cell's own state on both sides (wedge_flux)
+        call wedge_flux(grid, p, n, flux(1:ncond(p)))
+      else
+        !> Nothing crosses a symmetry face of a pressureless cloud
+        if (grid%bc(n)%type == 200 .and. trim(obj_time_scheme%model(p)) == 'MK') cycle
 
-      select case (grid%bc(n)%type)
-        case (101, 201)
-          !> A connection face's flux is its owner record's, computed before the cells (compute_bound).
-          !>  Every conserved component is in the global frame, so what enters the owner's cell leaves the
-          !>  partner's whatever the orientation of the two blocks' indices
-          if (grid%bc(n)%owner) then
-            flux(1:ncond(p)) =  grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf)
-          else
-            flux(1:ncond(p)) = -grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf)
-          end if
-        case default
-          call record_flux(grid, p, n, flux(1:ncond(p)))
-      end select
+        select case (grid%bc(n)%type)
+          case (101, 201)
+            !> A connection face's flux is its owner record's, computed before the cells (compute_bound).
+            !>  Every conserved component is in the global frame, so what enters the owner's cell leaves the
+            !>  partner's whatever the orientation of the two blocks' indices
+            if (grid%bc(n)%owner) then
+              flux(1:ncond(p)) =  grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf)
+            else
+              flux(1:ncond(p)) = -grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf)
+            end if
+          case default
+            call record_flux(grid, p, n, flux(1:ncond(p)))
+        end select
+      end if
 
       grid%blk(b)%cond_phase(p)%residual(1:ncond(p),i,j,k) = &
         grid%blk(b)%cond_phase(p)%residual(1:ncond(p),i,j,k) + flux(1:ncond(p))
@@ -168,6 +173,50 @@ contains
     grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf) = flux(1:ncond(p))
 
   end subroutine owner_flux
+
+
+  !> The flux through side face 5 or 6 of an axisymmetric wedge (record n, wedge_side) into its cell, family p. The
+  !> neighbouring wedge is the cell turned about the x axis, so the face has the cell's own state on both sides, turned
+  !> into the face's frame, and no Riemann problem: its flux is the physical flux of that state, as MOSE takes it
+  !> (BC_Rotational_Periodic_Eul). With the cell's centre on the plane z = 0 and the faces the planes at -/+ delthe/2
+  !> (setup_freeze stops on any other wedge), it is G, the flux of the cell's state through the plane z = 0 (normal
+  !> e_z, normal velocity w), turned by -delthe/2 for face 5 and by +delthe/2 for face 6. The two faces' fluxes of the
+  !> mass, the energy, the number, the x momentum and every other component a turn about x leaves alone are the same
+  !> number, in through face 5 and out through face 6: they cancel, and both records leave them out, so no mass crosses
+  !> the side faces, exactly. The y and z momentum (with AG the tensor components the turn mixes, slots 6 to 10) do not
+  !> cancel: their difference is the hoop force of the pressure, 2 sin(delthe/2) P A along y, and with swirl the
+  !> centrifugal and Coriolis terms. A pressureless cloud without swirl has G = 0 (its flux is rho w times its state),
+  !> so no flux at all, as before. A reconstruction across the turned ghosts, component by component in the frame of
+  !> the mesh, made the two faces differ and lost mass at O(delthe^2) whenever the flow moved off the axis.
+  subroutine wedge_flux(grid, p, n, flux)
+    use ICE_Global_m
+    use ICE_Advanced_Types_m
+    use ICE_Config_Types_m, only: obj_condensed
+    use ICE_Lib_Model,      only: flux_make
+    use ICE_Mod_Metrics,    only: delthe
+    implicit none
+    type(ICE_domain_type), intent(in)  :: grid
+    integer(kind=I4),      intent(in)  :: p, n
+    real(kind=R8),         intent(out) :: flux(:)
+    integer(kind=I4) :: b, i, j, k, f, nc
+    real(kind=R8)    :: area, g(ncond_max)
+
+    b = grid%bc(n)%b ; i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k ; f = grid%bc(n)%f
+    nc = ncond(p)
+    if (f == 5) then
+      area = grid%blk(b)%dir(3)%f(i,j,k-1)%A
+    else
+      area = grid%blk(b)%dir(3)%f(i,j,k)%A
+    end if
+    g(1:nc) = flux_make(grid%blk(b)%cond_phase(p)%prim(1:nc,i,j,k), [0._R8, 0._R8, 1._R8], &
+                        obj_condensed(mat_of(p)))
+    call turn_state(g(1:nc), 0.5_R8*real(2*f-11, R8)*delthe, nbase(p))
+    !> Into the cell through face 5 (its normal, +k, points in), out of it through face 6
+    flux(1:nc) = 0._R8
+    flux(3:4) = real(11-2*f, R8)*area*g(3:4)
+    if (nbase(p) == 12) flux(6:10) = real(11-2*f, R8)*area*g(6:10)
+
+  end subroutine wedge_flux
 
 
   !> The flux through the face of boundary record n of family p into its cell, with the shock-
@@ -434,6 +483,8 @@ contains
         if (.not. flag(grid%bc(r)%i, grid%bc(r)%j, grid%bc(r)%k)) cycle
         do r = grid%bcells(p)%first(c), grid%bcells(p)%first(c+1) - 1
           m = grid%bcells(p)%rec(r)
+          !> Nothing leaves through a side face of an axisymmetric wedge (wedge_flux)
+          if (wedge_side(grid%bc(m))) cycle
           select case (grid%bc(m)%type)
             case (101, 201, 102)
               cycle

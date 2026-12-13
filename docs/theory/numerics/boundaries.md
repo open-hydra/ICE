@@ -5,8 +5,15 @@ extrapolation, inlet) reaches the flux loop through the same path. The ghost fil
 [Boundary Conditions](../../user/boundary-conditions.md).
 
 **Axisymmetric wedge.** On the side faces the ghost is the neighbouring wedge, the cell turned about the axis by the
-wedge angle. Without swirl, as ICE keeps a wedge, that is the cell's mirror image, so the flux carries no mass. For IG
-and AG the pressure on those faces is the hoop term of the radial momentum; MK has no flux there.
+wedge angle. The flux of a side face is not built from it: the neighbouring wedge being the cell turned, the face has
+the cell's own state on both sides, and its flux is the physical flux $\mathbf{G}$ of that state through the plane
+$z = 0$ (normal velocity $w$), turned by $\mp\delta/2$ onto faces 5 and 6 (as MOSE does). The two faces' fluxes of the
+mass, the energy, the number and every other component the turn leaves alone are equal and cancel, so they are left
+out and no mass crosses the faces, exactly; the difference of their $y$ and $z$ momentum (with AG the tensor components
+the turn mixes) is the hoop force of the pressure, $2\sin(\delta/2)\,P A$ along $y$. MK without swirl has
+$\mathbf{G} = 0$. A MUSCL reconstruction across the turned ghosts, component by component in the frame of the mesh,
+made the two faces differ and lost mass at $O(\delta^2)$ whenever the flow moved off the axis (the fast test
+`WedgeMass`).
 
 **Connected blocks** (`101`, `201`). A face between two blocks has a record in each block, but its flux is computed
 once and the other block takes its negative, so the two blocks exchange exactly the same mass, momentum and energy. The

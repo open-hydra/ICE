@@ -41,9 +41,14 @@ This is exact with or without swirl, where a mirror would flip the azimuthal vel
 
 The swirl itself is not integrated: on a wedge, ICE sets $w$ (with AG also $P_{13}$ and
 $P_{23}$) to zero at set-up and keeps it there
-([Directions with a single cell](#directions-with-a-single-cell)). For IG and AG, no mass
-crosses these faces, and the pressure on them supplies the hoop term of the radial
-momentum. A pressureless MK cloud has no flux through them.
+([Directions with a single cell](#directions-with-a-single-cell)).
+
+The flux through a side face takes the cell's own state on both sides of the face, turned
+into the face's frame, as MOSE does, not a Riemann problem between the cell and its ghost.
+What enters through one side face then leaves through the other: no mass, energy or number
+of drops crosses them, exactly, whatever the flow in the meridional plane. For IG and AG the
+pressure on the two faces supplies the hoop term of the radial momentum; a pressureless MK
+cloud without swirl has no flux through them.
 
 Elsewhere `200` mirrors the cell, as `300` does: on the axis (face 3, which mirrors whether
 it carries `200` or `300`), on the other $i$ and $j$ faces, on a plane mesh, and on a 3-D

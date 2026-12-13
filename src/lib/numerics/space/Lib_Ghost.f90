@@ -17,7 +17,7 @@ module ICE_Lib_Ghost
 
   implicit none
   private
-  public :: compute_ghost, fill_second_ghost
+  public :: compute_ghost, fill_second_ghost, wedge_side, turn_state
 
   !> How the ghosts of a symmetry, wall or inlet record are filled (ghost_rule)
   integer, parameter :: GHOST_COPY = 0, GHOST_MIRROR = 1, GHOST_INJECT = 2
@@ -439,7 +439,7 @@ contains
   !> (second), the turn that takes the plane k = 0 to k = 1 being +delthe: exact with or without swirl, where a mirror
   !> flips the azimuthal velocity and the shear P13, P23. For w = P13 = P23 = 0 on the wedge's mid-plane, which
   !> setup_freeze imposes, the two are the same ghost. A 200 record on another face (the axis, face 3) or of another
-  !> mesh mirrors (ghost_rule).
+  !> mesh mirrors (ghost_rule). The flux of a wedge side face is not built from these ghosts (wedge_flux).
   pure logical function wedge_side(bc)
     implicit none
     type(ICE_bc_type), intent(in) :: bc
