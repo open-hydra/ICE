@@ -53,6 +53,7 @@ test/
 │   ├── symmetry-outflow/      # Drops onto a symmetry face stay, onto a dispersed-phase wall (301) leave
 │   ├── mirror-turned/         # Drops driven into a turned symmetry face stay: MK, IG, AG, turned and control
 │   ├── wedge-mass/            # No mass crosses the side faces of a wedge, the flow moving off the axis
+│   ├── wedge-swirl/           # The swirl on a wedge (MK, IG; AG frozen): a rotating ring, the ballistic solution, dt
 │   ├── inflow-400/            # Particles entering through 400 faces are reported, empty cells are not
 │   └── mpi-equiv/             # 1 vs 2 ranks bit-identical (connection and chimera)
 └── unit/                      # Programs linked against the library, no solver run

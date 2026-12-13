@@ -10,10 +10,12 @@ the cell's own state on both sides, and its flux is the physical flux $\mathbf{G
 $z = 0$ (normal velocity $w$), turned by $\mp\delta/2$ onto faces 5 and 6 (as MOSE does). The two faces' fluxes of the
 mass, the energy, the number and every other component the turn leaves alone are equal and cancel, so they are left
 out and no mass crosses the faces, exactly; the difference of their $y$ and $z$ momentum (with AG the tensor components
-the turn mixes) is the hoop force of the pressure, $2\sin(\delta/2)\,P A$ along $y$. MK without swirl has
-$\mathbf{G} = 0$. A MUSCL reconstruction across the turned ghosts, component by component in the frame of the mesh,
-made the two faces differ and lost mass at $O(\delta^2)$ whenever the flow moved off the axis (the fast test
-`WedgeMass`).
+the turn mixes) is the hoop force of the pressure, $2\sin(\delta/2)\,P A$ along $y$, and with swirl the centrifugal
+and Coriolis terms $2\sin(\delta/2)\,A\,(\rho w^2, -\rho v w)$. MK without swirl has $\mathbf{G} = 0$. The swirl is
+integrated for MK and IG; an AG family keeps $w$, $P_{13}$ and $P_{23}$ at zero on a wedge (setup_freeze), its tensor
+being kept realisable only through its diagonal in the frame of the mesh, which a turning cloud does not respect. A
+MUSCL reconstruction across the turned ghosts, component by component in the frame of the mesh, made the two faces
+differ and lost mass at $O(\delta^2)$ whenever the flow moved off the axis (the fast test `WedgeMass`).
 
 **Connected blocks** (`101`, `201`). A face between two blocks has a record in each block, but its flux is computed
 once and the other block takes its negative, so the two blocks exchange exactly the same mass, momentum and energy. The

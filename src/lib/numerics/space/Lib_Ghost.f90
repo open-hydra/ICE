@@ -438,9 +438,10 @@ contains
   !> every block the k = 0 plane turned about the x axis by delthe into the k = 1 plane, check_mesh_type). Its ghosts
   !> are the neighbouring wedges, the cell itself turned about the x axis by -/+ delthe (first layer) and -/+ 2 delthe
   !> (second), the turn that takes the plane k = 0 to k = 1 being +delthe: exact with or without swirl, where a mirror
-  !> flips the azimuthal velocity and the shear P13, P23. For w = P13 = P23 = 0 on the wedge's mid-plane, which
-  !> setup_freeze imposes, the two are the same ghost. A 200 record on another face (the axis, face 3) or of another
-  !> mesh mirrors (ghost_rule). The flux of a wedge side face is not built from these ghosts (wedge_flux).
+  !> flips the azimuthal velocity and the shear P13, P23 (the swirl, which the wedge integrates for MK and IG; AG keeps
+  !> it at zero, setup_freeze). For w = P13 = P23 = 0 on the wedge's mid-plane the two are the same ghost. A 200
+  !> record on another face (the axis, face 3) or of another mesh mirrors (ghost_rule). The flux of a wedge side
+  !> face is not built from these ghosts (wedge_flux).
   pure logical function wedge_side(bc)
     implicit none
     type(ICE_bc_type), intent(in) :: bc

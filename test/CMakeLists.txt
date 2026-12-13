@@ -265,6 +265,11 @@ ice_add_fast_script(MirrorTurned fast/mirror-turned "fast;implementation;bc;2D")
 # 2 degrees (and AG cold, MK), keeps its mass to 1e-12
 ice_add_fast_script(WedgeMass fast/wedge-mass "fast;implementation;bc;2D")
 
+# The swirl on an axisymmetric wedge is integrated for MK and IG: a ring in solid-body rotation follows the ballistic
+# solution (mass, angular momentum, <r^2>, the L1 order of MK), the step follows the turning rate, and a swirl seeded
+# on a 0.01-degree wedge keeps its value; AG keeps its swirl frozen (w, P13, P23 zero, the tensor realisable)
+ice_add_fast_script(WedgeSwirl fast/wedge-swirl "fast;implementation;bc;2D")
+
 # A restart goes on from the time of its solution: a steady one from its iteration count (minus
 # the solution time), Tecplot ASCII and vtk raw, a time-accurate one from the TIME of a vtk solution
 ice_add_fast_script(RestartTime fast/restart "fast;implementation")
