@@ -24,6 +24,8 @@ numbered solutions and on a residual row (res-diter divides N: every run writes 
   wedge-ag           the same wedge, its AG cloud set moving along x: the case whose w and P13, P23 AG keeps
                      frozen on a wedge, steady, tecplot ascii; one side node plane moved by a relative 1e-12, so
                      that a restart which does not freeze them fails
+  sector             a periodic sector of 45 degrees over 8 cells (200 on its k faces, their ends connections to
+                     each other, turned), an IG cloud moving along x and turning about it, steady, tecplot ascii
   families           the duct of fast/populations with three families, copy c driving family c at 2^(c-1) times
                      copy 1: every residual row holds 22 values, the domain's five norms and then each family's
   past-families      past-steady-tec on that duct: the rows the restart drops first hold 22 values each
@@ -236,6 +238,43 @@ def wedge_ag(work):
     ini_set(d, 'ICE-IO', sol_overwrite='false', sol_diter=5, res_diter=3, shell_diter=N)
     return d
 
+
+def sector(work):
+    """A periodic sector of 45 degrees about x over 8 cells (200 on both k faces: setup_sectors makes them connections
+    to each other, turned), 20 x 10 cells in (x, r), an IG cloud of uniform density moving along x, u = 2 sin(2 pi x /
+    Lx), and turning about it at sin(pi r / R): the seam's ghosts and turned flux across the restart."""
+    import numpy as np
+    mc = load('axis_ag', TEST / 'Axis' / 'AG' / 'make_case.py')
+    d = Path(work)
+    if d.exists():
+        shutil.rmtree(str(d))
+    for sub in ('INPUT', 'MESH', 'OUTPUT'):
+        (d / sub).mkdir(parents=True)
+    Rp, rho_m, rho, P, T = 1e-5, 2000.0, 1.0, 1.0, 300.0
+    x = np.linspace(0.0, 0.1, 21)
+    r = np.linspace(1e-8, 0.05, 11)
+    th = np.radians(np.linspace(-22.5, 22.5, 9))
+    X, Rr, Th = np.meshgrid(x, r, th, indexing='ij')
+    Y, Z = Rr * np.cos(Th), Rr * np.sin(Th)
+    xc, yc, zc = mc.cc(X, Y, Z)
+    rc = np.hypot(yc, zc)
+    turn = np.sin(math.pi * rc / 0.05)
+    one = np.ones(xc.shape)
+    n = rho / (4.0 / 3.0 * math.pi * Rp**3 * rho_m)
+    mc.write_tec(str(d / 'INPUT/ic.tec'), ['x', 'y', 'z', 'rho', 'u', 'v', 'w', 'P', 'T', 'n'], X, Y, Z,
+                 [rho * one, 2.0 * np.sin(2.0 * math.pi * xc / 0.1), -turn * zc / rc, turn * yc / rc, P * one,
+                  T * one, n * one])
+    mc.write_bc(str(d / 'INPUT/bc.txt'), *xc.shape, {1: 300, 2: 300, 3: 300, 4: 300, 5: 200, 6: 200})
+    (d / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+    mc.write_tec(str(d / 'MESH/mesh.tec'), ['x', 'y', 'z'], X, Y, Z, [])
+    shutil.copy(str(TEST / 'Axis' / 'AG' / 'input.ini'), str(d / 'input.ini'))
+    ini_set(d, 'ICE-Family1', closure='IG')
+    ini_set(d, 'ICE-Parameters', iter_threshold=2 * N)
+    ini_set(d, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
+    ini_set(d, 'ICE-IO', sol_overwrite='false', sol_diter=5, res_diter=3, shell_diter=N)
+    return d
+
+
 def in_format(make, fmt):
     """make, with the solutions of its case written, and read back by the restart, in fmt."""
     def made(work):
@@ -430,6 +469,7 @@ def main():
     fails += res_threshold_leg('res-threshold')
     fails += leg('wedge', wedge)
     fails += leg('wedge-ag', wedge_ag)
+    fails += leg('sector', sector)
     fails += leg('families', families)
     fails += past_families_leg('past-families')
     fails += went_past_leg('past-steady-tec', True, 'tecplot ascii')

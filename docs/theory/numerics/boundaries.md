@@ -17,6 +17,24 @@ being kept realisable only through its diagonal in the frame of the mesh, which 
 MUSCL reconstruction across the turned ghosts, component by component in the frame of the mesh, made the two faces
 differ and lost mass at $O(\delta^2)$ whenever the flow moved off the axis (the fast test `WedgeMass`).
 
+**Periodic sector.** A 3-D block whose $k$ faces carry `200` is a sector of angle $\Theta$, its plane $k = n_k$
+the plane $k = 0$ turned about the $x$ axis by $\Theta$. Each end is a connection to the other: the ghosts of face 5
+are the cells $n_k$ and $n_k - 1$ of the same column turned by $-\Theta$, those of face 6 the cells 1 and 2 turned by
+$+\Theta$ (the velocity as a vector, the AG tensor as $R\,\mathsf{P}\,R^T$). The flux of the seam is computed once,
+by the record of face 6, and face 5 takes it turned by $-\Theta$ and with its sign changed: the mass and every
+component the turn leaves alone cross the seam exactly, the momentum turned. Across $k$, in the block and over the
+seam, the four states of a face's stencil are turned by minus the azimuths $\theta_c$ of their cells (their cylindrical
+components), reconstructed, and the two states of the face turned by the face's azimuth $\theta_f$ before the Riemann
+solver: a flow that does not vary about the axis has the same cylindrical components in every cell, no slope, and the
+same state on both sides of every $k$ face, the physical flux of that state, as on the one-cell wedge. Its ghosts'
+lengths across $k$ are those of the cells they copy. The $i$ and $j$ faces reconstruct in the frame of the mesh, as
+everywhere: the component-wise limiter is not invariant under a turn, so the same flow on a sector turned by a rigid
+angle differs at the level of the scheme's truncation (a blob on a 45-degree sector, turned by 45 degrees: $10^{-5}$
+of its peak after 300 steps). MK and IG are served; an AG family on a sector stops the set-up (setup_sectors): ICE's
+checks and floors of the AG tensor read its diagonal in the frame of the mesh, which is not invariant under the turn
+from one cell of the sector to the next, and a radial outflow alone drove $P_{rr}$ below zero off azimuth 0. The fast
+test `SectorPeriodic`, the unit test `SectorFillUnit`.
+
 **Connected blocks** (`101`, `201`). A face between two blocks has a record in each block, but its flux is computed
 once and the other block takes its negative, so the two blocks exchange exactly the same mass, momentum and energy. The
 block that computes it is the one on the low-index side when the face is the high face of one block and the low face of

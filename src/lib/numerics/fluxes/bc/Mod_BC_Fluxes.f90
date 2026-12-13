@@ -131,11 +131,13 @@ contains
           case (101, 201)
             !> A connection face's flux is its owner record's, computed before the cells (compute_bound).
             !>  Every conserved component is in the global frame, so what enters the owner's cell leaves the
-            !>  partner's whatever the orientation of the two blocks' indices
+            !>  partner's whatever the orientation of the two blocks' indices; at the end of a periodic sector
+            !>  the partner's face is this one turned, and its flux comes turned back (setup_sectors)
             if (grid%bc(n)%owner) then
               flux(1:ncond(p)) =  grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf)
             else
               flux(1:ncond(p)) = -grid%conn(p)%F(1:ncond(p), grid%bc(n)%cf)
+              if (grid%bc(n)%turn /= 0._R8) call turn_state(flux(1:ncond(p)), grid%bc(n)%turn, nbase(p))
             end if
           case default
             call record_flux(grid, p, n, flux(1:ncond(p)))
@@ -241,7 +243,7 @@ contains
     use ICE_Global_m
     use ICE_Advanced_Types_m
     use ICE_Lib_Riemann
-    use ICE_Mod_Fluxes, only: state_reconstruction, bad_recon
+    use ICE_Mod_Fluxes, only: state_reconstruction, sector_reconstruction, bad_recon
     use ICE_Config_Types_m, only: obj_condensed
     implicit none
     type(ICE_domain_type), intent(in)  :: grid
@@ -255,7 +257,7 @@ contains
     real(kind=R8)    :: dl0, dl1, dl2, dll, dlr, dl_g1, dl_m, dl_4th
     real(kind=R8)    :: beta_val
     real(kind=R8)    :: priml(ncond_max), primr(ncond_max)
-    logical          :: mirror
+    logical          :: mirror, sector
 
       b = grid%bc(n)%b
       i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k
@@ -267,6 +269,9 @@ contains
       ip  = i +   guide(f,1) ; jp  = j +   guide(f,2) ; kp  = k +   guide(f,3)
 
       dir      = (f+1)/2
+      !> The end of a periodic sector (a 201 record of setup_sectors): across k in the cells' cylindrical
+      !> components (sector_reconstruction)
+      sector   = dir == 3 .and. grid%blk(b)%sang /= 0._R8
       !> A physical boundary face or a chimera face (102) takes its cell's shock-detector weight, the
       !> only cell it has: a chimera ghost is a blend of donor cells, not a cell (a connection face
       !> is given the interior faces' weight by owner_flux)
@@ -293,6 +298,16 @@ contains
         end if
         if (grid%blk(b)%cond_phase(p)%inj(ip,jp,kp)) dl2 = 0.5_R8*dl_m
 
+        if (sector) then
+          call sector_reconstruction(grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig2,jg2,kg2), &
+                                     grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig,jg,kg),    &
+                                     grid%blk(b)%cond_phase(p)%prim(1:ncond(p),i,j,k),       &
+                                     grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ip,jp,kp),    &
+                                     grid%blk(b)%thc(i,j,[kg2, kg, k, kp]), grid%blk(b)%thf(i,j,kg), nbase(p), &
+                                     dl0, dl1, dl2, dll, dlr,                                 &
+                                     priml(1:ncond(p)), primr(1:ncond(p)), beta_val,        &
+                                     obj_condensed(mat_of(p)), solid_of(p), [b, i, j, k, f])
+        else
         call state_reconstruction(grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig2,jg2,kg2), &
                                   grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig,jg,kg),    &
                                   grid%blk(b)%cond_phase(p)%prim(1:ncond(p),i,j,k),       &
@@ -300,6 +315,7 @@ contains
                                   dl0, dl1, dl2, dll, dlr,                                 &
                                   priml(1:ncond(p)), primr(1:ncond(p)), beta_val,        &
                                   obj_condensed(mat_of(p)), solid_of(p), [b, i, j, k, f])
+        end if
         mirror = ghost_rule(grid%bc(n), dot_product(grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), normal)) == GHOST_MIRROR
         if (mirror) then
           priml(1:ncond(p)) = primr(1:ncond(p))
@@ -323,6 +339,16 @@ contains
         end if
         if (grid%blk(b)%cond_phase(p)%inj(ip,jp,kp)) dl0 = 0.5_R8*dl_m
 
+        if (sector) then
+          call sector_reconstruction(grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ip,jp,kp),    &
+                                     grid%blk(b)%cond_phase(p)%prim(1:ncond(p),i,j,k),       &
+                                     grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig,jg,kg),    &
+                                     grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig2,jg2,kg2), &
+                                     grid%blk(b)%thc(i,j,[kp, k, kg, kg2]), grid%blk(b)%thf(i,j,k), nbase(p), &
+                                     dl0, dl1, dl2, dll, dlr,                                 &
+                                     priml(1:ncond(p)), primr(1:ncond(p)), beta_val,        &
+                                     obj_condensed(mat_of(p)), solid_of(p), [b, i, j, k, f])
+        else
         call state_reconstruction(grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ip,jp,kp),    &
                                   grid%blk(b)%cond_phase(p)%prim(1:ncond(p),i,j,k),       &
                                   grid%blk(b)%cond_phase(p)%prim(1:ncond(p),ig,jg,kg),    &
@@ -330,6 +356,7 @@ contains
                                   dl0, dl1, dl2, dll, dlr,                                 &
                                   priml(1:ncond(p)), primr(1:ncond(p)), beta_val,        &
                                   obj_condensed(mat_of(p)), solid_of(p), [b, i, j, k, f])
+        end if
         mirror = ghost_rule(grid%bc(n), dot_product(grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), normal)) == GHOST_MIRROR
         if (mirror) then
           primr(1:ncond(p)) = priml(1:ncond(p))

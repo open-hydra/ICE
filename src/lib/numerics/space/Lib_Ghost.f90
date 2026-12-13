@@ -5,7 +5,8 @@ module ICE_Lib_Ghost
   use ICE_Config_Types_m, only: obj_time_scheme, obj_condensed, condensed_phase_t
   use ICE_Lib_Properties, only : mat_rho
   use ICE_Mod_Metrics, only : delthe
-  use ICE_Lib_AG, only : mirror_tensor_AG, turn_tensor_AG
+  use ICE_Lib_AG, only : mirror_tensor_AG
+  use ICE_Mod_Sector, only : turn_state
   use ICE_Lib_Model, only : model_prim_2_cons, model_cons_2_prim
   use ICE_Mod_MPI, only : is_local_block
   use ICE_Mod_GhostExchange, only : exchange_ghost_prim
@@ -125,13 +126,16 @@ contains
 
       select case ( grid%bc(i)%type )
 
-        case (101, 201) !> connection / periodic
+        case (101, 201) !> connection / periodic; at the end of a sector (setup_sectors) the cell at its other
+                        !>  end, turned about the x axis by the sector's angle
           bs = grid%bc(i)%bs
           is = grid%bc(i)%is
           js = grid%bc(i)%js
           ks = grid%bc(i)%ks
 
           grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig,jg,kg) = grid%blk(bs)%cond_phase(pm)%prim(1:ncond(pm),is,js,ks)
+          if (grid%bc(i)%turn /= 0._R8) call turn_state(grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig,jg,kg), &
+                                                        grid%bc(i)%turn, nbase(pm))
 
 
         case (200, 300, 301) !> symmetry (300), the dispersed-phase wall ATLAS tags 301 and the wedge side
@@ -378,6 +382,8 @@ contains
           ks = grid%bc(i)%ks + guide(fs,3)
           grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig2,jg2,kg2) = &
             grid%blk(bs)%cond_phase(pm)%prim(1:ncond(pm),is,js,ks)
+          if (grid%bc(i)%turn /= 0._R8) call turn_state(grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig2,jg2,kg2), &
+                                                        grid%bc(i)%turn, nbase(pm))
 
         case (102) !> chimera: second ghost layer from its own donors
           call ghost_chimera(grid%blk, grid%bc(i), 2, obj_condensed(mat_of(pm)))
@@ -449,24 +455,6 @@ contains
     wedge_side = bc%type == 200 .and. bc%f >= 5 .and. delthe /= 0._R8
 
   end function wedge_side
-
-
-  !> The state q turned about the x axis by phi: the scalars kept, the velocity (slots 2:4) and the AG tensor
-  !> (slots 5:10 when nb = 12) turned, (y, z) -> (c y - s z, s y + c z).
-  pure subroutine turn_state(q, phi, nb)
-    implicit none
-    real(kind=R8),    intent(inout) :: q(:)
-    real(kind=R8),    intent(in)    :: phi
-    integer(kind=I4), intent(in)    :: nb
-    real(kind=R8) :: c, s, v, w
-
-    c = cos(phi) ; s = sin(phi)
-    v = q(3) ; w = q(4)
-    q(3) = c*v - s*w
-    q(4) = s*v + c*w
-    if (nb == 12) q(5:10) = turn_tensor_AG(q(5:10), c, s)
-
-  end subroutine turn_state
 
 
   !> The state q mirrored about the plane of unit normal n, as a mirroring ghost is filled: the scalars kept, the

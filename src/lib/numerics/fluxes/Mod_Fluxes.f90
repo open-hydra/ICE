@@ -2,6 +2,7 @@ module ICE_Mod_Fluxes
   use iso_fortran_env, only: I4 => int32, R8 => real64
   use ICE_Mod_MPI, only: is_local_block
   use ICE_Lib_Reconstruction, only: state_reconstruction, bad_recon
+  use ICE_Mod_Sector, only: turn_state
   use ICE_Mod_ThreadGroups, only: n_tgroups, tg_first, tg_blocks, tg_thr_lo, tg_thr_hi, tg_rounds, thread_group
 #ifdef ICE_RACE_PROBE
   use, intrinsic :: iso_c_binding,   only: c_int
@@ -10,7 +11,7 @@ module ICE_Mod_Fluxes
 
   implicit none
   private
-  public :: compute_beta, compute_flux, state_reconstruction, bad_recon
+  public :: compute_beta, compute_flux, state_reconstruction, bad_recon, sector_reconstruction
   !> face_flux for divert_burnout, which evaluates a flagged cell's faces again
   public :: face_flux
 
@@ -598,7 +599,7 @@ contains
   !> more shocked cell.
   subroutine face_flux(blk, b, p, nc, d, i, j, k, flux)
     use ICE_Advanced_Types_m
-    use ICE_Global_m,       only: mat_of, solid_of
+    use ICE_Global_m,       only: mat_of, solid_of, nbase
     use ICE_Config_Types_m, only: obj_condensed
     implicit none
     type(ICE_block_type), intent(in)  :: blk
@@ -644,15 +645,25 @@ contains
       if (k == blk%dim(3)-1) then
         if (blk%cond_phase(p)%inj(i,j,k+2)) length(2) = 0._R8
       end if
-      call compute_flux_ (prim, length,                                                        &
-                          blk%dir(3)%f(i,j,k)%N, blk%dir(3)%f(i,j,k)%A, flux, nc,              &
-                          bf, obj_condensed(mat_of(p)), solid_of(p),                             &
-                          [b, i, j, k, 2*d])
+      if (blk%sang /= 0._R8) then
+        !> Across k in a periodic sector: in the cells' cylindrical components (sector_reconstruction)
+        call compute_flux_ (prim, length,                                                      &
+                            blk%dir(3)%f(i,j,k)%N, blk%dir(3)%f(i,j,k)%A, flux, nc,            &
+                            bf, obj_condensed(mat_of(p)), solid_of(p),                           &
+                            [b, i, j, k, 2*d], blk%thc(i,j,k-1:k+2), blk%thf(i,j,k), nbase(p))
+      else
+        call compute_flux_ (prim, length,                                                      &
+                            blk%dir(3)%f(i,j,k)%N, blk%dir(3)%f(i,j,k)%A, flux, nc,            &
+                            bf, obj_condensed(mat_of(p)), solid_of(p),                           &
+                            [b, i, j, k, 2*d])
+      end if
     end select
   end subroutine face_flux
 
 
-  subroutine compute_flux_ (prim, length, normal, area, flux, nvar, beta, mat, solid, loc)
+  !> th, thf, nb: the face lies across k in a periodic sector, th the azimuths of the four cells, thf
+  !> the face's, nb the family's base closure (sector_reconstruction).
+  subroutine compute_flux_ (prim, length, normal, area, flux, nvar, beta, mat, solid, loc, th, thf, nb)
     use ICE_Lib_Riemann
     use ICE_Config_Types_m, only: condensed_phase_t
     implicit none
@@ -666,6 +677,8 @@ contains
     type(condensed_phase_t),               intent(in)    :: mat
     logical,                               intent(in)    :: solid
     integer(kind=I4), dimension(5),        intent(in)    :: loc    ! block, cell i j k and face: for the error message
+    real(kind=R8),    optional,            intent(in)    :: th(4), thf
+    integer(kind=I4), optional,            intent(in)    :: nb
 
     real(kind=R8) :: dl0, dl1, dl2, dll, dlr
     real(kind=R8), dimension(size(prim(:,1))) :: prim_1, prim_4
@@ -676,13 +689,52 @@ contains
     dll = 0.5d0 * length(0)
     dlr = 0.5d0 * length(1)
 
-    call state_reconstruction (prim(:,-1), prim(:,0), prim(:,1), prim(:,2), &
-                               dl0, dl1, dl2, dll, dlr, prim_1, prim_4, beta, mat, solid, loc)
+    if (present(th)) then
+      call sector_reconstruction (prim(:,-1), prim(:,0), prim(:,1), prim(:,2), th, thf, nb, &
+                                  dl0, dl1, dl2, dll, dlr, prim_1, prim_4, beta, mat, solid, loc)
+    else
+      call state_reconstruction (prim(:,-1), prim(:,0), prim(:,1), prim(:,2), &
+                                 dl0, dl1, dl2, dll, dlr, prim_1, prim_4, beta, mat, solid, loc)
+    end if
 
     flux = riemann (prim_1, prim_4, normal, mat)
     flux = flux * area
 
   end subroutine compute_flux_
+
+
+  !> state_reconstruction across k in a periodic sector (ICE_Mod_Sector): the four states q1..q4 of
+  !> the stencil, at the azimuths th(1:4) about the x axis, turned by -th into their cylindrical
+  !> components (velocity, with AG the tensor; nb the base closure), reconstructed, and the two states
+  !> of the face, priml and primr, turned by the face's azimuth thf back into the frame of the mesh. A
+  !> flow that does not vary about the axis has the same components in the four cells: no slope, and
+  !> the same state on the two sides of the face, the cell's own turned onto the face.
+  subroutine sector_reconstruction (q1, q2, q3, q4, th, thf, nb, dl0, dl1, dl2, dll, dlr, priml, primr, &
+                                    beta, mat, solid, loc)
+    use ICE_Config_Types_m, only: condensed_phase_t
+    implicit none
+    real(kind=R8),           intent(in)  :: q1(:), q2(:), q3(:), q4(:)
+    real(kind=R8),           intent(in)  :: th(4), thf
+    integer(kind=I4),        intent(in)  :: nb
+    real(kind=R8),           intent(in)  :: dl0, dl1, dl2, dll, dlr
+    real(kind=R8),           intent(out) :: priml(:), primr(:)
+    real(kind=R8),           intent(in)  :: beta
+    type(condensed_phase_t), intent(in)  :: mat
+    logical,                 intent(in)  :: solid
+    integer(kind=I4),        intent(in)  :: loc(5)
+    real(kind=R8) :: s(size(q1),4)
+    integer(kind=I4) :: m
+
+    s(:,1) = q1 ; s(:,2) = q2 ; s(:,3) = q3 ; s(:,4) = q4
+    do m = 1, 4
+      call turn_state(s(:,m), -th(m), nb)
+    end do
+    call state_reconstruction (s(:,1), s(:,2), s(:,3), s(:,4), dl0, dl1, dl2, dll, dlr, priml, primr, &
+                               beta, mat, solid, loc)
+    call turn_state(priml, thf, nb)
+    call turn_state(primr, thf, nb)
+
+  end subroutine sector_reconstruction
 
 
 
