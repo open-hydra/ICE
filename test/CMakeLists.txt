@@ -258,6 +258,9 @@ ice_add_fast_script(MirrorModes fast/mirror-modes "fast;implementation;bc;1D;2D"
 # the face-3 exception of 301: the slab of NoExchange/MK with faces 3-4 = 300 or 301 and the drops moving up or down
 ice_add_fast_script(SymmetryOutflow fast/symmetry-outflow "fast;implementation;bc;2D")
 
+# Drops driven obliquely into a symmetry face (300) turned off the axes stay in the domain, MK, IG and AG
+ice_add_fast_script(MirrorTurned fast/mirror-turned "fast;implementation;bc;2D")
+
 # No mass crosses the side faces (200) of an axisymmetric wedge: a ring moving away from the axis, IG and AG at 1 and
 # 2 degrees (and AG cold, MK), keeps its mass to 1e-12
 ice_add_fast_script(WedgeMass fast/wedge-mass "fast;implementation;bc;2D")

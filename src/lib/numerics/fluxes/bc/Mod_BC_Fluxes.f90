@@ -1,7 +1,8 @@
 module ICE_Mod_BC_Fluxes
   use, intrinsic :: iso_fortran_env, only : I4 => int32, R8 => real64
   use ICE_Mod_MPI, only: is_local_block
-  use ICE_Lib_Ghost, only: compute_ghost, fill_second_ghost, wedge_side, turn_state
+  use ICE_Lib_Ghost, only: compute_ghost, fill_second_ghost, wedge_side, turn_state, ghost_rule, mirror_state, &
+                           GHOST_MIRROR
   use ICE_Mod_GhostExchange, only: exchange_conn_flux, exchange_conn_beta
   use ICE_Mod_ThreadGroups, only: n_tgroups, thread_group, split_range
   !$ use omp_lib, only: omp_get_thread_num
@@ -226,6 +227,16 @@ contains
   !> ghosts stays, as both hold the state and their slope is 0. In a block one cell across,
   !> ip is the opposite face's first ghost, which inj may flag as well; inj is never set on
   !> an interior cell.
+  !> A face whose ghosts are the cell mirrored (ghost_rule: 200 off a wedge's side faces, 300, 301 where the drops do
+  !> not leave and on face 3, an inlet with no mass flux) takes on its ghost side the mirror image of its cell side's
+  !> state about the face's normal (mirror_state), not a reconstruction of the ghosts: the two reconstructions, each
+  !> limited component by component in the frame of the mesh, are mirror images only where the normal lies along x, y
+  !> or z and the cells by the face have one length, and elsewhere their normal velocities did not cancel, so drops
+  !> crossed the face, a few per cent of a cloud driven into a turned wall. The Riemann solver then sees the two
+  !> states of a reflection: its momentum flux (with AG its tensor flux) is the wall's, and of the rest, which the
+  !> mirror leaves alone and which the solver gives as round-off, nothing crosses: those slots are set to zero. Each
+  !> face of a curved wall takes its own normal. Saurel (MK) upwinds on the mean normal velocity of the two states,
+  !> zero or round-off: no flux at all, as MK never had at 200.
   subroutine record_flux(grid, p, n, flux, beta_face)
     use ICE_Global_m
     use ICE_Advanced_Types_m
@@ -244,6 +255,7 @@ contains
     real(kind=R8)    :: dl0, dl1, dl2, dll, dlr, dl_g1, dl_m, dl_4th
     real(kind=R8)    :: beta_val
     real(kind=R8)    :: priml(ncond_max), primr(ncond_max)
+    logical          :: mirror
 
       b = grid%bc(n)%b
       i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k
@@ -288,6 +300,11 @@ contains
                                   dl0, dl1, dl2, dll, dlr,                                 &
                                   priml(1:ncond(p)), primr(1:ncond(p)), beta_val,        &
                                   obj_condensed(mat_of(p)), solid_of(p), [b, i, j, k, f])
+        mirror = ghost_rule(grid%bc(n), dot_product(grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), normal)) == GHOST_MIRROR
+        if (mirror) then
+          priml(1:ncond(p)) = primr(1:ncond(p))
+          call mirror_state(priml(1:ncond(p)), normal, nbase(p))
+        end if
 
         flux(1:ncond(p)) = riemann(priml(1:ncond(p)), primr(1:ncond(p)), normal, obj_condensed(mat_of(p))) * area
 
@@ -313,10 +330,21 @@ contains
                                   dl0, dl1, dl2, dll, dlr,                                 &
                                   priml(1:ncond(p)), primr(1:ncond(p)), beta_val,        &
                                   obj_condensed(mat_of(p)), solid_of(p), [b, i, j, k, f])
+        mirror = ghost_rule(grid%bc(n), dot_product(grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), normal)) == GHOST_MIRROR
+        if (mirror) then
+          primr(1:ncond(p)) = priml(1:ncond(p))
+          call mirror_state(primr(1:ncond(p)), normal, nbase(p))
+        end if
 
         flux(1:ncond(p)) = - riemann(priml(1:ncond(p)), primr(1:ncond(p)), normal, obj_condensed(mat_of(p))) * area
 
       end select
+
+      !> A mirror face: only the momentum (with AG the tensor, slots 5:10) crosses
+      if (mirror) then
+        flux(1) = 0._R8
+        flux(merge(11, 5, nbase(p) == 12):ncond(p)) = 0._R8
+      end if
 
   end subroutine record_flux
 

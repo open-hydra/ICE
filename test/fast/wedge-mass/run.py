@@ -11,9 +11,13 @@ MUSCL (van Leer), time-accurate to t = 0.1 (the ring doubles its radius):
            angle). Axis/IG and Axis/AG could not see it: a cloud at rest has nothing to turn.
   AG cold  the same at P/rho = 1e-8, 1 degree: the run ends normally, mass to 1e-12.
   MK       1 degree: mass to 1e-12 (a pressureless cloud without swirl has no flux through the side faces).
+Every AG leg also checks the tensor P realisable in every cell at the end, frame-invariantly: its least eigenvalue at
+least -1e-12 of its trace (ICE's own check reads the diagonal only).
 """
 import math
 import os
+
+import numpy as np
 import shutil
 import subprocess
 import sys
@@ -112,6 +116,13 @@ def main():
         dv = max(sol['var'][sol['names'].index('v_p1')])
         r.check(abs(m1 / m0 - 1.0) <= TOL, '%s %g deg: mass M/M0 - 1 = %+.3e (<= %g; the ring moved out, max v %.3f '
                 'm/s)' % (label, deg, m1 / m0 - 1.0, TOL, dv))
+        if closure == 'AG':
+            g = lambda nm: np.array(sol['var'][sol['names'].index(nm + '_p1')])  # noqa: E731
+            P = np.stack([np.stack([g('P11'), g('P12'), g('P13')], -1), np.stack([g('P12'), g('P22'), g('P23')], -1),
+                          np.stack([g('P13'), g('P23'), g('P33')], -1)], -2)
+            lam = float(np.min(np.linalg.eigvalsh(P)[:, 0] / np.trace(P, axis1=1, axis2=2)))
+            r.check(lam >= -1e-12, '%s %g deg: the tensor realisable in every cell, least eigenvalue over trace %+.3e '
+                    '(>= -1e-12)' % (label, deg, lam))
 
     r.close(WORK)
 

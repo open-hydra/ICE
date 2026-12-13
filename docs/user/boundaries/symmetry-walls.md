@@ -6,7 +6,10 @@ The ghost copies the interior cell with its velocity mirrored about the face (fo
 the dispersion tensor too, $\mathsf{P}' = H\mathsf{P}H$ with
 $H = I - 2\hat{\mathbf n}\hat{\mathbf n}^T$). A cloud that reaches a symmetry face
 (`300`) is reflected: no drop crosses it, as the cloud on the other side of the plane would
-send as many back.
+send as many back. At the face itself the state beyond is the mirror image of the state
+reconstructed on the cell's side, so that this holds on a face of any orientation, a turned
+plane or each face of a curved wall alike, with the face's own normal
+([Boundaries](../../theory/numerics/boundaries.md#mirror-faces)).
 
 A dispersed-phase wall (`301`) lets a cloud moving **out** through it go instead: the
 ghost is not mirrored, and the face acts as an outflow, the drops that reach the wall

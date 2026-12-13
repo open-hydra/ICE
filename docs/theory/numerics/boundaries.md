@@ -21,6 +21,19 @@ block that computes it is the one on the low-index side when the face is the hig
 the other, otherwise the first in (block, face, k, j, i) order. With MPI, the other block's rank sends its cell's
 detector weight and gets the flux back, once per stage.
 
+**Mirror faces.** At a face whose ghosts are the cell mirrored (`300`, `200` off a wedge's side faces, `301` where
+the drops do not leave and on face 3, an inlet with no mass flux), the state on the ghost's side of the face is the
+mirror image of the state reconstructed on the cell's side, about the face's normal $\hat{\mathbf n}$: the velocity
+$\mathbf u - 2(\mathbf u\cdot\hat{\mathbf n})\hat{\mathbf n}$, the AG tensor $H\mathsf PH$, the scalars kept. The
+ghosts' own reconstruction is not used there: each of the two reconstructions is limited component by component in
+the frame of the mesh, so they are mirror images only on a face along $x$, $y$ or $z$, and on a turned face their
+normal velocities did not cancel and drops crossed it (a cloud driven obliquely into a wall turned by 30 degrees lost
+1.2e-3 of its mass with MK, 5.0e-4 with IG; head-on into a face at 22.5 degrees, 3.8e-2 with MK). The Riemann solver
+then sees a reflection, and gives the wall's momentum flux (with AG the tensor's); of the rest, which the mirror
+leaves alone and the solver gives as round-off, nothing crosses: those components of the flux are set to zero.
+Saurel's MK flux upwinds on the mean normal velocity of the two states, zero up to round-off: an MK cloud piles up
+against the face. Each face of a curved wall takes its own normal. The fast test `MirrorTurned`.
+
 **Inlets.** An inlet injects its state at the boundary face, not at the ghost cell's centre: the reconstructions take
 the length of an injecting ghost as zero, so the first cell's slope toward the inlet is the one-sided slope from the
 face, and the scheme stays second order at the inlet. Where the particles leave through an inlet face, or its mass

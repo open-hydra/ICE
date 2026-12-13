@@ -21,6 +21,13 @@ change an input or a build.
 
 ### Fixed
 
+- Drops crossed a symmetry face (`300`, or any face whose ghosts mirror the cell) that is not along x, y or z, MK
+  included: the states on its two sides were reconstructed independently, each limited component by component in the
+  frame of the mesh, and were mirror images only on faces along the axes. A cloud driven obliquely into a wall turned
+  by 30 degrees lost 1.2e-3 of its mass (MK), 5.0e-4 (IG); head-on into a face at 22.5 degrees, 3.8e-2 (MK). The state
+  beyond a mirror face is now the mirror image of the state on the cell's side, and only momentum (with AG the tensor)
+  crosses it: no mass, energy or number, on any face, curved walls included, face by face. Faces along the axes move at
+  round-off. See [Boundaries](docs/theory/numerics/boundaries.md#mirror-faces). The fast test `MirrorTurned`.
 - IG and AG on an axisymmetric wedge lost mass through the side faces (`200` on faces 5 and 6) whenever the flow
   moved off the axis: the MUSCL reconstruction across the turned ghosts, component by component in the frame of the
   mesh, gave the two faces of a cell different fluxes, 1.3e-5 of the mass of a ring doubling its radius on a

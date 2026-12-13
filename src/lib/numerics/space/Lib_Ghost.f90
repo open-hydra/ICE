@@ -17,7 +17,8 @@ module ICE_Lib_Ghost
 
   implicit none
   private
-  public :: compute_ghost, fill_second_ghost, wedge_side, turn_state
+  public :: compute_ghost, fill_second_ghost, wedge_side, turn_state, ghost_rule, mirror_state
+  public :: GHOST_MIRROR
 
   !> How the ghosts of a symmetry, wall or inlet record are filled (ghost_rule)
   integer, parameter :: GHOST_COPY = 0, GHOST_MIRROR = 1, GHOST_INJECT = 2
@@ -465,6 +466,22 @@ contains
     if (nb == 12) q(5:10) = turn_tensor_AG(q(5:10), c, s)
 
   end subroutine turn_state
+
+
+  !> The state q mirrored about the plane of unit normal n, as a mirroring ghost is filled: the scalars kept, the
+  !> velocity (slots 2:4) reflected, v - 2 (v.n) n, and the AG tensor (slots 5:10 when nb = 12) as M P M, M = I - 2 n n^T.
+  pure subroutine mirror_state(q, n, nb)
+    implicit none
+    real(kind=R8),    intent(inout) :: q(:)
+    real(kind=R8),    intent(in)    :: n(3)
+    integer(kind=I4), intent(in)    :: nb
+    real(kind=R8) :: veln
+
+    veln   = dot_product(q(2:4), n)
+    q(2:4) = q(2:4) - 2._R8*veln*n
+    if (nb == 12) q(5:10) = mirror_tensor_AG(q(5:10), n)
+
+  end subroutine mirror_state
 
 
   !> The rule of the ghosts of a symmetry, wall or inlet record, from the normal velocity veln of its cell:
