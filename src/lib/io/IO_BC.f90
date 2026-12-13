@@ -4,6 +4,7 @@ module ICE_IO_BC
   use ICE_Global_m,         only: ICE_phase_prefix
   use ICE_Advanced_Types_m, only: ICE_domain_type, ICE_bc_type
   use ICE_Config_Types_m,   only: obj_sim_param, obj_time_scheme
+  use ICE_Mod_Sector,       only: setup_sectors
   implicit none
   private
 
@@ -61,9 +62,12 @@ contains
   !      101/201  connection / periodic
   !      102      chimera
   !      200      wedge side face        on the k faces of an axisymmetric wedge, ghosts the cell
-  !                                      turned about x into the place of the neighbouring wedge;
-  !                                      elsewhere (the axis, a plane mesh, a 3-D mesh) mirrored;
-  !                                      boundary flux for IG/AG (the hoop pressure), none for MK
+  !                                      turned about x into the place of the neighbouring wedge,
+  !                                      the flux the cell's own state turned into each face;
+  !                                      on the k faces of a 3-D block, a periodic sector: made a
+  !                                      connection (201) between its two ends, turned
+  !                                      (setup_sectors); elsewhere (the axis, the i and j faces,
+  !                                      a plane mesh) mirrored
   !      300      symmetry               ghosts mirrored
   !      301      dispersed-phase wall   ghosts copied where the particles move toward the face
   !                                      (they leave the domain), mirrored where they recede and
@@ -372,6 +376,8 @@ contains
       error stop
     endif
 
+    !> 200 on the k faces of a 3-D block: a periodic sector, its ends connected (201) to each other, turned
+    call setup_sectors(grid, level)
     call Pair_Connections(grid, level)
 
     if (mpi_is_root) then
@@ -928,13 +934,12 @@ contains
           write(angle,'(F16.6)') delthe*180._R8/pi
           write(*,'(A,T35,A)') '     faces 5, 6', 'the cell turned by -/+ '//trim(adjustl(angle))// &
             ' deg about x (the neighbouring wedges)'
+        else if (meshType == 3 .and. sum(naxi_face(5:6)) > 0) then
+          write(*,'(A,T35,A)') '     faces 5, 6', 'periodic sectors: each end the other, turned (setup_sectors)'
         else if (sum(naxi_face(5:6)) > 0) then
           write(*,'(A,T35,A)') '     faces 5, 6', 'mirrored (no wedge)'
         end if
         if (sum(naxi_face(1:4)) > 0) write(*,'(A,T35,A)') '     faces '//faces(naxi_face(1:4)), 'mirrored'
-        if (meshType == 3 .and. sum(naxi_face(5:6)) > 0) write(*,'(A)') &
-          ' [WARNING] [ICE::Setup_BC] 200 on the k faces of a 3-D mesh: mirrored, which is right only for a flow '// &
-          'symmetric about each end plane (no swirl); a sector is not turned into its neighbours'
       end if
       if (nio   > 0) write(*,'(A,T35,I0)') '   Inflow',        nio
       if (next  > 0) write(*,'(A,T35,I0)') '   Extrapolation', next

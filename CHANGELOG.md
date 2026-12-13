@@ -27,6 +27,14 @@ change an input or a build.
   swirl frozen on a wedge (`w`, `P13`, `P23` set to zero and not integrated, with a warning that says why): ICE keeps
   the AG tensor realisable only through its diagonal in the frame of the mesh, and a turning AG cloud ended with tensors
   that are not. The fast test `WedgeSwirl`.
+- **Breaking.** `200` on the $k$ faces of a 3-D block makes it a periodic sector about the $x$ axis, turned into itself
+  (its plane $k = n_k$ the plane $k = 0$ turned, node for node), instead of a mirror with a warning; a 3-D block with
+  `200` on part of its $k$ faces, on one of them, or whose $k$ planes are not one turn apart stops the set-up. No ICE
+  or hydra test carried `200` on the $k$ faces of a 3-D block. MK and IG are served, their swirl integrated; an AG
+  family on a sector stops the set-up, since ICE keeps the AG tensor realisable only through its diagonal in the frame
+  of the mesh and the cells of a sector lie at different azimuths (a radial outflow alone stopped). See
+  [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md#periodic-sectors-3-d). The fast test
+  `SectorPeriodic`, the unit test `SectorFillUnit`.
 
 ### Fixed
 

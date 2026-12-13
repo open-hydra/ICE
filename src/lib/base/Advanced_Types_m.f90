@@ -17,6 +17,10 @@ module ICE_Advanced_Types_m
     type(ICE_tensor_3D_type),          allocatable :: M(:,:,:)
     type(ICE_vector_3D_type),          allocatable :: dl(:,:,:)
     type(ICE_d_metrics_type)                       :: dir(3)
+    ! A periodic sector (200 on the k faces of a 3-D block, ICE_Mod_Sector): its angle about x, 0 otherwise, and the
+    ! azimuths of its cells (ghosts across k included) and of its k faces
+    real(R8)                                       :: sang = 0._R8
+    real(R8),                          allocatable :: thc(:,:,:), thf(:,:,:)
   end type block_type
 
   type :: bc_type
@@ -26,6 +30,8 @@ module ICE_Advanced_Types_m
     integer  :: partner = 0                             ! Connection: record of the same face seen from the other block
     logical  :: owner = .false.                         ! Connection: of the face's two records, the owner (Pair_Connections)
     integer  :: cf = 0                                  ! Connection: the face's number among its family's (Pair_Connections)
+    real(R8) :: turn = 0._R8                            ! Connection: the turn about x of the cell across into the ghost,
+                                                        !  and of the partner's flux into this face (a sector's ends)
     integer               :: ni(2) = 0                 ! Chimera: donors per ghost layer
     integer,  allocatable :: donorID(:,:)               ! Chimera: (donor, [b i j k]), layer 1 then 2
     real(R8), allocatable :: volume_fraction(:)         ! Chimera: donor weights, sum to 1 per layer
