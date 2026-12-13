@@ -18,6 +18,15 @@ change an input or a build.
   not integrated on a wedge, and without it the two are the same ghost: cases move at round-off only. `200` elsewhere
   (the axis, a plane or 3-D mesh) mirrors as before; the set-up names the rule of each face, and warns on a 3-D mesh.
   The unit test `WedgeGhostUnit`.
+- The swirl on an axisymmetric wedge is integrated for MK and IG: the azimuthal velocity `w` is no longer set to zero at
+  set-up, and the side faces' flux gives its centrifugal and Coriolis terms, as MOSE does for the gas. The time step
+  also follows the swirl: its turning rate `|w|/r` and its speed along the resolved directions (`compute_dt`). MK and IG
+  cases with swirl in their initial state, or with a gas that swirls, now keep it, and their results change
+  (**breaking** for such cases); cases without swirl are unchanged (ICE's axisymmetric tests byte for byte; a coupled
+  deck whose gas carries round-off swirl at round-off). An `[INFO]` line says the swirl is integrated. AG keeps its
+  swirl frozen on a wedge (`w`, `P13`, `P23` set to zero and not integrated, with a warning that says why): ICE keeps
+  the AG tensor realisable only through its diagonal in the frame of the mesh, and a turning AG cloud ended with tensors
+  that are not. The fast test `WedgeSwirl`.
 
 ### Fixed
 

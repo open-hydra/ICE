@@ -1,5 +1,6 @@
 !> The components of the condensed state that are odd across mirror faces one cell apart, set to zero
-!> at set-up and not integrated.
+!> at set-up and not integrated; on an axisymmetric wedge, whose side faces are no mirrors, the swirl of
+!> the AG families only.
 module ICE_Mod_Freeze
   use iso_fortran_env, only: I4 => int32, R8 => real64
 
@@ -24,10 +25,16 @@ contains
   !> compute_residual their residual:
   !>  - a 2-D plane mesh whose k faces are all 200, 300 or 301 and whose k node planes are planes normal
   !>    to z: w;
-  !>  - a 2-D axisymmetric wedge whose k faces are all 200 and whose k node planes are the planes at
-  !>    -/+ delthe/2 about z = 0: w, the swirl of the cell centres, which lie on z = 0, is not integrated
-  !>    (its k faces turn the cell into the neighbouring wedges rather than mirror it, ghost_rule). Any
-  !>    other wedge stops the setup;
+  !>  - not a 2-D axisymmetric wedge: its k faces are no mirrors but the neighbouring wedges, the cell
+  !>    turned (ghost_rule), and their flux is the cell's own state turned into each face (wedge_flux),
+  !>    which has no such mode. The swirl w of an MK or IG family is integrated, as MOSE does. That of an
+  !>    AG family, w with P13 and P23, is set to zero and not integrated, by closure, whatever the state:
+  !>    ICE keeps the AG tensor realisable only through its diagonal in the frame of the mesh, and a
+  !>    swirling cloud turned about the axis ends with tensors that are not (a negative eigenvalue in half
+  !>    the cells of a ring in solid-body rotation); a gas that swirls cannot spin the drops up either. The
+  !>    flux takes the cell's centre on z = 0 and the faces at -/+ delthe/2: a wedge whose k faces are
+  !>    not all 200, or whose k node planes are not the planes at -/+ delthe/2 about z = 0, stops the
+  !>    setup here;
   !>  - a 1-D mesh: w as on a plane mesh, and v likewise between mirror j faces normal to y (with AG
   !>    also P12 and P23).
   !> A plane to within mesh_fit of the thickness of its block (mirror_planes). Mirror faces that are not
@@ -42,7 +49,7 @@ contains
     use ICE_Mod_MPI,     only: mpi_is_root
     implicit none
     type(ICE_domain_type), intent(inout) :: grid
-    logical          :: freeze_v, freeze_w, mirror, ag, odd(ncond_max)
+    logical          :: freeze_v, freeze_w, freeze_ag, mirror, ag, odd(ncond_max)
     integer(kind=I4) :: n, b, p, s, nj, nk, nmj, nmk, other
     real(kind=R8)    :: fit
     character(len=64) :: what, faces
@@ -61,8 +68,9 @@ contains
       end select
     end do
 
-    freeze_v = .false.
-    freeze_w = .false.
+    freeze_v  = .false.
+    freeze_w  = .false.
+    freeze_ag = .false.
     if (ndir == 2 .and. delthe /= 0._R8) then
       if (other > 0) then
         write(*,'(A,I0,A,3(1X,I0),A,I0,A)') ' [ERROR] [ICE::setup_freeze] face ', grid%bc(other)%f, &
@@ -78,7 +86,11 @@ contains
           'block): the wedge must be symmetric about the plane z = 0'
         error stop 1
       end if
-      freeze_w = .true.
+      freeze_ag = any(nbase(1:ngroups) == 12)
+      if (mpi_is_root .and. any(nbase(1:ngroups) /= 12)) write(*,'(A)') ' [INFO] [ICE::setup_freeze] '// &
+        'axisymmetric wedge: the swirl w of the MK and IG families integrated, the side faces the neighbouring wedges'
+      if (mpi_is_root .and. freeze_ag) write(*,'(A)') ' [WARNING] [ICE::setup_freeze] AG: swirl not integrated on '// &
+        'a wedge: the tensor is not kept realisable with swirl (w, P13 and P23 set to zero)'
     elseif (ndir <= 2) then
       if (nk > 0 .and. nmk == nk) then
         call mirror_planes(grid, 3, mirror, fit)
@@ -106,9 +118,10 @@ contains
       odd(3) = freeze_v
       odd(4) = freeze_w
       if (nbase(p) == 12) then
+        odd(4) = freeze_w .or. freeze_ag
         odd(6) = freeze_v
-        odd(7) = freeze_w
-        odd(9) = freeze_v .or. freeze_w
+        odd(7) = freeze_w .or. freeze_ag
+        odd(9) = freeze_v .or. freeze_w .or. freeze_ag
       end if
       nfrozen(p) = count(odd)
       frozen(1:nfrozen(p),p) = pack([(s, s = 1, ncond_max)], odd)
@@ -131,13 +144,8 @@ contains
       what = 'w' ; faces = 'k'
       if (ag) what = 'w (with AG also P13 and P23)'
     end if
-    if (ndir == 2 .and. delthe /= 0._R8) then
-      write(*,'(A)') ' [WARNING] [ICE::setup_freeze] axisymmetric wedge: the swirl '//trim(what)// &
-        ' set to zero and not integrated'
-    else
-      write(*,'(A)') ' [WARNING] [ICE::setup_freeze] '//trim(merge('2-D plane', '1-D      ', ndir == 2))// &
-        ' mesh with mirror '//trim(faces)//' faces: '//trim(what)//' set to zero and not integrated'
-    end if
+    write(*,'(A)') ' [WARNING] [ICE::setup_freeze] '//trim(merge('2-D plane', '1-D      ', ndir == 2))// &
+      ' mesh with mirror '//trim(faces)//' faces: '//trim(what)//' set to zero and not integrated'
 
   end subroutine setup_freeze
 

@@ -72,11 +72,29 @@ $\tau_p$ a coupler restored from a restart is kept.
 
 ## Directions the mesh does not resolve
 
-A direction with a single cell adds nothing to the step. Across it a cell has boundary faces only, and the only motion
-there is a velocity component that is odd across a mirror face, such as $w$ in a 2-D layer of thickness $\Delta z$,
-which decays as $dw/dt = -2a\,w/\Delta z$. No explicit scheme can follow that at the in-plane step, so where those faces
-mirror the flow ICE sets the component to zero and does not integrate it
+A direction with a single cell adds no transport to the step. Across it a cell has boundary faces only, and the only
+motion there is a velocity component that is odd across a mirror face, such as $w$ in a 2-D layer of thickness
+$\Delta z$, which decays as $dw/dt = -2a\,w/\Delta z$. No explicit scheme can follow that at the in-plane step, so where
+those faces mirror the flow ICE sets the component to zero and does not integrate it
 ([Symmetry, Walls & Axisymmetry](../../../user/boundaries/symmetry-walls.md#directions-with-a-single-cell)).
+
+The side faces of an axisymmetric wedge are not mirrors, and their flux, the cell's own state turned into each face,
+has no such mode: the swirl $w$ of MK and IG is integrated (AG keeps it frozen on a wedge). Their flux turns the velocity in the $(y, z)$ plane instead, the
+centrifugal and Coriolis terms $2\sin(\delta/2)\,(A/V)\,(\rho w^2, -\rho v w)$ rotating $(v, w)$ at the rate
+$\lambda = 2\sin(\delta/2)\,|w|\,A/V = |w|/r$, with $A/V = |\nabla\xi_3|$ the inverse width of the cell across the
+wedge. A cloud turning about the axis can have no speed along a resolved direction, so two terms in $|w|$ join the sum,
+
+$$
+\frac{1}{\Delta t_i} \mathrel{+}= |w| \Big( 2\sin\frac{\delta}{2}\,|\nabla\xi_3|
+  + \sum_{d=1}^{2} \big|(\nabla\xi_d)_{yz}\big| \Big) :
+$$
+
+the first is $\lambda$, a turn of at most `cfl` radians per step (RK3 is stable on the imaginary axis up to
+$|\lambda\Delta t| = \sqrt3$; Heun and forward Euler amplify a pure rotation by $(1 + (\lambda\Delta t)^4/4)^{1/2}$ and
+$(1 + (\lambda\Delta t)^2)^{1/2}$ per step, as they do any undamped mode); the second counts the swirl as a speed along
+each resolved direction, by the $(y, z)$ part of its normal, since the turn brings it onto that direction within the
+step. Without the second a pure swirl takes a step of $r/|w|$ and its centrifugal velocity then crosses $r/\Delta r$
+cells in it. Without swirl both are zero and the step is unchanged.
 
 ## Time-accurate or steady
 
