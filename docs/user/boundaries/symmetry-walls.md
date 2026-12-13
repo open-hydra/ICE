@@ -33,12 +33,23 @@ its pressure, as a reflected shock.
 ## Axisymmetry (`200`)
 
 A 2-D axisymmetric mesh is one layer of cells rotated about the $x$ axis; its two side
-faces (5 and 6) carry `200`. The ghost is the mirror image of the interior cell: for a
-flow without swirl, this is exactly the neighbouring wedge rotated into place. For IG
-and AG, no mass crosses these faces, and the pressure on them supplies the hoop term of
-the radial momentum. A pressureless MK cloud has no flux through them.
+faces (5 and 6) carry `200`. The ghost is the neighbouring wedge of the full revolution:
+the interior cell turned about the $x$ axis by the wedge angle, backwards beyond face 5
+and forwards beyond face 6. The velocity turns as a vector, the AG tensor as
+$R\,\mathsf{P}\,R^T$, and the second ghost layer is the cell turned by twice the angle.
+This is exact with or without swirl, where a mirror would flip the azimuthal velocity.
 
-The axis (face 3) mirrors whether it carries `200` or `300`.
+The swirl itself is not integrated: on a wedge, ICE sets $w$ (with AG also $P_{13}$ and
+$P_{23}$) to zero at set-up and keeps it there
+([Directions with a single cell](#directions-with-a-single-cell)). For IG and AG, no mass
+crosses these faces, and the pressure on them supplies the hoop term of the radial
+momentum. A pressureless MK cloud has no flux through them.
+
+Elsewhere `200` mirrors the cell, as `300` does: on the axis (face 3, which mirrors whether
+it carries `200` or `300`), on the other $i$ and $j$ faces, on a plane mesh, and on a 3-D
+mesh. On a 3-D sector, the side faces are not turned into the neighbouring sectors: the
+set-up warns, as the mirror is right there only for a flow symmetric about each end plane.
+The set-up's boundary summary names the rule of each face.
 
 ## Directions with a single cell
 
@@ -54,6 +65,9 @@ zero at setup, does not integrate it, and says so:
 | 2-D axisymmetric wedge | 5 and 6 all `200`, symmetric about $z = 0$ | $w$, the swirl ($P_{13}$, $P_{23}$) |
 | 1-D | 3 and 4, planes normal to $y$ | $v$ ($P_{12}$, $P_{23}$) |
 | 1-D | 5 and 6 | $w$ ($P_{13}$, $P_{23}$) |
+
+The side faces of a wedge turn the cell rather than mirror it
+([Axisymmetry](#axisymmetry-200)); the swirl is not integrated there either.
 
 A wedge whose side faces carry another code, or that is not symmetric about $z = 0$,
 stops the setup. Mirror faces that are not planes normal to their axis, or a mirror on

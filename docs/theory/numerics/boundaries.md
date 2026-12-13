@@ -4,8 +4,9 @@ Boundary fluxes are built from the ghost values, so every boundary type (connect
 extrapolation, inlet) reaches the flux loop through the same path. The ghost fill is described under
 [Boundary Conditions](../../user/boundary-conditions.md).
 
-**Axisymmetric wedge.** On the side faces the ghost is the cell's mirror image, so the flux carries no mass. For IG and
-AG the pressure on those faces is the hoop term of the radial momentum; MK has no flux there.
+**Axisymmetric wedge.** On the side faces the ghost is the neighbouring wedge, the cell turned about the axis by the
+wedge angle. Without swirl, as ICE keeps a wedge, that is the cell's mirror image, so the flux carries no mass. For IG
+and AG the pressure on those faces is the hoop term of the radial momentum; MK has no flux there.
 
 **Connected blocks** (`101`, `201`). A face between two blocks has a record in each block, but its flux is computed
 once and the other block takes its negative, so the two blocks exchange exactly the same mass, momentum and energy. The

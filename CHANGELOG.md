@@ -13,6 +13,11 @@ change an input or a build.
   (`301`) still lets the drops that move out through it go, and mirrors on face 3. A `300` face meant as an outflow
   for the drops, such as an outer or far-field face, must now be `301`; the Doisneau cases are, on face 1. See
   [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md). The fast test `SymmetryOutflow`.
+- The side faces of an axisymmetric wedge (`200` on faces 5 and 6) take the neighbouring wedges as ghosts, the cell
+  turned about the axis by the wedge angle (the AG tensor as R P R^T), instead of its mirror image. The swirl is still
+  not integrated on a wedge, and without it the two are the same ghost: cases move at round-off only. `200` elsewhere
+  (the axis, a plane or 3-D mesh) mirrors as before; the set-up names the rule of each face, and warns on a 3-D mesh.
+  The unit test `WedgeGhostUnit`.
 
 ## [2.0.2] - 2026-12-09
 

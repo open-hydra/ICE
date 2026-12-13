@@ -3,7 +3,8 @@
 An axisymmetric case runs on a wedge one cell thick in the azimuthal direction.
 
 - The two **side faces** are not boundaries of the flow: they are the planes the solution is rotated across. Their
-  ghost cells hold the mirror of the neighbouring interior cell (code `200`).
+  ghost cells hold the neighbouring interior cell turned by the wedge angle (code `200`); without swirl, as here, that
+  is its mirror image.
 - The **axis face** holds a plain symmetry condition (code `300`).
 
 The three cases share one mesh: a wedge of one degree about the $x$ axis, $0.1 \times 0.05$ m, with

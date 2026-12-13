@@ -16,7 +16,7 @@ the same reconstruction and Riemann solver as an interior face.
 | `101` | Connection | The ghost cells come from the neighbouring block; the flux through the face is computed once, for both blocks |
 | `201` | Periodic | As `101` |
 | `102` | Chimera | Each ghost layer is a weighted blend of donor cells of an overlapping block ([Connections & Chimera](boundaries/connections.md#chimera)) |
-| `200` | Axisymmetry | The side faces of an axisymmetric wedge ([Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md#axisymmetry-200)) |
+| `200` | Axisymmetry | The side faces of an axisymmetric wedge: the neighbouring wedges, the cell turned about the axis; a mirror elsewhere ([Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md#axisymmetry-200)) |
 | `300` | Symmetry | Reflects the cloud: no drop crosses it ([Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md#symmetry-and-walls-300-301)) |
 | `301` | Wall | Lets the drops moving out through it leave and reflects the others: a wall, or an outer face meant as an outflow for the drops ([Symmetry, Walls & Axisymmetry](boundaries/symmetry-walls.md#symmetry-and-walls-300-301)) |
 | `400` | Extrapolation | The ghost copies the interior cell: a zero-gradient outflow ([Inlets & Extrapolation](boundaries/inlets-extrapolation.md#extrapolation-400)) |

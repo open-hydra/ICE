@@ -460,6 +460,11 @@ ice_add_unit_test(InletDeltaReadUnit unit/test_inlet_delta_read.f90 "fast;unit;i
 # the 401 / 403 (G and angles included), the ratio 1 where the gas leaves
 ice_add_unit_test(InjectionGhostUnit unit/test_injection_ghost.f90 "fast;unit;implementation")
 
+# The ghosts of a 200 face (compute_ghost, fill_second_ghost), fed a state with swirl and shear: on the k faces of a
+# wedge the cell turned by -/+ the angle (both layers, the AG tensor R P R^T); on the axis face and on a plane mesh the
+# mirror image
+ice_add_unit_test(WedgeGhostUnit unit/test_wedge_ghost.f90 "fast;unit;implementation;bc")
+
 # A 413 face whose march is not finite (the gas viscosity NaN, the rest finite and entering) stops the run at the fill,
 # naming the face and the family, instead of injecting at the ratio 1. Passes on the message alone: the program writes a
 # FAIL line if the fill returns

@@ -199,6 +199,23 @@ contains
   end function mirror_tensor_AG
 
 
+  !> The symmetric tensor p (11, 12, 13, 22, 23, 33) turned about the x axis, R p R^T, with R the turn of
+  !> cosine c and sine s: (y, z) -> (c y - s z, s y + c z).
+  pure function turn_tensor_AG(p, c, s) result(pt)
+    implicit none
+    real(kind=R8), intent(in) :: p(6), c, s
+    real(kind=R8)             :: pt(6)
+
+    pt(1) = p(1)
+    pt(2) = c*p(2) - s*p(3)
+    pt(3) = s*p(2) + c*p(3)
+    pt(4) = c*c*p(4) - 2._R8*c*s*p(5) + s*s*p(6)
+    pt(5) = c*s*(p(4) - p(6)) + (c*c - s*s)*p(5)
+    pt(6) = s*s*p(4) + 2._R8*c*s*p(5) + c*c*p(6)
+
+  end function turn_tensor_AG
+
+
   function flux_make_AG(prim,normal,mat) result(flux)
     implicit none
     real(kind=R8), intent(in) :: prim(:), normal(3)
