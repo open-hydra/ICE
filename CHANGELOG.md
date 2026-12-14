@@ -6,51 +6,23 @@ change an input or a build.
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-14
+
+Boundary codes `300` and `200` change meaning: check the faces of existing decks.
+
 ### Changed
 
-- **Breaking.** A symmetry face (`300`) mirrors the dispersed phase always, as `200` and face 3 already did: drops
-  moving out through it no longer leave the domain, and a cloud that drifts onto it stays in. A dispersed-phase wall
-  (`301`) still lets the drops that move out through it go, and mirrors on face 3. A `300` face meant as an outflow
-  for the drops, such as an outer or far-field face, must now be `301`; the Doisneau cases are, on face 1. See
-  [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md). The fast test `SymmetryOutflow`.
-- The side faces of an axisymmetric wedge (`200` on faces 5 and 6) take the neighbouring wedges as ghosts, the cell
-  turned about the axis by the wedge angle (the AG tensor as R P R^T), instead of its mirror image. The swirl is still
-  not integrated on a wedge, and without it the two are the same ghost: cases move at round-off only. `200` elsewhere
-  (the axis, a plane or 3-D mesh) mirrors as before; the set-up names the rule of each face, and warns on a 3-D mesh.
-  The unit test `WedgeGhostUnit`.
-- The swirl on an axisymmetric wedge is integrated for MK and IG: the azimuthal velocity `w` is no longer set to zero at
-  set-up, and the side faces' flux gives its centrifugal and Coriolis terms, as MOSE does for the gas. The time step
-  also follows the swirl: its turning rate `|w|/r` and its speed along the resolved directions (`compute_dt`). MK and IG
-  cases with swirl in their initial state, or with a gas that swirls, now keep it, and their results change
-  (**breaking** for such cases); cases without swirl are unchanged (ICE's axisymmetric tests byte for byte; a coupled
-  deck whose gas carries round-off swirl at round-off). An `[INFO]` line says the swirl is integrated. AG keeps its
-  swirl frozen on a wedge (`w`, `P13`, `P23` set to zero and not integrated, with a warning that says why): ICE keeps
-  the AG tensor realisable only through its diagonal in the frame of the mesh, and a turning AG cloud ended with tensors
-  that are not. The fast test `WedgeSwirl`.
-- **Breaking.** `200` on the $k$ faces of a 3-D block makes it a periodic sector about the $x$ axis, turned into itself
-  (its plane $k = n_k$ the plane $k = 0$ turned, node for node), instead of a mirror with a warning; a 3-D block with
-  `200` on part of its $k$ faces, on one of them, or whose $k$ planes are not one turn apart stops the set-up. No ICE
-  or hydra test carried `200` on the $k$ faces of a 3-D block. MK and IG are served, their swirl integrated; an AG
-  family on a sector stops the set-up, since ICE keeps the AG tensor realisable only through its diagonal in the frame
-  of the mesh and the cells of a sector lie at different azimuths (a radial outflow alone stopped). See
-  [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md#periodic-sectors-3-d). The fast test
-  `SectorPeriodic`, the unit test `SectorFillUnit`.
+- **Breaking.** `300` always reflects the drops; a face meant as an outflow for them must be `301`.
+  See [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md).
+- **Breaking.** `200` on the k faces of a 3-D block is a periodic sector, no longer a mirror.
+  AG families, and sectors split in several blocks around the axis, stop the set-up.
+- Wedge side faces (`200`) take the neighbouring wedge, the cell turned, as ghost.
+- MK and IG integrate the swirl on a wedge, and the time step follows it; AG keeps it at zero.
 
 ### Fixed
 
-- Drops crossed a symmetry face (`300`, or any face whose ghosts mirror the cell) that is not along x, y or z, MK
-  included: the states on its two sides were reconstructed independently, each limited component by component in the
-  frame of the mesh, and were mirror images only on faces along the axes. A cloud driven obliquely into a wall turned
-  by 30 degrees lost 1.2e-3 of its mass (MK), 5.0e-4 (IG); head-on into a face at 22.5 degrees, 3.8e-2 (MK). The state
-  beyond a mirror face is now the mirror image of the state on the cell's side, and only momentum (with AG the tensor)
-  crosses it: no mass, energy or number, on any face, curved walls included, face by face. Faces along the axes move at
-  round-off. See [Boundaries](docs/theory/numerics/boundaries.md#mirror-faces). The fast test `MirrorTurned`.
-- IG and AG on an axisymmetric wedge lost mass through the side faces (`200` on faces 5 and 6) whenever the flow
-  moved off the axis: the MUSCL reconstruction across the turned ghosts, component by component in the frame of the
-  mesh, gave the two faces of a cell different fluxes, 1.3e-5 of the mass of a ring doubling its radius on a
-  1-degree wedge, 5.3e-5 on a 2-degree one. The flux of a side face is now the cell's own state turned into the face,
-  as in MOSE: no mass, energy or number crosses the side faces, exactly, and the pressure gives the hoop force. Wedge
-  cases at rest or along the axis move at round-off. The fast test `WedgeMass`.
+- Drops no longer cross a mirror face that is not aligned with x, y or z.
+- IG and AG no longer lose mass through the side faces of a wedge.
 
 ## [2.0.2] - 2026-12-09
 

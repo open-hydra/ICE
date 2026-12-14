@@ -10,10 +10,11 @@ abstract: >-
   boiling, solidification, and combustion (direct and Beckstead models, with
   burn-out and generated oxide). It runs alone on a frozen gas field or
   two-way coupled with a gas solver, including a shared stage-by-stage
-  Runge-Kutta step, with OpenMP and MPI parallelism.
+  Runge-Kutta step, on planar, axisymmetric and periodic-sector meshes,
+  with OpenMP and MPI parallelism.
 type: software
-version: 2.0.2
-date-released: 2026-12-09
+version: 3.0.0
+date-released: 2026-12-14
 authors:
   - family-names: Cocirla
     given-names: Gianluca
