@@ -10,6 +10,8 @@ module ICE_IO_BC
   public :: Setup_BC, Print_BC_Summary
 
   integer :: nconn = 0, nsym = 0, nio = 0, next = 0, nchim = 0, naxi = 0
+  !> The 200 records of each face 1 to 6 (Print_BC_Summary names the rule of each)
+  integer :: naxi_face(6) = 0
   !> The 411 and 413 records of the file and the range of their delta [m]
   integer  :: n411 = 0, n413 = 0
   real(R8) :: delta_lo = 0._R8, delta_hi = 0._R8
@@ -58,11 +60,14 @@ contains
   !      0        planar 2-D face        ghost = copy of the interior cell, no boundary flux
   !      101/201  connection / periodic
   !      102      chimera
-  !      200      wedge side face        ghosts mirrored; boundary flux for IG/AG (the hoop
-  !                                      pressure), none for MK
-  !      300      symmetry
-  !      301      dispersed-phase wall   treated as 300: the symmetry ghost already absorbs
-  !                                      particles moving toward the face and mirrors receding ones
+  !      200      wedge side face        on the k faces of an axisymmetric wedge, ghosts the cell
+  !                                      turned about x into the place of the neighbouring wedge;
+  !                                      elsewhere (the axis, a plane mesh, a 3-D mesh) mirrored;
+  !                                      boundary flux for IG/AG (the hoop pressure), none for MK
+  !      300      symmetry               ghosts mirrored
+  !      301      dispersed-phase wall   ghosts copied where the particles move toward the face
+  !                                      (they leave the domain), mirrored where they recede and
+  !                                      on face 3
   !      400      extrapolation
   !      401-403  inlet (see Read payload below)
   !      411, 413 inlet: a 401, a 403 whose field 2 is the acceleration length delta [m] instead of kV
@@ -93,7 +98,7 @@ contains
     bc  => grid%bc
     nbc => grid%n_bf
 
-    nconn = 0; nsym = 0; nio = 0; next = 0; nchim = 0; naxi = 0
+    nconn = 0; nsym = 0; nio = 0; next = 0; nchim = 0; naxi = 0; naxi_face = 0
     n411 = 0; n413 = 0; delta_lo = huge(1._R8); delta_hi = 0._R8
 
     if (ngroups <= 0) error stop 'Setup_BC: ngroups not set'
@@ -241,6 +246,7 @@ contains
 
             case (200)               ! axisymmetry, no payload
               naxi = naxi + 1
+              if (hf >= 1 .and. hf <= 6) naxi_face(hf) = naxi_face(hf) + 1
 
             case (300, 301)          ! symmetry / dispersed-phase wall, no payload
               nsym = nsym + 1
@@ -908,14 +914,47 @@ contains
 
   !> The boundary records of the level last read, by kind: a group of the set-up's summary.
   subroutine Print_BC_Summary()
+    use ICE_Mod_Metrics,  only: delthe, meshType
+    use ICE_Parameters_m, only: pi
     implicit none
+    character(len=32) :: angle
       write(*,'(A)') ' Boundary conditions'
       if (nconn > 0) write(*,'(A,T35,I0)') '   Connection',    nconn
       if (nsym  > 0) write(*,'(A,T35,I0)') '   Symmetry',      nsym
-      if (naxi  > 0) write(*,'(A,T35,I0)') '   Axisymmetry',   naxi
+      if (naxi  > 0) then
+        write(*,'(A,T35,I0)') '   Axisymmetry',   naxi
+        !> The rule of the 200 records, face by face (Lib_Ghost: wedge_side, ghost_rule)
+        if (delthe /= 0._R8 .and. sum(naxi_face(5:6)) > 0) then
+          write(angle,'(F16.6)') delthe*180._R8/pi
+          write(*,'(A,T35,A)') '     faces 5, 6', 'the cell turned by -/+ '//trim(adjustl(angle))// &
+            ' deg about x (the neighbouring wedges)'
+        else if (sum(naxi_face(5:6)) > 0) then
+          write(*,'(A,T35,A)') '     faces 5, 6', 'mirrored (no wedge)'
+        end if
+        if (sum(naxi_face(1:4)) > 0) write(*,'(A,T35,A)') '     faces '//faces(naxi_face(1:4)), 'mirrored'
+        if (meshType == 3 .and. sum(naxi_face(5:6)) > 0) write(*,'(A)') &
+          ' [WARNING] [ICE::Setup_BC] 200 on the k faces of a 3-D mesh: mirrored, which is right only for a flow '// &
+          'symmetric about each end plane (no swirl); a sector is not turned into its neighbours'
+      end if
       if (nio   > 0) write(*,'(A,T35,I0)') '   Inflow',        nio
       if (next  > 0) write(*,'(A,T35,I0)') '   Extrapolation', next
       if (nchim > 0) write(*,'(A,T35,I0)') '   Chimera',       nchim
+
+  contains
+
+    !> The faces f with n(f) > 0, as "1, 3"
+    function faces(n) result(list)
+      integer, intent(in) :: n(:)
+      character(len=:), allocatable :: list
+      integer :: f
+      list = ''
+      do f = 1, size(n)
+        if (n(f) == 0) cycle
+        if (len(list) > 0) list = list//', '
+        list = list//achar(iachar('0') + f)
+      end do
+    end function faces
+
   end subroutine Print_BC_Summary
 
   !> Which file a level reads. ATLAS BCB writes <prefix>bc.txt for the fine level and

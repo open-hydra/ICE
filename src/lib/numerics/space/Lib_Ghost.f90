@@ -5,7 +5,7 @@ module ICE_Lib_Ghost
   use ICE_Config_Types_m, only: obj_time_scheme, obj_condensed, condensed_phase_t
   use ICE_Lib_Properties, only : mat_rho
   use ICE_Mod_Metrics, only : delthe
-  use ICE_Lib_AG, only : mirror_tensor_AG
+  use ICE_Lib_AG, only : mirror_tensor_AG, turn_tensor_AG
   use ICE_Lib_Model, only : model_prim_2_cons, model_cons_2_prim
   use ICE_Mod_MPI, only : is_local_block
   use ICE_Mod_GhostExchange, only : exchange_ghost_prim
@@ -17,7 +17,8 @@ module ICE_Lib_Ghost
 
   implicit none
   private
-  public :: compute_ghost, fill_second_ghost
+  public :: compute_ghost, fill_second_ghost, wedge_side, turn_state, ghost_rule, mirror_state
+  public :: GHOST_MIRROR
 
   !> How the ghosts of a symmetry, wall or inlet record are filled (ghost_rule)
   integer, parameter :: GHOST_COPY = 0, GHOST_MIRROR = 1, GHOST_INJECT = 2
@@ -134,8 +135,10 @@ contains
 
 
         case (200, 300, 301) !> symmetry (300), the dispersed-phase wall ATLAS tags 301 and the wedge side
-                             !>  face (200): a 300/301 face extrapolates particles moving towards it and
-                             !>  mirrors the others; 200 and face 3, usually the axis, always mirror
+                             !>  face (200): on the k faces of an axisymmetric wedge, 200 is the cell turned into
+                             !>  the place of the neighbouring wedge (wedge_side); elsewhere 200 and 300 always
+                             !>  mirror; a 301 face extrapolates particles moving towards it and mirrors the
+                             !>  others, and on face 3 always mirrors
           if (fm <= 2) then
             ic = im - mod(fm,2)
             normal = grid%blk(bm)%dir(1)%f(ic,jm,km)%N
@@ -148,6 +151,13 @@ contains
           endif
 
           grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig,jg,kg) = grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),im,jm,km)
+
+          !> The neighbouring wedge: the cell turned about the x axis by -delthe (face 5) or +delthe (face 6)
+          if (wedge_side(grid%bc(i))) then
+            call turn_state(grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig,jg,kg), &
+                            real(2*fm-11, R8)*delthe, nbase(pm))
+            return
+          endif
 
           velocity = grid%blk(bm)%cond_phase(pm)%prim(2:4,im,jm,km)
           veln     = dot_product(velocity,normal)
@@ -374,7 +384,15 @@ contains
 
         case (200, 300, 301, 401:403) !> symmetry, wall and inlet faces: the second ghost follows the rule of the
                                       !>  first, on the same cell (ghost_rule): the second interior cell, mirrored
-                                      !>  where the first ghost mirrors the first, or the injected state again
+                                      !>  where the first ghost mirrors the first, or the injected state again;
+                                      !>  on a wedge side face the cell turned by -/+ 2 delthe, the wedge after
+                                      !>  the neighbouring one (the wedge is one cell in k)
+          if (wedge_side(grid%bc(i))) then
+            grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig2,jg2,kg2) = grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),im,jm,km)
+            call turn_state(grid%blk(bm)%cond_phase(pm)%prim(1:ncond(pm),ig2,jg2,kg2), &
+                            real(2*(2*fm-11), R8)*delthe, nbase(pm))
+            return
+          endif
           ip = im + guide(fm,1) ; jp = jm + guide(fm,2) ; kp = km + guide(fm,3)
           if (fm <= 2) then
             ic = im - mod(fm,2)
@@ -416,11 +434,62 @@ contains
   end subroutine second_ghost_record
 
 
+  !> A wedge side face: a 200 record on face 5 or 6 of an axisymmetric wedge (delthe /= 0: a 2-D mesh, one cell in k,
+  !> every block the k = 0 plane turned about the x axis by delthe into the k = 1 plane, check_mesh_type). Its ghosts
+  !> are the neighbouring wedges, the cell itself turned about the x axis by -/+ delthe (first layer) and -/+ 2 delthe
+  !> (second), the turn that takes the plane k = 0 to k = 1 being +delthe: exact with or without swirl, where a mirror
+  !> flips the azimuthal velocity and the shear P13, P23. For w = P13 = P23 = 0 on the wedge's mid-plane, which
+  !> setup_freeze imposes, the two are the same ghost. A 200 record on another face (the axis, face 3) or of another
+  !> mesh mirrors (ghost_rule). The flux of a wedge side face is not built from these ghosts (wedge_flux).
+  pure logical function wedge_side(bc)
+    implicit none
+    type(ICE_bc_type), intent(in) :: bc
+
+    wedge_side = bc%type == 200 .and. bc%f >= 5 .and. delthe /= 0._R8
+
+  end function wedge_side
+
+
+  !> The state q turned about the x axis by phi: the scalars kept, the velocity (slots 2:4) and the AG tensor
+  !> (slots 5:10 when nb = 12) turned, (y, z) -> (c y - s z, s y + c z).
+  pure subroutine turn_state(q, phi, nb)
+    implicit none
+    real(kind=R8),    intent(inout) :: q(:)
+    real(kind=R8),    intent(in)    :: phi
+    integer(kind=I4), intent(in)    :: nb
+    real(kind=R8) :: c, s, v, w
+
+    c = cos(phi) ; s = sin(phi)
+    v = q(3) ; w = q(4)
+    q(3) = c*v - s*w
+    q(4) = s*v + c*w
+    if (nb == 12) q(5:10) = turn_tensor_AG(q(5:10), c, s)
+
+  end subroutine turn_state
+
+
+  !> The state q mirrored about the plane of unit normal n, as a mirroring ghost is filled: the scalars kept, the
+  !> velocity (slots 2:4) reflected, v - 2 (v.n) n, and the AG tensor (slots 5:10 when nb = 12) as M P M, M = I - 2 n n^T.
+  pure subroutine mirror_state(q, n, nb)
+    implicit none
+    real(kind=R8),    intent(inout) :: q(:)
+    real(kind=R8),    intent(in)    :: n(3)
+    integer(kind=I4), intent(in)    :: nb
+    real(kind=R8) :: veln
+
+    veln   = dot_product(q(2:4), n)
+    q(2:4) = q(2:4) - 2._R8*veln*n
+    if (nb == 12) q(5:10) = mirror_tensor_AG(q(5:10), n)
+
+  end subroutine mirror_state
+
+
   !> The rule of the ghosts of a symmetry, wall or inlet record, from the normal velocity veln of its cell:
-  !> the wedge side face (200) mirrors; a 300/301 face mirrors unless the particles move out through it, and
-  !> face 3, usually the axis, always mirrors; an inlet copies the cell when they move out through it, mirrors
-  !> it with a zero mass flux and injects otherwise. Both ghost layers take their rule from here, and nothing
-  !> writes the cell between the two fills, so the two layers always follow the same rule.
+  !> a 200 face off a wedge's k faces (those are turned, wedge_side) and a symmetry face (300) mirror; a
+  !> dispersed-phase wall (301) mirrors unless the particles move out through it, and on face 3 always mirrors; an
+  !> inlet copies the cell when they move out through it, mirrors it with a zero mass flux and injects otherwise.
+  !> Both ghost layers take their rule from here, and nothing writes the cell between the two fills, so the two
+  !> layers always follow the same rule.
   pure integer function ghost_rule(bc, veln)
     implicit none
     type(ICE_bc_type), intent(in) :: bc
@@ -428,9 +497,9 @@ contains
 
     ghost_rule = GHOST_COPY
     select case (bc%type)
-      case (200)
+      case (200, 300)
         ghost_rule = GHOST_MIRROR
-      case (300, 301)
+      case (301)
         if (veln*real(1-2*mod(bc%f,2))<=0._R8 .or. bc%f==3) ghost_rule = GHOST_MIRROR
       case (401:403)
         if (.not. (veln*real(1-2*mod(bc%f,2))>0._R8)) then

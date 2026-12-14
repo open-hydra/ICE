@@ -254,6 +254,17 @@ ice_add_fast_script(Inflow400 fast/inflow-400 "fast;implementation;bc")
 # exactly zero, and a wedge whose side faces do not carry 200 is refused.
 ice_add_fast_script(MirrorModes fast/mirror-modes "fast;implementation;bc;1D;2D")
 
+# Drops moving onto a symmetry face (300) stay in the domain, onto a dispersed-phase wall (301) leave it, with
+# the face-3 exception of 301: the slab of NoExchange/MK with faces 3-4 = 300 or 301 and the drops moving up or down
+ice_add_fast_script(SymmetryOutflow fast/symmetry-outflow "fast;implementation;bc;2D")
+
+# Drops driven obliquely into a symmetry face (300) turned off the axes stay in the domain, MK, IG and AG
+ice_add_fast_script(MirrorTurned fast/mirror-turned "fast;implementation;bc;2D")
+
+# No mass crosses the side faces (200) of an axisymmetric wedge: a ring moving away from the axis, IG and AG at 1 and
+# 2 degrees (and AG cold, MK), keeps its mass to 1e-12
+ice_add_fast_script(WedgeMass fast/wedge-mass "fast;implementation;bc;2D")
+
 # A restart goes on from the time of its solution: a steady one from its iteration count (minus
 # the solution time), Tecplot ASCII and vtk raw, a time-accurate one from the TIME of a vtk solution
 ice_add_fast_script(RestartTime fast/restart "fast;implementation")
@@ -455,6 +466,11 @@ ice_add_unit_test(InletDeltaReadUnit unit/test_inlet_delta_read.f90 "fast;unit;i
 # The injected state of a 411 / 413 (compute_ghost): the speed the drag law's ratio times the gas's, the mass flux that of
 # the 401 / 403 (G and angles included), the ratio 1 where the gas leaves
 ice_add_unit_test(InjectionGhostUnit unit/test_injection_ghost.f90 "fast;unit;implementation")
+
+# The ghosts of a 200 face (compute_ghost, fill_second_ghost), fed a state with swirl and shear: on the k faces of a
+# wedge the cell turned by -/+ the angle (both layers, the AG tensor R P R^T); on the axis face and on a plane mesh the
+# mirror image
+ice_add_unit_test(WedgeGhostUnit unit/test_wedge_ghost.f90 "fast;unit;implementation;bc")
 
 # A 413 face whose march is not finite (the gas viscosity NaN, the rest finite and entering) stops the run at the fill,
 # naming the face and the family, instead of injecting at the ratio 1. Passes on the message alone: the program writes a

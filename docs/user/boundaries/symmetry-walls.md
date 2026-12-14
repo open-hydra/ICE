@@ -4,22 +4,60 @@
 
 The ghost copies the interior cell with its velocity mirrored about the face (for AG,
 the dispersion tensor too, $\mathsf{P}' = H\mathsf{P}H$ with
-$H = I - 2\hat{\mathbf n}\hat{\mathbf n}^T$). A cloud that reaches the face is
-reflected.
+$H = I - 2\hat{\mathbf n}\hat{\mathbf n}^T$). A cloud that reaches a symmetry face
+(`300`) is reflected: no drop crosses it, as the cloud on the other side of the plane would
+send as many back. At the face itself the state beyond is the mirror image of the state
+reconstructed on the cell's side, so that this holds on a face of any orientation, a turned
+plane or each face of a curved wall alike, with the face's own normal
+([Boundaries](../../theory/numerics/boundaries.md#mirror-faces)).
 
-A cloud moving **out** through the face is let go instead: the ghost is not mirrored,
-and the face acts as an outflow. The exception is face 3, the axis of an axisymmetric
-case, which always mirrors.
+A dispersed-phase wall (`301`) lets a cloud moving **out** through it go instead: the
+ghost is not mirrored, and the face acts as an outflow, the drops that reach the wall
+leaving the domain. A cloud moving away from it is mirrored, so a `301` face never lets
+drops in. On face 3 a `301` always mirrors.
+
+Which code a face takes:
+
+| Face | Code |
+|---|---|
+| A plane of symmetry of the flow, or a side of a closed box: the dispersed mass is conserved | `300` |
+| A wall the drops hit and deposit on | `301` |
+| An outer or far-field face meant as an outflow for the drops | `301` |
+
+An extrapolation face (`400`) also lets the drops leave, but its ghost copies the interior
+cell whatever the direction: a cloud moving away from it draws drops in through it
+([Extrapolation](inlets-extrapolation.md#extrapolation-400)).
+
+**Limit.** A pressureless (MK) cloud that reaches a `300` face piles up against it: no
+mass crosses the face, and the drops collect in the row of cells next to it, still moving
+toward it, as MK has no pressure to turn them back. An IG or AG cloud is turned back by
+its pressure, as a reflected shock.
 
 ## Axisymmetry (`200`)
 
 A 2-D axisymmetric mesh is one layer of cells rotated about the $x$ axis; its two side
-faces (5 and 6) carry `200`. The ghost is the mirror image of the interior cell: for a
-flow without swirl, this is exactly the neighbouring wedge rotated into place. For IG
-and AG, no mass crosses these faces, and the pressure on them supplies the hoop term of
-the radial momentum. A pressureless MK cloud has no flux through them.
+faces (5 and 6) carry `200`. The ghost is the neighbouring wedge of the full revolution:
+the interior cell turned about the $x$ axis by the wedge angle, backwards beyond face 5
+and forwards beyond face 6. The velocity turns as a vector, the AG tensor as
+$R\,\mathsf{P}\,R^T$, and the second ghost layer is the cell turned by twice the angle.
+This is exact with or without swirl, where a mirror would flip the azimuthal velocity.
 
-The axis (face 3) mirrors whether it carries `200` or `300`.
+The swirl itself is not integrated: on a wedge, ICE sets $w$ (with AG also $P_{13}$ and
+$P_{23}$) to zero at set-up and keeps it there
+([Directions with a single cell](#directions-with-a-single-cell)).
+
+The flux through a side face takes the cell's own state on both sides of the face, turned
+into the face's frame, as MOSE does, not a Riemann problem between the cell and its ghost.
+What enters through one side face then leaves through the other: no mass, energy or number
+of drops crosses them, exactly, whatever the flow in the meridional plane. For IG and AG the
+pressure on the two faces supplies the hoop term of the radial momentum; a pressureless MK
+cloud without swirl has no flux through them.
+
+Elsewhere `200` mirrors the cell, as `300` does: on the axis (face 3, which mirrors whether
+it carries `200` or `300`), on the other $i$ and $j$ faces, on a plane mesh, and on a 3-D
+mesh. On a 3-D sector, the side faces are not turned into the neighbouring sectors: the
+set-up warns, as the mirror is right there only for a flow symmetric about each end plane.
+The set-up's boundary summary names the rule of each face.
 
 ## Directions with a single cell
 
@@ -35,6 +73,9 @@ zero at setup, does not integrate it, and says so:
 | 2-D axisymmetric wedge | 5 and 6 all `200`, symmetric about $z = 0$ | $w$, the swirl ($P_{13}$, $P_{23}$) |
 | 1-D | 3 and 4, planes normal to $y$ | $v$ ($P_{12}$, $P_{23}$) |
 | 1-D | 5 and 6 | $w$ ($P_{13}$, $P_{23}$) |
+
+The side faces of a wedge turn the cell rather than mirror it
+([Axisymmetry](#axisymmetry-200)); the swirl is not integrated there either.
 
 A wedge whose side faces carry another code, or that is not symmetric about $z = 0$,
 stops the setup. Mirror faces that are not planes normal to their axis, or a mirror on

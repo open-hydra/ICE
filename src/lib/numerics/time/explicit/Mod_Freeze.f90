@@ -25,8 +25,9 @@ contains
   !>  - a 2-D plane mesh whose k faces are all 200, 300 or 301 and whose k node planes are planes normal
   !>    to z: w;
   !>  - a 2-D axisymmetric wedge whose k faces are all 200 and whose k node planes are the planes at
-  !>    -/+ delthe/2 about z = 0: w, the swirl of the cell centres, which lie on z = 0. Any other wedge
-  !>    stops the setup;
+  !>    -/+ delthe/2 about z = 0: w, the swirl of the cell centres, which lie on z = 0, is not integrated
+  !>    (its k faces turn the cell into the neighbouring wedges rather than mirror it, ghost_rule). Any
+  !>    other wedge stops the setup;
   !>  - a 1-D mesh: w as on a plane mesh, and v likewise between mirror j faces normal to y (with AG
   !>    also P12 and P23).
   !> A plane to within mesh_fit of the thickness of its block (mirror_planes). Mirror faces that are not
@@ -66,7 +67,7 @@ contains
       if (other > 0) then
         write(*,'(A,I0,A,3(1X,I0),A,I0,A)') ' [ERROR] [ICE::setup_freeze] face ', grid%bc(other)%f, &
           ' of the cell (block i j)', grid%bc(other)%b, grid%bc(other)%i, grid%bc(other)%j, ' carries ', &
-          grid%bc(other)%type, ': the k faces of an axisymmetric wedge must carry 200, the mirror that keeps '// &
+          grid%bc(other)%type, ': the k faces of an axisymmetric wedge must carry 200, the neighbouring wedges that keep '// &
           'the flow axisymmetric'
         error stop 1
       end if

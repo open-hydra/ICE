@@ -17,7 +17,7 @@ and a `verify.py` that compares against a solution that does not come from ICE.
 ## Thermal/IG and Thermal/AG: the temperature of an expanding blob
 
 A Gaussian blob, $\rho = 0.01 + e^{-r^2/(2\sigma^2)}$ with $\sigma = 0.05$, at rest in the centre
-of a closed $1\times1$ box (100 × 100 cells, walls 300 on the four sides, a slab 0.01 thick),
+of a closed $1\times1$ box (100 × 100 cells, symmetry faces (`300`) on the four sides, a slab 0.01 thick),
 with $P = \rho\theta$, $\theta = 1$ (for AG the isotropic tensor $P_{11} = P_{22} = P_{33} = \rho$),
 and a uniform $T = 1$. It expands for $t = 0.1$, RK3 with MUSCL and the van Leer limiter.
 
@@ -119,9 +119,7 @@ carries the shear $P_{12}$ of the first cell, and $M_x$ drifts by $2.0\times10^{
 
 The shear is carried by the blob alone. On the background, $0.3\cdot0.01\,y/\sigma$ would leave
 through face 4 as the $x$-momentum flux $P_{12}$ and move $M_x$ by about 0.1 whatever the plane
-does. The plane is a code-200 face and not a 300 wall, because a 300 face fills its second ghost
-by extrapolation: the pair at the plane is then not a mirror pair, and a $10^{-9}$ threshold
-would not be defensible on correct code.
+does. The plane is a code-200 face; a `300` face mirrors both ghost layers in the same way.
 
 ## Running them
 

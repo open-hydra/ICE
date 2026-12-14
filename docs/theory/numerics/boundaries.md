@@ -4,14 +4,35 @@ Boundary fluxes are built from the ghost values, so every boundary type (connect
 extrapolation, inlet) reaches the flux loop through the same path. The ghost fill is described under
 [Boundary Conditions](../../user/boundary-conditions.md).
 
-**Axisymmetric wedge.** On the side faces the ghost is the cell's mirror image, so the flux carries no mass. For IG and
-AG the pressure on those faces is the hoop term of the radial momentum; MK has no flux there.
+**Axisymmetric wedge.** On the side faces the ghost is the neighbouring wedge, the cell turned about the axis by the
+wedge angle. The flux of a side face is not built from it: the neighbouring wedge being the cell turned, the face has
+the cell's own state on both sides, and its flux is the physical flux $\mathbf{G}$ of that state through the plane
+$z = 0$ (normal velocity $w$), turned by $\mp\delta/2$ onto faces 5 and 6 (as MOSE does). The two faces' fluxes of the
+mass, the energy, the number and every other component the turn leaves alone are equal and cancel, so they are left
+out and no mass crosses the faces, exactly; the difference of their $y$ and $z$ momentum (with AG the tensor components
+the turn mixes) is the hoop force of the pressure, $2\sin(\delta/2)\,P A$ along $y$. MK without swirl has
+$\mathbf{G} = 0$. A MUSCL reconstruction across the turned ghosts, component by component in the frame of the mesh,
+made the two faces differ and lost mass at $O(\delta^2)$ whenever the flow moved off the axis (the fast test
+`WedgeMass`).
 
 **Connected blocks** (`101`, `201`). A face between two blocks has a record in each block, but its flux is computed
 once and the other block takes its negative, so the two blocks exchange exactly the same mass, momentum and energy. The
 block that computes it is the one on the low-index side when the face is the high face of one block and the low face of
 the other, otherwise the first in (block, face, k, j, i) order. With MPI, the other block's rank sends its cell's
 detector weight and gets the flux back, once per stage.
+
+**Mirror faces.**{ #mirror-faces } At a face whose ghosts are the cell mirrored (`300`, `200` off a wedge's side faces, `301` where
+the drops do not leave and on face 3, an inlet with no mass flux), the state on the ghost's side of the face is the
+mirror image of the state reconstructed on the cell's side, about the face's normal $\hat{\mathbf n}$: the velocity
+$\mathbf u - 2(\mathbf u\cdot\hat{\mathbf n})\hat{\mathbf n}$, the AG tensor $H\mathsf PH$, the scalars kept. The
+ghosts' own reconstruction is not used there: each of the two reconstructions is limited component by component in
+the frame of the mesh, so they are mirror images only on a face along $x$, $y$ or $z$, and on a turned face their
+normal velocities did not cancel and drops crossed it (a cloud driven obliquely into a wall turned by 30 degrees lost
+1.2e-3 of its mass with MK, 5.0e-4 with IG; head-on into a face at 22.5 degrees, 3.8e-2 with MK). The Riemann solver
+then sees a reflection, and gives the wall's momentum flux (with AG the tensor's); of the rest, which the mirror
+leaves alone and the solver gives as round-off, nothing crosses: those components of the flux are set to zero.
+Saurel's MK flux upwinds on the mean normal velocity of the two states, zero up to round-off: an MK cloud piles up
+against the face. Each face of a curved wall takes its own normal. The fast test `MirrorTurned`.
 
 **Inlets.** An inlet injects its state at the boundary face, not at the ghost cell's centre: the reconstructions take
 the length of an injecting ghost as zero, so the first cell's slope toward the inlet is the one-sided slope from the

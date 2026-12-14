@@ -6,6 +6,35 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking.** A symmetry face (`300`) mirrors the dispersed phase always, as `200` and face 3 already did: drops
+  moving out through it no longer leave the domain, and a cloud that drifts onto it stays in. A dispersed-phase wall
+  (`301`) still lets the drops that move out through it go, and mirrors on face 3. A `300` face meant as an outflow
+  for the drops, such as an outer or far-field face, must now be `301`; the Doisneau cases are, on face 1. See
+  [Symmetry, Walls & Axisymmetry](docs/user/boundaries/symmetry-walls.md). The fast test `SymmetryOutflow`.
+- The side faces of an axisymmetric wedge (`200` on faces 5 and 6) take the neighbouring wedges as ghosts, the cell
+  turned about the axis by the wedge angle (the AG tensor as R P R^T), instead of its mirror image. The swirl is still
+  not integrated on a wedge, and without it the two are the same ghost: cases move at round-off only. `200` elsewhere
+  (the axis, a plane or 3-D mesh) mirrors as before; the set-up names the rule of each face, and warns on a 3-D mesh.
+  The unit test `WedgeGhostUnit`.
+
+### Fixed
+
+- Drops crossed a symmetry face (`300`, or any face whose ghosts mirror the cell) that is not along x, y or z, MK
+  included: the states on its two sides were reconstructed independently, each limited component by component in the
+  frame of the mesh, and were mirror images only on faces along the axes. A cloud driven obliquely into a wall turned
+  by 30 degrees lost 1.2e-3 of its mass (MK), 5.0e-4 (IG); head-on into a face at 22.5 degrees, 3.8e-2 (MK). The state
+  beyond a mirror face is now the mirror image of the state on the cell's side, and only momentum (with AG the tensor)
+  crosses it: no mass, energy or number, on any face, curved walls included, face by face. Faces along the axes move at
+  round-off. See [Boundaries](docs/theory/numerics/boundaries.md#mirror-faces). The fast test `MirrorTurned`.
+- IG and AG on an axisymmetric wedge lost mass through the side faces (`200` on faces 5 and 6) whenever the flow
+  moved off the axis: the MUSCL reconstruction across the turned ghosts, component by component in the frame of the
+  mesh, gave the two faces of a cell different fluxes, 1.3e-5 of the mass of a ring doubling its radius on a
+  1-degree wedge, 5.3e-5 on a 2-degree one. The flux of a side face is now the cell's own state turned into the face,
+  as in MOSE: no mass, energy or number crosses the side faces, exactly, and the pressure gives the hoop force. Wedge
+  cases at rest or along the axis move at round-off. The fast test `WedgeMass`.
+
 ## [2.0.2] - 2026-12-09
 
 ### Changed
