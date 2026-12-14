@@ -42,22 +42,54 @@ and forwards beyond face 6. The velocity turns as a vector, the AG tensor as
 $R\,\mathsf{P}\,R^T$, and the second ghost layer is the cell turned by twice the angle.
 This is exact with or without swirl, where a mirror would flip the azimuthal velocity.
 
-The swirl itself is not integrated: on a wedge, ICE sets $w$ (with AG also $P_{13}$ and
-$P_{23}$) to zero at set-up and keeps it there
-([Directions with a single cell](#directions-with-a-single-cell)).
+The swirl of an MK or IG family is integrated: the azimuthal velocity $w$ is carried like
+every other component, as MOSE does for the gas. An AG family keeps its swirl frozen: $w$,
+$P_{13}$ and $P_{23}$ are set to zero at set-up and not integrated, whatever the initial
+state or the gas, and the set-up warns. ICE keeps the AG tensor realisable only through its
+diagonal in the frame of the mesh; an AG cloud turning about the axis ended with tensors
+that are not (a negative eigenvalue in half the cells of a ring in solid-body rotation).
 
 The flux through a side face takes the cell's own state on both sides of the face, turned
 into the face's frame, as MOSE does, not a Riemann problem between the cell and its ghost.
 What enters through one side face then leaves through the other: no mass, energy or number
-of drops crosses them, exactly, whatever the flow in the meridional plane. For IG and AG the
-pressure on the two faces supplies the hoop term of the radial momentum; a pressureless MK
-cloud without swirl has no flux through them.
+of drops crosses them, exactly, whatever the flow. The difference of the two faces'
+momentum fluxes is the hoop force of the pressure (IG, AG) and, with swirl, the
+centrifugal and Coriolis terms; a pressureless MK cloud without swirl has no flux through
+them. A cloud turning about the axis moves along no direction the mesh resolves, so the
+time step also follows its turning rate, $\Delta t \le$ `cfl` $\, r/|w|$
+([Time step](../../theory/numerics/time/time-step.md#directions-the-mesh-does-not-resolve)).
+
+### Periodic sectors (3-D)
+
+A 3-D block whose two $k$ faces carry `200` is a sector of the full revolution about the
+$x$ axis, periodic in itself: beyond each end lies the other end, turned by the sector's
+angle. Its node plane $k = n_k$ must be its plane $k = 0$ turned about the $x$ axis, node
+for node, and both $k$ faces must carry `200` on every cell; otherwise the set-up stops,
+since `200` is no mirror on the $k$ faces of a 3-D block. A full revolution (360 degrees)
+is a sector too, and so is a block one cell wide in $k$ in a 3-D mesh of several
+blocks (a mesh whose blocks are all one cell wide in $k$ is 2-D: the axisymmetric wedge
+above). The set-up says so for each sector block:
+
+```
+ [INFO] [ICE::setup_sectors] block 1: a periodic sector of 45.000000 deg about x (200 on its k faces), over 16 cells: beyond each end the other end, turned
+```
+
+The ghosts of each end are the cells at the other end, turned; what leaves through one end
+enters through the other, exactly, its momentum turned. Across $k$, the states are
+reconstructed in each cell's cylindrical components, so a flow that does not vary about the
+axis has the same state on both sides of every $k$ face and the sector gives the result of
+the one-cell wedge. The swirl is integrated, for MK and IG. Not served, and refused: a
+sector made of several blocks in $\theta$ (each would carry `200` on one $k$ face only),
+and an AG family on a sector. ICE keeps the AG tensor realisable only through its diagonal
+in the frame of the mesh, and the cells of a sector lie at different azimuths, where the
+radial and azimuthal components are not the Cartesian ones: a cloud moving out along $r$
+alone drove the radial component $P_{rr}$ below zero on its flank and stopped. AG runs on
+the 2-D wedge, its swirl frozen. A block sits whole on one MPI rank, so its two ends are
+always on the same rank.
 
 Elsewhere `200` mirrors the cell, as `300` does: on the axis (face 3, which mirrors whether
-it carries `200` or `300`), on the other $i$ and $j$ faces, on a plane mesh, and on a 3-D
-mesh. On a 3-D sector, the side faces are not turned into the neighbouring sectors: the
-set-up warns, as the mirror is right there only for a flow symmetric about each end plane.
-The set-up's boundary summary names the rule of each face.
+it carries `200` or `300`), on the other $i$ and $j$ faces, and on a plane mesh. The
+set-up's boundary summary names the rule of each face.
 
 ## Directions with a single cell
 
@@ -70,13 +102,12 @@ zero at setup, does not integrate it, and says so:
 | Mesh | Faces | Not integrated (AG also) |
 |---|---|---|
 | 2-D plane | 5 and 6, each a plane normal to $z$ | $w$ ($P_{13}$, $P_{23}$) |
-| 2-D axisymmetric wedge | 5 and 6 all `200`, symmetric about $z = 0$ | $w$, the swirl ($P_{13}$, $P_{23}$) |
 | 1-D | 3 and 4, planes normal to $y$ | $v$ ($P_{12}$, $P_{23}$) |
 | 1-D | 5 and 6 | $w$ ($P_{13}$, $P_{23}$) |
 
-The side faces of a wedge turn the cell rather than mirror it
-([Axisymmetry](#axisymmetry-200)); the swirl is not integrated there either.
-
+The side faces of an axisymmetric wedge are no mirrors but the neighbouring wedges, and
+their flux has no such mode: there the swirl of MK and IG is integrated, that of AG frozen
+([Axisymmetry](#axisymmetry-200)).
 A wedge whose side faces carry another code, or that is not symmetric about $z = 0$,
 stops the setup. Mirror faces that are not planes normal to their axis, or a mirror on
 one side only, leave the component integrated, with a warning: give both faces the

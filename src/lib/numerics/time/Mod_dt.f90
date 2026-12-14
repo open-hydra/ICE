@@ -251,11 +251,23 @@ contains
   !> faces give a mode only to the components odd across mirror faces, which setup_freeze does not
   !> integrate (it warns where the faces are not mirror planes). With the linearised MUSCL scheme
   !> (the van Leer, van Albada and MC slopes in smooth flow) the rule is stable for cfl <= 1 with RK2
-  !> (Heun) and cfl <= 1.17 with RK3. The caller applies the cfl factor, the ramp and the ceilings; a
-  !> cell with nothing to carry (rate 0) keeps the dt it was given.
+  !> (Heun) and cfl <= 1.17 with RK3. On an axisymmetric wedge (ndir 2, delthe /= 0) the side faces are
+  !> no mirrors and have no such mode (wedge_flux), but their flux turns the velocity in the (y, z) plane:
+  !> the centrifugal and Coriolis terms 2 sin(delthe/2) A/V (rho w^2, -rho v w) rotate (v, w) at the rate
+  !> lambda = 2 sin(delthe/2) |w| A/V = |w|/r, A/V = |grad xi_3| the inverse width across the wedge. A
+  !> cloud that turns about the axis can have no speed along any resolved direction, so two terms in |w|
+  !> join the sum: lambda itself, a turn of at most cfl radians per step, inside RK3's stability interval
+  !> on the imaginary axis (|lambda dt| <= sqrt(3); Heun and Euler amplify a pure rotation by (1 +
+  !> (lambda dt)^4/4)^(1/2) and (1 + (lambda dt)^2)^(1/2) per step, as on the resolved directions without
+  !> their upwind dissipation); and, on each resolved direction d, |w| times the (y, z) part of its
+  !> normal, |(grad xi_d)_yz|, as the turn can bring the swirl onto that direction within the step
+  !> (without it a pure swirl takes a step of r/|w|, and its centrifugal velocity then crosses r/dr
+  !> cells in it). Without swirl both are zero and the step is unchanged. The caller applies the cfl
+  !> factor, the ramp and the ceilings; a cell with nothing to carry (rate 0) keeps the dt it was given.
   subroutine compute_dt_ (prim, tensor, dt)
     use ICE_Lib_Model
     use ICE_Global_m, only: ndir
+    use ICE_Mod_Metrics, only: delthe
     implicit none
     real(kind=R8), dimension(:),   intent(in)    :: prim
     real(kind=R8), dimension(:,:), intent(in)    :: tensor
@@ -270,6 +282,8 @@ contains
       versor = tensor(d,:) / gn
       rate   = rate + ( abs( dot_product (prim(2:4), versor) ) + wavespeed_make(prim, versor) ) * gn
     enddo
+    if (ndir == 2 .and. delthe /= 0._R8) rate = rate + abs(prim(4))*(2._R8*sin(0.5_R8*delthe)*norm2(tensor(3,:)) &
+                                         + norm2(tensor(1,2:3)) + norm2(tensor(2,2:3)))
     if (rate > 0._R8) dt = min (dt, 1._R8/rate)
 
   end subroutine compute_dt_

@@ -18,9 +18,14 @@ numbered solutions and on a residual row (res-diter divides N: every run writes 
                      res-threshold that stops A at an iteration K after the restart (from a run A0 that does not
                      stop): B must stop at K too, which it does only measured against the residual of A's first
                      iteration
-  wedge              the one-degree wedge of Axis/AG (axis row, side faces 200), its AG cloud set moving along x:
-                     the case whose w and P13, P23 a mirror freezes, steady, tecplot ascii; one side node plane
-                     moved by a relative 1e-12, so that a restart which does not freeze them fails
+  wedge              the one-degree wedge of Axis/AG (axis row, side faces 200), an IG cloud set moving along x
+                     and swirling about it (w integrated, the side faces the neighbouring wedges), steady,
+                     tecplot ascii
+  wedge-ag           the same wedge, its AG cloud set moving along x: the case whose w and P13, P23 AG keeps
+                     frozen on a wedge, steady, tecplot ascii; one side node plane moved by a relative 1e-12, so
+                     that a restart which does not freeze them fails
+  sector             a periodic sector of 45 degrees over 8 cells (200 on its k faces, their ends connections to
+                     each other, turned), an IG cloud moving along x and turning about it, steady, tecplot ascii
   families           the duct of fast/populations with three families, copy c driving family c at 2^(c-1) times
                      copy 1: every residual row holds 22 values, the domain's five norms and then each family's
   past-families      past-steady-tec on that duct: the rows the restart drops first hold 22 values each
@@ -45,8 +50,8 @@ restart then reads the solution and its counters (data set auxiliary data) throu
   floor-szplt        two identical runs A and A2 of the steady stream must write the same bytes, or a byte comparison
                      of A and B would say nothing about the restart; the legs below run only when it passes
   steady-szplt, transient-szplt, multigrid-szplt, wedge-szplt, past-steady-szplt, killed-szplt
-                     steady-tecplot, transient-tecplot, multigrid, wedge, past-steady-tec and killed in tecplot binary:
-                     the restart reads field.szplt, or, when killed took it, the last numbered .szplt
+                     steady-tecplot, transient-tecplot, multigrid, wedge-ag, past-steady-tec and killed in tecplot
+                     binary: the restart reads field.szplt, or, when killed took it, the last numbered .szplt
   coupled-szplt      coupled-vtk in tecplot binary: the restart reads its own field from field.szplt and the gas
                      field from INPUT/gas.tec, in ic-format, not from INPUT/gas.szplt
 
@@ -171,11 +176,42 @@ def past_families_leg(name):
 
 
 def wedge(work):
+    """Axis/AG's case (its make_case.py and input.ini) with an IG cloud set moving, u = 2 sin(2 pi x / Lx), and
+    swirling about the axis, w = sin(pi r / R): the swirl and its centrifugal and Coriolis terms are integrated across
+    the restart (an AG family keeps its swirl frozen on a wedge)."""
+    import numpy as np
+    mc = load('axis_ag', TEST / 'Axis' / 'AG' / 'make_case.py')
+    d = Path(work)
+    if d.exists():
+        shutil.rmtree(str(d))
+    for sub in ('INPUT', 'MESH', 'OUTPUT'):
+        (d / sub).mkdir(parents=True)
+    Rp, rho_m, rho, P, T = 1e-5, 2000.0, 1.0, 1.0, 300.0
+    X, Y, Z = mc.wedge(nx=40, nr=20, Lx=0.1, R=0.05, deg=1.0, r0=1e-8)
+    xc, yc, zc = mc.cc(X, Y, Z)
+    swirl = np.sin(math.pi * np.hypot(yc, zc) / 0.05)
+    one = np.ones(xc.shape)
+    n = rho / (4.0 / 3.0 * math.pi * Rp**3 * rho_m)
+    mc.write_tec(str(d / 'INPUT/ic.tec'), ['x', 'y', 'z', 'rho', 'u', 'v', 'w', 'P', 'T', 'n'], X, Y, Z,
+                 [rho * one, 2.0 * np.sin(2.0 * math.pi * xc / 0.1), 0 * one, swirl, P * one, T * one, n * one])
+    mc.write_bc(str(d / 'INPUT/bc.txt'), *xc.shape, {1: 300, 2: 300, 3: 300, 4: 300, 5: 200, 6: 200})
+    (d / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+    mc.write_tec(str(d / 'MESH/mesh.tec'), ['x', 'y', 'z'], X, Y, Z, [])
+    shutil.copy(str(TEST / 'Axis' / 'AG' / 'input.ini'), str(d / 'input.ini'))
+    ini_set(d, 'ICE-Family1', closure='IG')
+    ini_set(d, 'ICE-Parameters', iter_threshold=2 * N)
+    ini_set(d, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
+    ini_set(d, 'ICE-IO', sol_overwrite='false', sol_diter=5, res_diter=3, shell_diter=N)
+    return d
+
+
+
+def wedge_ag(work):
     """Axis/AG's case (its make_case.py and input.ini) with u = 2 sin(2 pi x / Lx) instead of the cloud at rest, and
-    its +delthe/2 node plane moved by a relative 1e-12. The setup still freezes w, P13 and P23 (the move is far
-    inside mesh_fit), but where they are integrated the move seeds them with round-off, as the nodes of a mesh
-    written by a mesher do, and their mode across the layer grows: a restart that does not freeze them fails. On the
-    exact wedge the two side faces cancel to the bit and w stays 0 even when integrated, so the leg could not tell."""
+    its +delthe/2 node plane moved by a relative 1e-12. AG keeps w, P13 and P23 frozen on a wedge (setup_freeze, by
+    closure), but where they are integrated the move seeds them with round-off, as the nodes of a mesh written by a
+    mesher do: a restart that does not freeze them differs. On the exact wedge the two side faces cancel to the bit
+    and w stays 0 even when integrated, so the leg could not tell."""
     import numpy as np
     mc = load('axis_ag', TEST / 'Axis' / 'AG' / 'make_case.py')
     d = Path(work)
@@ -197,6 +233,42 @@ def wedge(work):
     (d / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
     mc.write_tec(str(d / 'MESH/mesh.tec'), ['x', 'y', 'z'], X, Y, Z, [])
     shutil.copy(str(TEST / 'Axis' / 'AG' / 'input.ini'), str(d / 'input.ini'))
+    ini_set(d, 'ICE-Parameters', iter_threshold=2 * N)
+    ini_set(d, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
+    ini_set(d, 'ICE-IO', sol_overwrite='false', sol_diter=5, res_diter=3, shell_diter=N)
+    return d
+
+
+def sector(work):
+    """A periodic sector of 45 degrees about x over 8 cells (200 on both k faces: setup_sectors makes them connections
+    to each other, turned), 20 x 10 cells in (x, r), an IG cloud of uniform density moving along x, u = 2 sin(2 pi x /
+    Lx), and turning about it at sin(pi r / R): the seam's ghosts and turned flux across the restart."""
+    import numpy as np
+    mc = load('axis_ag', TEST / 'Axis' / 'AG' / 'make_case.py')
+    d = Path(work)
+    if d.exists():
+        shutil.rmtree(str(d))
+    for sub in ('INPUT', 'MESH', 'OUTPUT'):
+        (d / sub).mkdir(parents=True)
+    Rp, rho_m, rho, P, T = 1e-5, 2000.0, 1.0, 1.0, 300.0
+    x = np.linspace(0.0, 0.1, 21)
+    r = np.linspace(1e-8, 0.05, 11)
+    th = np.radians(np.linspace(-22.5, 22.5, 9))
+    X, Rr, Th = np.meshgrid(x, r, th, indexing='ij')
+    Y, Z = Rr * np.cos(Th), Rr * np.sin(Th)
+    xc, yc, zc = mc.cc(X, Y, Z)
+    rc = np.hypot(yc, zc)
+    turn = np.sin(math.pi * rc / 0.05)
+    one = np.ones(xc.shape)
+    n = rho / (4.0 / 3.0 * math.pi * Rp**3 * rho_m)
+    mc.write_tec(str(d / 'INPUT/ic.tec'), ['x', 'y', 'z', 'rho', 'u', 'v', 'w', 'P', 'T', 'n'], X, Y, Z,
+                 [rho * one, 2.0 * np.sin(2.0 * math.pi * xc / 0.1), -turn * zc / rc, turn * yc / rc, P * one,
+                  T * one, n * one])
+    mc.write_bc(str(d / 'INPUT/bc.txt'), *xc.shape, {1: 300, 2: 300, 3: 300, 4: 300, 5: 200, 6: 200})
+    (d / 'INPUT/phase.txt').write_text('condensed-dispersed phase\nA 1\n')
+    mc.write_tec(str(d / 'MESH/mesh.tec'), ['x', 'y', 'z'], X, Y, Z, [])
+    shutil.copy(str(TEST / 'Axis' / 'AG' / 'input.ini'), str(d / 'input.ini'))
+    ini_set(d, 'ICE-Family1', closure='IG')
     ini_set(d, 'ICE-Parameters', iter_threshold=2 * N)
     ini_set(d, 'ICE-Numerics', cfl_rise_threshold=3 * N // 2)
     ini_set(d, 'ICE-IO', sol_overwrite='false', sol_diter=5, res_diter=3, shell_diter=N)
@@ -374,7 +446,7 @@ def binary_main():
     fails += leg('steady-szplt', lambda w: stream(w, True, fmt))
     fails += leg('transient-szplt', lambda w: stream(w, False, fmt))
     fails += leg('multigrid-szplt', in_format(ring, fmt))
-    fails += leg('wedge-szplt', in_format(wedge, fmt))
+    fails += leg('wedge-szplt', in_format(wedge_ag, fmt))
     fails += went_past_leg('past-steady-szplt', True, fmt)
     fails += killed_leg('killed-szplt', fmt)
     fails += leg('coupled-szplt', lambda w: stream(w, True, fmt, gas=True))
@@ -396,6 +468,8 @@ def main():
     fails += leg('multigrid', ring)
     fails += res_threshold_leg('res-threshold')
     fails += leg('wedge', wedge)
+    fails += leg('wedge-ag', wedge_ag)
+    fails += leg('sector', sector)
     fails += leg('families', families)
     fails += past_families_leg('past-families')
     fails += went_past_leg('past-steady-tec', True, 'tecplot ascii')

@@ -265,6 +265,16 @@ ice_add_fast_script(MirrorTurned fast/mirror-turned "fast;implementation;bc;2D")
 # 2 degrees (and AG cold, MK), keeps its mass to 1e-12
 ice_add_fast_script(WedgeMass fast/wedge-mass "fast;implementation;bc;2D")
 
+# The swirl on an axisymmetric wedge is integrated for MK and IG: a ring in solid-body rotation follows the ballistic
+# solution (mass, angular momentum, <r^2>, the L1 order of MK), the step follows the turning rate, and a swirl seeded
+# on a 0.01-degree wedge keeps its value; AG keeps its swirl frozen (w, P13, P23 zero, the tensor realisable)
+ice_add_fast_script(WedgeSwirl fast/wedge-swirl "fast;implementation;bc;2D")
+
+# A 3-D periodic sector (200 on both k faces): the rotating ring as on the one-cell wedge, a blob carried over the
+# seam as on the full annulus, the same blob driven into 300 k faces turned off the axes (no mass lost), threads, and
+# the refusals of 200 on the k faces of a 3-D block that is no sector and of AG on a sector
+ice_add_fast_script(SectorPeriodic fast/sector-periodic "fast;implementation;bc;3D")
+
 # A restart goes on from the time of its solution: a steady one from its iteration count (minus
 # the solution time), Tecplot ASCII and vtk raw, a time-accurate one from the TIME of a vtk solution
 ice_add_fast_script(RestartTime fast/restart "fast;implementation")
@@ -471,6 +481,11 @@ ice_add_unit_test(InjectionGhostUnit unit/test_injection_ghost.f90 "fast;unit;im
 # wedge the cell turned by -/+ the angle (both layers, the AG tensor R P R^T); on the axis face and on a plane mesh the
 # mirror image
 ice_add_unit_test(WedgeGhostUnit unit/test_wedge_ghost.f90 "fast;unit;implementation;bc")
+
+# A periodic sector (setup_sectors): its 200 k records made connections to the other end, turned; the ghosts of both
+# layers the cells at the other end turned by -/+ the angle; an axisymmetric column gives the same state on both sides
+# of every k face, the seams included (sector_reconstruction), for MK, IG and AG
+ice_add_unit_test(SectorFillUnit unit/test_sector_fill.f90 "fast;unit;implementation;bc")
 
 # A 413 face whose march is not finite (the gas viscosity NaN, the rest finite and entering) stops the run at the fill,
 # naming the face and the family, instead of injecting at the ratio 1. Passes on the message alone: the program writes a
