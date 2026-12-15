@@ -118,14 +118,18 @@ such cells on the pair, $2.2\times10^{-8}$ kg on G alone.
 0.994: below 1.02, so the bound alone does not see it, but above the first-order ratio 0.975.
 
 **The collision** (`CutCollision`). The two clouds of R3 at second order (MUSCL, minmod, RK2 at
-CFL 0.4 to $t = 0.4$) on the pair with G periodic (`201`: with `400` faces the minmod tails would
-take $4.6\times10^{-9}$ of the mass out through G's face $x = 1$). The pair completes; it floors no
+CFL 0.4 to $t = 0.4$) on the pair with G periodic (`201`). The pair is closed because mass leaves a
+box of `400` faces through the clouds' tails: by $t = 0.4$, $4.6\times10^{-9}$ of it with minmod
+and $8.4\times10^{-8}$ at first order leave through G's face $x = 1$; closed, the pair keeps its
+mass to $1.6\times10^{-15}$ or less at every solution, at both orders. The pair completes; it floors no
 density (if it did, the most negative density before the floor would have to stay above
 $-1.1\times10^{-15}$); its composite mass, less what the floor added, stays within
 $9\times10^{-14}$ of its start (measured $1.4\times10^{-15}$); its largest $\lvert u \rvert$ over
 the cells above `rho_empty` is at most $1 + 10^{-12}$ (measured 1 to the last digit, as on G alone):
 an upwind pressureless update gives a cell a mass-weighted mean of its own and its inflow faces'
-velocities.
+velocities. The blow-up that a rule for empty cells and a bound on H's pieces were to stop (a run
+ending on an invalid state, or $\lvert u \rvert$ above 10 m/s) does not occur on this case without
+them: the largest $\lvert u \rvert$ is 1.000000000000000.
 
 **What fails it.** The cut cells taking their pieces' fluxes times $1 + 10^{-9}$: the mass drifts by
 $4.2\times10^{-10}$ (R3: $3.3\times10^{-10}$ MK, $3.9\times10^{-10}$ IG). Every piece's momentum flux

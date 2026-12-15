@@ -25,10 +25,13 @@ none.
      mass at the end within 9e-14 of its start, relative, once the mass the floor added is taken off; the largest |u|
      over its cells above rho_empty at most 1 + 1e-12 (the clouds' own speed: an upwind pressureless update keeps a
      mass-weighted mean of its cells' and its inflow faces' velocities); G alone (its outer faces 400) printed.
-     Through 400 outer faces the pair would lose mass that ICE conserves: the first-order and minmod tails of the
-     cloud moving +x cross the cut where H's finer cells hold a thinner tail of the other one, pass through H and
-     leave through G's face x = 1 (4.6e-9 of the mass by t = 0.4 with minmod, 8.4e-8 at first order); on G alone the
-     two clouds share their columns and nothing leaves.
+     The pair is closed because mass leaves a box of 400 faces through the clouds' tails: those of the cloud moving
+     +x cross the cut where H's finer cells hold a thinner tail of the other one, pass through H and leave through
+     G's face x = 1, 4.6e-9 of the mass by t = 0.4 with minmod and 8.4e-8 at first order; closed, the pair keeps
+     its mass to 1.6e-15 or less at every solution, at both orders. On G alone the two clouds share their columns and
+     nothing leaves. The blow-up that a rule for empty cells and a bound on the owner's pieces were to stop (a run
+     ending on an invalid state, or |u| above 10 m/s) does not occur on this case without them: max |u| over the
+     cells above rho_empty is 1.000000000000000.
 
 ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/<legs>/ after a pass; ICE_T_LEGS (default "t1") the legs."""
 import importlib.util

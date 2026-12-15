@@ -35,7 +35,8 @@ naming the file, the line or the record and the cell, on anything that does not 
   unphysical (a negative density or pressure) has its slopes halved until it is not, as at any face
   ([Boundary Faces](../../theory/numerics/boundaries.md)); no other bound applies there: a bound on H's density
   gradient at its pieces and a rule that gives an empty side no velocity were measured and not taken. Every other face
-  keeps ICE's MUSCL. The set-up prints `Cut-overlap, second order:` with the band's size.
+  keeps ICE's MUSCL. At a mirror face (`200`, `300`, `301`) of a band cell only the momentum (with AG the
+  tensor) crosses, as at any mirror face. The set-up prints `Cut-overlap, second order:` with the band's size.
 - The ghost cells of a `105` face are a weighted blend of G's donors, those of a `106` face of H's; a retired cell
   is filled from H in the same way, and takes no step of its own. The ghost cells that read a retired cell are filled
   again once it is.
