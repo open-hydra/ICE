@@ -38,8 +38,9 @@ change an input or a build.
   The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and AG
   closures, stage by stage too, no density floored with MK and IG, the mass of two clouds colliding on the pair
   closed, a steady run, a one-way drag relaxation, two families through the cut, the floor's line), the unit test
-  `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the
-  coupled paths: sources, step bounds, a steady burn-out that takes a group as one cell, generated mass and births),
+  `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, an
+  empty one's on the wedge too, and the coupled paths: sources, step bounds, a steady burn-out that takes a group as
+  one cell, generated mass and births),
   the legs `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs`
   leg of `IniError`.
 - Such a mesh is solved at second order too (`space-reconstruction = MUSCL`): next to the cut, the cells of the cut

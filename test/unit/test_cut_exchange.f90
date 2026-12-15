@@ -21,6 +21,9 @@
 !>   T1 compute_dt on MK-aligned (2-D, one cell 1e-3 thick) and MK-wedge (a wedge of one degree): the cut cells, open
 !>      whole with their face on the owner closed and its pieces over it, take the step of the same cell read without
 !>      the cut file (to 1e-13), every active cell its step bit for bit, a retired cell 0
+!>   T2 bound_empty_dt, steady, on MK-wedge, its drops swirling (w = 0.25 m/s): a lone cut cell, open whole, emptied
+!>      with a birth rate takes the step of the same empty whole cell read without the cut file (to 1e-13), below
+!>      the occupied cells' 1: an empty whole cell's bound has no swirl term, nor has an empty cut unit's
 !>   G1 compute_ghost on MK-side, the owner's density varying cell to cell and every retired cell holding another,
 !>      stale one: each retired cell takes the blend of its donors (to 1e-14), and the first ghost of each wall record of
 !>      a retired cell (the records the fill takes again after the retired cells) the retired cell's new density
@@ -113,6 +116,7 @@ program test_cut_exchange
   call burnout()
   call steps('aligned')
   call steps('wedge')
+  call empty_steps_wedge()
   call refill()
   call burn_bound()
   call source_fold()
@@ -519,6 +523,48 @@ contains
     call check(grid%dtglobal == plain%dtglobal .or. abs(grid%dtglobal - plain%dtglobal) <= 1.e-13_R8*plain%dtglobal, &
                'T1 '//pair//': the smallest step as the whole cells''')
   end subroutine steps
+
+  !> T2
+  subroutine empty_steps_wedge()
+    type(ICE_domain_type), target :: grid, plain
+    real(R8) :: pk(6), dc, dp
+    integer  :: q, b, c(4), lone(4)
+    logical  :: accurate
+
+    accurate = obj_time_scheme%time_accurate
+    call build('wedge', grid, .true.)
+    call build('wedge', plain, .false.)
+    obj_time_scheme%time_accurate = .false.
+    call assign_all(1)
+    call steps_all(grid, 1, 1._R8)
+    do b = 1, plain%nb
+      plain%blk(b)%cond_phase(1)%dt = 1._R8
+    enddo
+    ! a cut cell in no group
+    lone = 0
+    do q = 1, grid%cut%ncut
+      c = grid%cut%cut(:, q)
+      if (all(grid%blk(c(1))%cut_mate(:, c(2), c(3), c(4)) == 0)) then
+        lone = c
+        exit
+      endif
+    enddo
+    grid%blk(lone(1))%cond_phase(1)%prim(1, lone(2), lone(3), lone(4)) = 0._R8
+    plain%blk(lone(1))%cond_phase(1)%prim(1, lone(2), lone(3), lone(4)) = 0._R8
+    call clear_import_rates(grid, 1)
+    call clear_import_rates(plain, 1)
+    pk = [1._R8, 0.01_R8, 0._R8, 0._R8, 3.e5_R8, 1.e9_R8]
+    call add_birth_rate(grid%blk(lone(1)), 1, lone(2), lone(3), lone(4), pk)
+    call add_birth_rate(plain%blk(lone(1)), 1, lone(2), lone(3), lone(4), pk)
+    call bound_empty_dt(1, 0.5_R8, grid)
+    call bound_empty_dt(1, 0.5_R8, plain)
+    dc = grid%blk(lone(1))%cond_phase(1)%dt(lone(2), lone(3), lone(4))
+    dp = plain%blk(lone(1))%cond_phase(1)%dt(lone(2), lone(3), lone(4))
+    call check(lone(1) > 0 .and. dp < 1._R8 .and. abs(dc - dp) <= 1.e-13_R8*dp, 'T2 wedge: an emptied lone cut '// &
+               'cell a birth fills steps under bound_empty_dt as the same empty whole cell, '//e3(dc)//' against '// &
+               e3(dp)//' (off by '//e3(abs(dc - dp)/dp)//')')
+    obj_time_scheme%time_accurate = accurate
+  end subroutine empty_steps_wedge
 
 
   !> G1
