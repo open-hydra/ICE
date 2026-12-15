@@ -17,7 +17,10 @@ one of a cut cell: the two members of a group hold one state, so the group count
      201: the pair is closed): the composite mass and momentum at every solution (every 10 steps) within 9e-14 of
      their start, relative to the cloud's; the two members of every group alike, bit for bit; non-vacuity: H's mass
      changes by at least 0.25 of the cloud's (every face of H is a 105 face, so that change crossed the pieces), else
-     FAIL "no flux crossed the cut"
+     FAIL "no flux crossed the cut"; and stage by stage, MK: the first 12 steps with a solution after each (forward
+     Euler, one stage a step), the composite mass within 1e-13 of the stage before's at each stage, H's mass changed
+     at each by more than 1e-6 of the cloud's (the cloud straddles H's faces from the start). The whole run's stages
+     one by one would write 70 solutions of 5 MB: its drift is checked every 10 steps
   R3 positivity (r = 2), MK and IG (P = 0.25 rho, as R1): 4a, and 4b (two clouds of R = 0.12 at (0.02, 0.45, 0.5),
      u = (1, 0, 0), and (0.52, 0.45, 0.5), u = (-1, 0, 0), until t = 0.4): no density floored (no floor warning in
      the log), on the pair and on G alone (the control)
@@ -168,6 +171,31 @@ def cloud_4b(x):
 def r2(rep):
     for closure in ('MK', 'IG', 'AG'):
         r2_closure(rep, closure)
+    r2_stages(rep)
+
+
+def r2_stages(rep):
+    pair = cut_pair('box', 2)
+    pair['codes'][1] = {f: (201 if c == 400 else c) for f, c in pair['codes'][1].items()}
+    d = WORK / 'r2-4a-stages'
+    nstep = 12
+    ic = write_cut_case(d, pair, cloud_4a, nstep, 0.5, scheme='euler', cfl=0.4, sol_diter=1, comment=COMMENT)
+    if try_run(rep, run, d) is None:
+        return
+    m0, _, mh0 = totals(pair, {b: ic[b] for b in ic})
+    files = sorted((d / 'OUTPUT').glob('field[0-9]*.tec'), key=lambda f: int(f.stem[len('field'):]))
+    worst, least, apart, prev, prevh = 0.0, float('inf'), 0, m0, mh0
+    for f in files:
+        sol, _ = solution(d, f.name)
+        m, _, mh = totals(pair, sol)
+        worst = max(worst, abs(m - prev) / m0)
+        least = min(least, abs(mh - prevh) / m0)
+        apart = max(apart, groups_apart(pair, sol))
+        prev, prevh = m, mh
+    rep.check(len(files) == nstep and worst <= 1e-13 and least > 1e-6 and apart == 0,
+              'R2 4a, stage by stage (%d solutions of %d stages, forward Euler): the composite mass within %.2e of the '
+              'stage before\'s at most (bound 1e-13), H\'s mass changed by %.2e of the cloud\'s at least (more than '
+              '1e-6), %d groups apart' % (len(files), nstep, worst, least, apart))
 
 
 def r2_closure(rep, closure):
