@@ -128,6 +128,8 @@ contains
   !> the mesh resolves (the face between the two members excluded) and over their pieces, V its open volume, the
   !> holder's state; on a parallelepiped cut nowhere it is compute_dt_'s rule. Then the cfl factor, the ramp and the
   !> ceilings as compute_dt, for both members. A retired cell takes no step (dt 0) and does not bound the others.
+  !> On an axisymmetric wedge the sum takes compute_dt_'s two terms in the swirl |w|: |w| |(n_f)_yz| |S_f| on each face
+  !> and piece, and 2 V |w| 2 sin(delthe/2) |grad xi_3| of the holder; zero without swirl.
   !> Orphaned: every thread of compute_dt's region calls it, its loops are shared.
   !> The rate's sum is unit_rate's with prim (bound_empty_dt's): the two loops change together.
   subroutine cut_dt (p, cfl, cfl_rampa_iter, dt_max, tau_limit, tau_factor, grid, dtmin)
@@ -135,6 +137,7 @@ contains
     use ICE_Global_m
     use ICE_Advanced_Types_m
     use ICE_Lib_Model
+    use ICE_Mod_Metrics, only: delthe
     implicit none
     integer(kind=I4),      intent(in)    :: p, cfl_rampa_iter
     real(kind=R8),         intent(in)    :: cfl, dt_max, tau_factor
@@ -142,7 +145,7 @@ contains
     type(ICE_domain_type), intent(inout) :: grid
     real(kind=R8),         intent(inout) :: dtmin
     integer(kind=I4) :: u, e, d, q, r, cb, ci, cj, ck, ob, oi, oj, ok, lo(3), up(3), nb
-    real(kind=R8)    :: rate, dt, tau, area, prim(ncond_max)
+    real(kind=R8)    :: rate, dt, tau, area, prim(ncond_max), swirl
 
     !$omp do schedule(dynamic, 16)
     do u = 1, grid%cut%nunit
@@ -150,7 +153,13 @@ contains
       cb = grid%cut%unit_c(1,1,u) ; ci = grid%cut%unit_c(2,1,u)
       cj = grid%cut%unit_c(3,1,u) ; ck = grid%cut%unit_c(4,1,u)
       prim(1:nb) = grid%blk(cb)%cond_phase(p)%prim(:,ci,cj,ck)
-      rate = 0._R8
+      !> The swirl of an axisymmetric wedge (compute_dt_): at the holder, then on each face and piece
+      swirl = 0._R8
+      rate  = 0._R8
+      if (ndir == 2 .and. delthe /= 0._R8) then
+        swirl = abs(prim(4))
+        rate  = 2._R8*grid%cut%unit_v(u) * swirl*2._R8*sin(0.5_R8*delthe)*norm2(grid%blk(cb)%M(ci,cj,ck)%c(3,:))
+      end if
       do e = 1, grid%cut%unit_n(u)
         cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
         cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
@@ -170,7 +179,8 @@ contains
         do r = grid%cut%cell_first(q), grid%cut%cell_first(q+1) - 1
           area = norm2(grid%cut%pc_S(:,grid%cut%cell_pc(r)))
           if (area > 0._R8) rate = rate + (abs(dot_product(prim(2:4), grid%cut%pc_S(:,grid%cut%cell_pc(r))/area)) + &
-                                           wavespeed_make(prim(1:nb), grid%cut%pc_S(:,grid%cut%cell_pc(r))/area))*area
+                                           wavespeed_make(prim(1:nb), grid%cut%pc_S(:,grid%cut%cell_pc(r))/area) + &
+                                           swirl*norm2(grid%cut%pc_S(2:3,grid%cut%cell_pc(r))/area))*area
         enddo
       enddo
       dt = 1e+5
@@ -206,7 +216,7 @@ contains
       type(ICE_f_metrics_type), intent(in) :: f
       face_rate = 0._R8
       if (.not. f%A > 0._R8) return
-      face_rate = (abs(dot_product(prim(2:4), f%N)) + wavespeed_make(prim(1:nb), f%N))*f%A
+      face_rate = (abs(dot_product(prim(2:4), f%N)) + wavespeed_make(prim(1:nb), f%N) + swirl*norm2(f%N(2:3)))*f%A
     end function face_rate
 
   end subroutine cut_dt
@@ -216,19 +226,32 @@ contains
   !> members left out) and over their pieces of |S_f| times a speed along n_f, the sum cut_dt takes: with prim,
   !> |u . n_f| + a(n_f) of that state; with umax, sum_c umax_c |n_f,c|, which bounds |u . n_f| for every velocity
   !> whose components are at most umax_c in magnitude. 2 V over it is the unit's step at cfl 1 (bound_empty_dt).
-  !> The loop is cut_dt's rate loop: the two change together.
+  !> The loop is cut_dt's rate loop: the two change together; so do the two terms in the swirl of an axisymmetric
+  !> wedge, |w| that of prim, or umax(3).
   real(kind=R8) function unit_rate (grid, u, prim, umax) result(rate)
     use ICE_Global_m,         only: ndir
     use ICE_Advanced_Types_m, only: ICE_domain_type
     use ICE_Lib_Model,        only: wavespeed_make
+    use ICE_Mod_Metrics,      only: delthe
     implicit none
     type(ICE_domain_type),   intent(in) :: grid
     integer(kind=I4),        intent(in) :: u
     real(kind=R8), optional, intent(in) :: prim(:), umax(3)
     integer(kind=I4) :: e, d, q, r, cb, ci, cj, ck, ob, oi, oj, ok, lo(3), up(3)
-    real(kind=R8)    :: area
+    real(kind=R8)    :: area, swirl
 
-    rate = 0._R8
+    swirl = 0._R8
+    rate  = 0._R8
+    if (ndir == 2 .and. delthe /= 0._R8) then
+      if (present(prim)) then
+        swirl = abs(prim(4))
+      else
+        swirl = umax(3)
+      end if
+      cb = grid%cut%unit_c(1,1,u) ; ci = grid%cut%unit_c(2,1,u)
+      cj = grid%cut%unit_c(3,1,u) ; ck = grid%cut%unit_c(4,1,u)
+      rate = 2._R8*grid%cut%unit_v(u) * swirl*2._R8*sin(0.5_R8*delthe)*norm2(grid%blk(cb)%M(ci,cj,ck)%c(3,:))
+    end if
     do e = 1, grid%cut%unit_n(u)
       cb = grid%cut%unit_c(1,e,u) ; ci = grid%cut%unit_c(2,e,u)
       cj = grid%cut%unit_c(3,e,u) ; ck = grid%cut%unit_c(4,e,u)
@@ -261,9 +284,9 @@ contains
       face_rate = 0._R8
       if (.not. A > 0._R8) return
       if (present(prim)) then
-        face_rate = (abs(dot_product(prim(2:4), N)) + wavespeed_make(prim, N))*A
+        face_rate = (abs(dot_product(prim(2:4), N)) + wavespeed_make(prim, N) + swirl*norm2(N(2:3)))*A
       else
-        face_rate = sum(umax*abs(N))*A
+        face_rate = (sum(umax*abs(N)) + swirl*norm2(N(2:3)))*A
       end if
     end function face_rate
 
