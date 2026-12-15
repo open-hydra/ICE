@@ -511,12 +511,11 @@ contains
   !> itself where they copy the cell (an extrapolation face; a wall or an inlet the particles leave through), the first
   !> ghost's state otherwise. A copied ghost leaves an index reconstruction no slope at the face, its two sides equal:
   !> the band's two sides agree there too, and the flux does not jump when a normal velocity of round-off size turns
-  !> a wall's mirror into a copy.
+  !> a wall's mirror into a copy. On a mirror face the slots the mirror leaves alone carry nothing, as in record_flux.
   subroutine band_record_flux(grid, p, n, flux, beta_val)
     use ICE_Global_m
     use ICE_Advanced_Types_m
     use ICE_Lib_Riemann
-    use ICE_Lib_AG,         only: mirror_tensor_AG
     use ICE_Config_Types_m, only: obj_condensed
     implicit none
     type(ICE_domain_type), intent(in)  :: grid
@@ -525,6 +524,7 @@ contains
     real(kind=R8),         intent(in)  :: beta_val
     integer(kind=I4) :: b, f, i, j, k, ig, jg, kg, dir, s, nc, fi(3), rule
     real(kind=R8)    :: normal(3), area, qc(ncond_max), qg(ncond_max), veln
+    logical          :: mirror
 
     b = grid%bc(n)%b
     i = grid%bc(n)%i ; j = grid%bc(n)%j ; k = grid%bc(n)%k
@@ -540,14 +540,15 @@ contains
     call band_state(grid%blk(b), p, nc, s, grid%blk(b)%cut_band%xf(:,f,s), beta_val, obj_condensed(mat_of(p)), &
                     solid_of(p), qc(1:nc))
     qg(1:nc) = grid%blk(b)%cond_phase(p)%prim(1:nc,ig,jg,kg)
+    mirror = .false.
     select case (grid%bc(n)%type)
       case (200, 300, 301, 401:403)
         veln = dot_product(grid%blk(b)%cond_phase(p)%prim(2:4,i,j,k), normal)
         rule = ghost_rule(grid%bc(n), veln)
         if (rule == GHOST_MIRROR) then
+          mirror = .true.
           qg(1:nc) = qc(1:nc)
-          qg(2:4)  = qc(2:4) - 2._R8*dot_product(qc(2:4), normal)*normal
-          if (nbase(p) == 12) qg(5:10) = mirror_tensor_AG(qc(5:10), normal)
+          call mirror_state(qg(1:nc), normal, nbase(p))
         else if (rule == GHOST_COPY) then
           qg(1:nc) = qc(1:nc)
         end if
@@ -558,6 +559,12 @@ contains
       flux(1:nc) =   riemann(qg(1:nc), qc(1:nc), normal, obj_condensed(mat_of(p))) * area
     else
       flux(1:nc) = - riemann(qc(1:nc), qg(1:nc), normal, obj_condensed(mat_of(p))) * area
+    end if
+
+    !> A mirror face: only the momentum (with AG the tensor, slots 5:10) crosses, as in record_flux
+    if (mirror) then
+      flux(1) = 0._R8
+      flux(merge(11, 5, nbase(p) == 12):nc) = 0._R8
     end if
 
   end subroutine band_record_flux
