@@ -42,7 +42,7 @@ if [[ ! -x $ICE_BIN ]]; then
   echo "[fast] no ICE binary at $ICE_BIN -- build first"; exit 1
 fi
 
-WORK=$HERE/work
+WORK=$HERE/work${ICE_REFUSALS_MPI:+-ranks}
 rm -rf "$WORK"; mkdir -p "$WORK"
 fail=0
 
@@ -55,7 +55,7 @@ accept() {
   cp "$ROOT/test/$case/input.ini" "$dir/"
   ( cd "$dir" && eval "$mutation" ) || { echo "[fast] FAIL: $label (could not apply the mutation)"; fail=1; return; }
   ( cd "$dir" && mkdir -p OUTPUT && ulimit -s unlimited && OMP_NUM_THREADS=${ICE_FAST_THREADS:-1} \
-    timeout 600 "$ICE_BIN" > log 2>&1 ); rc=$?
+    timeout 600 ${ICE_LAUNCH:-} "$ICE_BIN" > log 2>&1 ); rc=$?
   ok=1
   [[ $rc -eq 0 ]] || ok=0
   IFS=';' read -ra need <<< "$texts"
@@ -78,7 +78,7 @@ refuse() {
   cp "$ROOT/test/$case/input.ini" "$dir/"
   ( cd "$dir" && eval "$mutation" ) || { echo "[fast] FAIL: $label (could not apply the mutation)"; fail=1; return; }
   ( cd "$dir" && mkdir -p OUTPUT && ulimit -s unlimited && OMP_NUM_THREADS=${ICE_FAST_THREADS:-1} \
-    timeout 600 "$ICE_BIN" > log 2>&1 ); rc=$?
+    timeout 600 ${ICE_LAUNCH:-} "$ICE_BIN" > log 2>&1 ); rc=$?
   ok=1
   [[ $rc -ne 0 ]] || ok=0
   IFS=';' read -ra need <<< "$texts"
@@ -109,6 +109,15 @@ PY
 }
 # line <key=value ...>: the constants on the one material line of the phase file
 line() { printf 'condensed-dispersed phase\nA 1 %s\n' "$1" > INPUT/phase.txt; }
+
+# ICE_REFUSALS_MPI=<n> (RefusalsMPI, registered with an MPI build only): only the rows that need ranks, ICE started on
+# n ranks: a cut-overlap mesh on more than one rank stops at set-up
+if [[ -n ${ICE_REFUSALS_MPI:-} ]]; then
+  ICE_LAUNCH="mpirun -np $ICE_REFUSALS_MPI"
+  refuse_lines Cut/MK-box "cut-overlap: $ICE_REFUSALS_MPI MPI ranks" ":" \
+         "[ERROR] ICE: cut-overlap boundaries (105/106) run on one MPI rank, and this run has $ICE_REFUSALS_MPI ranks"
+  exit $fail
+fi
 
 refuse Doisneau/MK "unknown flux limiter"        "sed -i 's/^flux-limiter .*/flux-limiter = Bogus/' input.ini" \
        "flux-limiter must be one of;superbee"
@@ -186,6 +195,10 @@ refuse_lines Cut/MK-box "cut-overlap: format version 2" "sed -i '1s/ 1\$/ 2/' IN
        "[ERROR] ICE: INPUT/cut.txt line 1: format version 2, and this version reads CUT 1"
 refuse_lines Cut/MK-box "cut-overlap: a cell index past the block" "awk 'NR == 6 {\$2 = 16} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
        "[ERROR] ICE: INPUT/cut.txt line 6 (CELLS): the cell (block 1, cell 16 4 4) is not a cell of the mesh"
+refuse_lines Cut/MK-box "cut-overlap: a face index past the block" "awk 'NR == 331 {\$3 = 16} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 331 (FACES): the face (block 1, cell 16 4 4, direction 1) is not a face of the mesh"
+refuse_lines Cut/MK-box "cut-overlap: a face of no direction of the mesh" "awk 'NR == 331 {\$2 = 4} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
+       "[ERROR] ICE: INPUT/cut.txt line 331 (FACES): the face (block 1, cell 7 4 4, direction 4) is not a face of the mesh"
 # The first piece of cut cell (7, 4, 4), of G's cells 1/12 m wide, moved by 1e-8 h^2 = 1e-8/144 m2: ten times the
 # tolerance, whatever the size of the piece
 refuse_lines Cut/MK-box "cut-overlap: a cut cell that does not close" \
@@ -219,7 +232,7 @@ refuse_lines Cut/MK-side "cut-overlap: a 106 donor ghost cell of a cut cell (cha
 # with its RETIRED lines, a group of two cells, every face listed once and a face of a cut or retired cell, every face
 # between a retired cell and an active or cut one listed closed, a piece on a 105 face of its owner cell, the weights of
 # the retired cells and of the ghost layers in [0, 1] (above 0 for a 105) and summing to 1. A cut-overlap run on more
-# than one MPI rank stops at set-up as well: that refusal has no row here, as this runner starts ICE on one rank
+# than one MPI rank stops at set-up as well: that row runs only as RefusalsMPI (ICE_REFUSALS_MPI, above)
 refuse_lines Cut/MK-box "cut-overlap: a cell in a block that is no cut block" \
        "awk 'NR == 6 {\$1 = 2} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
        "[ERROR] ICE: INPUT/cut.txt line 6 (CELLS): the cell (block 2, cell 7 4 4) is in block 2, the cut block of no pair of PAIRS"

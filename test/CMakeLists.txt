@@ -606,6 +606,11 @@ if(USE_MPI)
         ENVIRONMENT "${_ICE_TEST_ENV};ICE_FAST_CASE=Doisneau/IG-chimera;ICE_FAST_ITER=500"
         RESOURCE_LOCK fast-mpi-equiv-work)
 
+    # The Refusals rows that need ranks (ICE_REFUSALS_MPI): a cut-overlap mesh on 2 ranks stops at set-up
+    ice_add_fast_script(RefusalsMPI fast/refusals "fast;implementation;refusal;cut;needs-mpi")
+    set_tests_properties(RefusalsMPI PROPERTIES
+        ENVIRONMENT "${_ICE_TEST_ENV};ICE_REFUSALS_MPI=2")
+
     # The same multigrid case again, this time also across ranks: each level carries
     # its own halo schedule, so a level switch has to move the exchange with it.
     ice_add_fast_script(MPIEquivMultigrid fast/multigrid "fast;implementation;multigrid;needs-mpi")
