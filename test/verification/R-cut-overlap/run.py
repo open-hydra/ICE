@@ -18,9 +18,9 @@ one of a cut cell: the two members of a group hold one state, so the group count
      their start, relative to the cloud's; the two members of every group alike, bit for bit; non-vacuity: H's mass
      changes by at least 0.25 of the cloud's (every face of H is a 105 face, so that change crossed the pieces), else
      FAIL "no flux crossed the cut"
-  R3 positivity (r = 2): 4a, and 4b (two clouds of R = 0.12 at (0.02, 0.45, 0.5), u = (1, 0, 0), and (0.52, 0.45,
-     0.5), u = (-1, 0, 0), until t = 0.4): no density floored (no floor warning in the log), on the pair and on G
-     alone (the control)
+  R3 positivity (r = 2), MK and IG (P = 0.25 rho, as R1): 4a, and 4b (two clouds of R = 0.12 at (0.02, 0.45, 0.5),
+     u = (1, 0, 0), and (0.52, 0.45, 0.5), u = (-1, 0, 0), until t = 0.4): no density floored (no floor warning in
+     the log), on the pair and on G alone (the control)
   R4 a steady run (r = 1): an inlet (402, 1 kg/m3 at 1 m/s along x, drops of the cloud's size and temperature) on
      G's face 1, the cloud at 0.5 kg/m3 and 1 m/s, local steps, res-threshold 1e-10: the run stops on the residual
      before iter-threshold; the uniform inflow, the exact steady state of the first-order scheme with the cut cells and
@@ -204,16 +204,19 @@ def r2_closure(rep, closure):
 
 
 def r3(rep):
-    for label, cloud, t_end in (('4a', cloud_4a, 0.5), ('4b', cloud_4b, 0.4)):
-        pair = cut_pair('box', 2)
-        for one in (False, True):
-            d = WORK / ('r3-%s-%s' % (label, 'one' if one else 'pair'))
-            write_cut_case(d, pair, cloud, 10 ** 6, t_end, scheme='RK2', cfl=0.4, one_block=one, comment=COMMENT)
-            if try_run(rep, run, d) is None:
-                continue
-            log = (d / 'log').read_text(errors='replace')
-            floored = 'negative densit' in log
-            rep.check(not floored, 'R3 %s, %s: no density floored' % (label, 'G alone' if one else 'the pair'))
+    for closure in ('MK', 'IG'):
+        for label, cloud, t_end in (('4a', cloud_4a, 0.5), ('4b', cloud_4b, 0.4)):
+            pair = cut_pair('box', 2)
+            for one in (False, True):
+                d = WORK / ('r3-%s-%s%s' % (label, 'one' if one else 'pair', '' if closure == 'MK' else '-' + closure))
+                write_cut_case(d, pair, cloud, 10 ** 6, t_end, scheme='RK2', cfl=0.4, one_block=one, comment=COMMENT,
+                               closure=closure)
+                if try_run(rep, run, d) is None:
+                    continue
+                log = (d / 'log').read_text(errors='replace')
+                floored = 'negative densit' in log
+                rep.check(not floored, 'R3 %s %s, %s: no density floored'
+                          % (closure, label, 'G alone' if one else 'the pair'))
 
 
 def history_last(d):
