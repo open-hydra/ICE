@@ -53,7 +53,7 @@ test/
 │   ├── O-solid-advection/     # Solidification in a steady stream: recursion, closed form, leak, no lock
 │   ├── R-cut-overlap/         # Cut-overlap pairs at first order: free stream, conservation, positivity, the floor's line
 │   ├── S-cut-symmetry/        # Second order next to the cut: a field of one coordinate kept so between walls
-│   └── T-cut-second-order/    # A cloud at second order across the cut against the cut block alone
+│   └── T-cut-second-order/    # Second order across the cut: a cloud against the cut block alone, a collision
 ├── fast/                      # Short invariant checks, no stored references
 │   ├── common.sh              # Shared helpers (short run, compare byte for byte)
 │   ├── openmp-equiv/          # 1 vs 4 threads bit-identical

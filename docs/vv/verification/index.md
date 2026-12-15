@@ -54,7 +54,7 @@ Sorted by letter; each page groups its cases by what they check.
 | Q | `WaterColumn` | Water drops in a column of air: the wet-bulb drop, a spray with slip, freezing, evaporation then freezing, two materials | [Water in a Column](water-column.md) |
 | R | `CutOverlap` | The first order across a cut: free stream, conservation across the pieces, positivity, a steady inflow, drag, two families | [Cut-overlap](cut-overlap.md#r-a-cloud-on-a-cut-overlap-pair) |
 | S | `CutSymmetry` | The second order next to a cut: a field of one coordinate kept so between walls, extrapolation faces and inlets | [Cut-overlap](cut-overlap.md#s-a-field-of-one-coordinate) |
-| T | `CutSecondOrderCloud` | The second order across a cut: a translated cloud's error against the cut block's alone | [Cut-overlap](cut-overlap.md#t-a-cloud-at-second-order) |
+| T | `CutSecondOrderCloud`, `CutCollision` | The second order across a cut: a translated cloud's error against the cut block's alone; two clouds colliding, their mass kept | [Cut-overlap](cut-overlap.md#t-a-cloud-at-second-order) |
 
 The letters are the directory names under `test/verification/`, given in the order the cases
 were written.

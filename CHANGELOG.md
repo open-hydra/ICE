@@ -36,8 +36,8 @@ change an input or a build.
   records. A density floored after an update on such a mesh adds a line after the floor's count, at the shell
   cadence and at the end: the most negative density before the floor, its cell, and the mass the floor added.
   The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and AG
-  closures, stage by stage too, no density floored with MK and IG, a steady run, a one-way drag relaxation, two
-  families through the cut, the floor's line), the unit test
+  closures, stage by stage too, no density floored with MK and IG, the mass of two clouds colliding on the pair
+  closed, a steady run, a one-way drag relaxation, two families through the cut, the floor's line), the unit test
   `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the
   coupled paths: sources, step bounds, a steady burn-out that takes a group as one cell, generated mass and births),
   the legs `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs`
@@ -55,7 +55,9 @@ change an input or a build.
   were measured and not taken). The positions are the cut file's and the 24-tetrahedron centroid of every other cell (`cell_centroid24`,
   `ICE_Mod_Metrics`, which also makes `compute_metrics` public). The unit test `CentroidUnit`, the verification case
   `CutSymmetry`, the verification case `CutSecondOrderCloud` (a cloud translated across the cut at second order, its
-  error at most 1.02 of the cut block's alone and below the first order's ratio), the legs `Equiv3DCutThreadsMUSCL`,
+  error at most 1.02 of the cut block's alone and below the first order's ratio), the verification case
+  `CutCollision` (two clouds colliding on the pair at second order, the pair closed: its mass kept to 9e-14, no
+  velocity above the clouds'), the legs `Equiv3DCutThreadsMUSCL`,
   `Equiv3DCutGroupsMUSCL` and `cut-box-muscl` of `RestartExact`, and accept rows of `Refusals` that solve the stored
   pairs with MUSCL.
 

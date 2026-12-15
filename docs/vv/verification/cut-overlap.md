@@ -5,13 +5,13 @@ Three cases on a mesh whose owner block H lies over part of a block G and cuts i
 ATLAS's BCB writes it, the BC file with its `105` and `106` records and the cut file, from the
 blocks' extents (`common.cut_pair`). R runs the first order on a pair whose owner sits inside G;
 S runs the second order on a pair whose cut spans G's whole section; T runs the second order on
-R's pair, against G alone.
+R's pair: a cloud against G alone, and two clouds colliding.
 
 | Case | ctest | What it pins down | Reference |
 |---|---|---|---|
 | [R](#r-a-cloud-on-a-cut-overlap-pair) | `CutOverlap` | The first order across a cut: a free stream kept, mass and momentum conserved across the pieces, no density floored, a steady inflow, drag, two families | Closed form |
 | [S](#s-a-field-of-one-coordinate) | `CutSymmetry` | The second order next to the cut: a field of the coordinate normal to the cut kept so, between walls, extrapolation faces and inlets | Symmetry |
-| [T](#t-a-cloud-at-second-order) | `CutSecondOrderCloud` | The second order across the cut: a translated cloud's error no larger than on G alone | Exact cell averages |
+| [T](#t-a-cloud-at-second-order) | `CutSecondOrderCloud`, `CutCollision` | The second order across the cut: a translated cloud's error no larger than on G alone; two clouds colliding, their mass kept and no velocity above theirs | Exact cell averages, conservation |
 
 ## R. A cloud on a cut-overlap pair
 
@@ -26,18 +26,20 @@ the two cells of a group hold one state and count once, with the group's volume)
 |---|---|---|
 | R1 | A uniform cloud, $r = 1$ and the wedge pair, MK, IG and AG, 20 steps | $\rho$, $\mathbf u$ and the pressures kept, to $6\times10^{-10}\,t_\text{end}$ |
 | R2 | A cloud $\rho = (1 - r^2/R^2)^2$, $r = 2$, G's outer faces periodic (`201`, the pair closed), forward Euler to $t = 0.5$; MK, its first 12 steps with a solution after each | The composite mass and momentum within $9\times10^{-14}$ of their start at every solution (every 10 steps); stage by stage, the mass within $10^{-13}$ of the stage before's (measured $4.7\times10^{-15}$), H's mass changing at each; the two cells of each group alike, bit for bit; H's mass changed by at least 0.25 of the cloud's (it crossed the pieces) |
-| R3 | The cloud of R2, and two clouds moving into each other, on the pair and on G alone, MK and IG | No density floored |
+| R3 | The cloud of R2, and two clouds moving into each other (on the pair G periodic), on the pair and on G alone, MK and IG | No density floored; the two clouds' composite mass on the pair within $9\times10^{-14}$ of its start (measured $1.1\times10^{-15}$ MK, 0 IG) |
 | R4 | An inlet (`402`, 1 kg/m³ at 1 m/s) on G's face 1, local steps, `res-threshold` $10^{-10}$ | The run stops on the residual; the uniform inflow in every cell but the retired ones to $10^{-9}$ |
 | R5 | Case A's cloud at rest in its gas (one-way coupled, Stokes drag) | $u_g(1 - e^{-t/\tau})$ to $10^{-5}$ of $u_g$ in every cell but the retired ones, all of them alike to $10^{-12}$; the same run in two thread groups bit for bit |
 | R6 | Two MK families on one copy of the BC file | Each family's free stream (R1) and conservation (R2); each in company bit for bit itself alone |
 | R7 | The cloud of R2 at $r = 1$ and CFL 1.5, far above the stable step, 10 steps of forward Euler and of RK2 | Densities floored, and the cut-overlap mesh's line after the count: the most negative density before the floor below 0 and the mass the floor added, which the composite mass's change matches to $9\times10^{-14}$ of the cloud's (measured $8\times10^{-16}$ and $2\times10^{-15}$) |
 
 The stage-by-stage check of R2 covers 12 steps: the whole run, about 70 steps, would write a
-solution of some 5 MB at each. The clouds of R3 meet on H's face $x = 0.27$; R3 checks only that
-no density is floored there, not the mass: there the pair's composite mass drifts from its start,
-by $1.8\times10^{-12}$ of it when the clouds meet ($t = 0.25$) up to $8.4\times10^{-8}$ at $t = 0.4$
-(first order, RK2; with MUSCL and minmod $4.6\times10^{-9}$ at $t = 0.4$, while G alone keeps its mass
-to $4\times10^{-16}$), an open defect that no case pins down yet.
+solution of some 5 MB at each. The clouds of R3 meet on H's face $x = 0.27$. With G's faces `400`
+the pair would lose mass through them: the tails of the cloud moving $+x$ (the first order spreads
+a cloud by a cell per step) cross the cut where H's finer cells hold a thinner tail of the other
+cloud, pass through H and leave through G's face $x = 1$, $8.4\times10^{-8}$ of the mass by
+$t = 0.4$ (MK). The composite mass plus what left through those faces stays within
+$3\times10^{-15}$ of the start at every stage. On G alone the two clouds share their columns and
+nothing leaves.
 
 ## S. A field of one coordinate
 
@@ -114,3 +116,18 @@ such cells on the pair, $2.2\times10^{-8}$ kg on G alone.
 
 **What fails it.** The band at first order (its least-squares gradient zero) gives a ratio of
 0.994: below 1.02, so the bound alone does not see it, but above the first-order ratio 0.975.
+
+**The collision** (`CutCollision`). The two clouds of R3 at second order (MUSCL, minmod, RK2 at
+CFL 0.4 to $t = 0.4$) on the pair with G periodic (`201`: with `400` faces the minmod tails would
+take $4.6\times10^{-9}$ of the mass out through G's face $x = 1$). The pair completes; it floors no
+density (if it did, the most negative density before the floor would have to stay above
+$-1.1\times10^{-15}$); its composite mass, less what the floor added, stays within
+$9\times10^{-14}$ of its start (measured $1.4\times10^{-15}$); its largest $\lvert u \rvert$ over
+the cells above `rho_empty` is at most $1 + 10^{-12}$ (measured 1 to the last digit, as on G alone):
+an upwind pressureless update gives a cell a mass-weighted mean of its own and its inflow faces'
+velocities.
+
+**What fails it.** The cut cells taking their pieces' fluxes times $1 + 10^{-9}$: the mass drifts by
+$4.2\times10^{-10}$ (R3: $3.3\times10^{-10}$ MK, $3.9\times10^{-10}$ IG). Every piece's momentum flux
+times $1 + 10^{-6}$ on both sides: the mass is kept, but a cell of H reaches
+$\lvert u \rvert = 1 + 8.6\times10^{-7}$.
