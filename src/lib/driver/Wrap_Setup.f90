@@ -123,6 +123,16 @@ contains
         '(105/106) is not supported by this version: set irs = false'
       error stop 1
     end if
+    ! Nor with a periodic sector (setup_sectors): the band next to the cut takes a sector's turned seam for a plain
+    ! connection
+    if (allocated(sim%domain(1)%cut)) then
+      do b = 1, sim%domain(1)%nb
+        if (sim%domain(1)%blk(b)%sang == 0._R8) cycle
+        if (mpi_is_root) write(*,'(A,I0,A)') '[ERROR] ICE: block ', b, ' is a periodic sector (200 on its k faces), '// &
+          'and a periodic sector on a mesh with cut-overlap boundaries (105/106) is not supported by this version'
+        error stop 1
+      end do
+    end if
 
     ! Setup gaseous phase (fine level only)
     if (coupled) call setup_gas(sim%domain(1), sim%OCP)

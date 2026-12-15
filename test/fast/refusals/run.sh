@@ -162,6 +162,10 @@ accept Cut/MK-periodic "cut-overlap mesh, the cut block periodic: solved with MU
 refuse_lines Cut/MK-box "cut-overlap: implicit residual smoothing" \
        "sed -i 's/^time-accurate .*/time-accurate = false/' input.ini && sed -i '/^\\[ICE-Numerics\\]/a irs = true' input.ini" \
        "[ERROR] ICE: [ICE-Numerics] irs = true on a mesh with cut-overlap boundaries (105/106) is not supported by this version: set irs = false"
+# A periodic sector on a mesh with cut-overlap boundaries: MK-box with a third block, a sector of 2 x 2 x 2 cells apart
+# from the pair, 200 on its k faces (test/Cut/sector.py)
+refuse_lines Cut/MK-box "cut-overlap: a periodic sector on the mesh" "python3 -B $ROOT/test/Cut/sector.py ." \
+       "[ERROR] ICE: block 3 is a periodic sector (200 on its k faces), and a periodic sector on a mesh with cut-overlap boundaries (105/106) is not supported by this version"
 refuse_lines Cut/MK-periodic "cut-overlap: a connection on a retired cell" \
        "awk '/^CELLS/ {\$2 = \$2 + 1; print; print \"1 1 1 1 2 0 0.0 0.0 0.0 0.0\"; next} {print}' INPUT/cut.txt > c && mv c INPUT/cut.txt" \
        "[ERROR] ICE: INPUT/bc.txt record 1 (code 201) joins the retired cell (block 1, cell 1 1 1) to the cell (block 1, cell 15 1 1): the cut region of a cut block may not reach a connection or periodic face of that block in this version"
