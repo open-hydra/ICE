@@ -3,7 +3,8 @@
 
 The pairs are those of common.cut_pair, as ATLAS's BCB writes them for two axis-aligned blocks: G = [-0.25, 1] x
 [0, 1]^2 of cells 1/(12 r), H = [0.27, 0.27 + 8/15] x [0.29, 0.69] x [0.31, 0.71] of cells 0.8 of G's, every face of
-H a 105 face, G's faces 400 (201 in R2); the wedge pair is the same in (x, r - 1), one cell of one degree in k.
+H a 105 face, G's faces 400 (201 in R2, R3's 4b, R6 (b) and R7); the wedge pair is the same in (x, r - 1), one cell of
+one degree in k.
 Masses and momenta are composite: H's cells and G's cells but the retired ones, each with its volume in ICE (the open
 one of a cut cell: the two members of a group hold one state, so the group counts once with its volume).
 
@@ -22,8 +23,11 @@ one of a cut cell: the two members of a group hold one state, so the group count
      at each by more than 1e-6 of the cloud's (the cloud straddles H's faces from the start). The whole run's stages
      one by one would write 70 solutions of 5 MB: its drift is checked every 10 steps
   R3 positivity (r = 2), MK and IG (P = 0.25 rho, as R1): 4a, and 4b (two clouds of R = 0.12 at (0.02, 0.45, 0.5),
-     u = (1, 0, 0), and (0.52, 0.45, 0.5), u = (-1, 0, 0), until t = 0.4): no density floored (no floor warning in
-     the log), on the pair and on G alone (the control)
+     u = (1, 0, 0), and (0.52, 0.45, 0.5), u = (-1, 0, 0), until t = 0.4, the pair's G periodic as R2): no density
+     floored (no floor warning in the log), on the pair and on G alone (the control, its outer faces 400); 4b's
+     composite mass on the pair at the end within 9e-14 of its start. With G's faces 400 the pair would lose mass
+     through them (8.4e-8 of it by t = 0.4, MK): the tails of the cloud moving +x cross the cut where H's finer cells
+     hold a thinner tail of the other one, pass through H and leave through G's face x = 1
   R4 a steady run (r = 1): an inlet (402, 1 kg/m3 at 1 m/s along x, drops of the cloud's size and temperature) on
      G's face 1, the cloud at 0.5 kg/m3 and 1 m/s, local steps, res-threshold 1e-10: the run stops on the residual
      before iter-threshold; the uniform inflow, the exact steady state of the first-order scheme with the cut cells and
@@ -235,16 +239,27 @@ def r3(rep):
     for closure in ('MK', 'IG'):
         for label, cloud, t_end in (('4a', cloud_4a, 0.5), ('4b', cloud_4b, 0.4)):
             pair = cut_pair('box', 2)
+            if label == '4b':
+                # G periodic (R2): through a 400 face the tails of the cloud moving +x, past the other one where H's
+                # finer cells hold a thinner tail of it, would leave the pair, a mass ICE conserves
+                pair['codes'][1] = {f: (201 if c == 400 else c) for f, c in pair['codes'][1].items()}
             for one in (False, True):
                 d = WORK / ('r3-%s-%s%s' % (label, 'one' if one else 'pair', '' if closure == 'MK' else '-' + closure))
-                write_cut_case(d, pair, cloud, 10 ** 6, t_end, scheme='RK2', cfl=0.4, one_block=one, comment=COMMENT,
-                               closure=closure)
+                ic = write_cut_case(d, pair, cloud, 10 ** 6, t_end, scheme='RK2', cfl=0.4, one_block=one,
+                                    comment=COMMENT, closure=closure)
                 if try_run(rep, run, d) is None:
                     continue
                 log = (d / 'log').read_text(errors='replace')
                 floored = 'negative densit' in log
                 rep.check(not floored, 'R3 %s %s, %s: no density floored'
                           % (closure, label, 'G alone' if one else 'the pair'))
+                if label != '4b' or one:
+                    continue
+                sol, t = solution(d, 'field.tec')
+                m0 = totals(pair, ic)[0]
+                drift = abs(totals(pair, sol)[0] - m0) / m0
+                rep.check(drift <= 9e-14, 'R3 %s 4b, the pair: the composite mass at t = %.3f within %.2e of its start '
+                          '(bound 9e-14)' % (closure, abs(t), drift))
 
 
 def history_last(d):
