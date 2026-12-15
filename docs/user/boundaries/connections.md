@@ -77,7 +77,8 @@ The set-up stops (`error stop 1`) with one of these lines, `<bc>` and `<cut>` th
   <bc> holds no cut-overlap record (105/106)`
 - `[ERROR] ICE: <bc> holds both chimera (102) and cut-overlap (105/106) records`
 - `[ERROR] ICE: block b is a periodic sector (200 on its k faces), and a periodic sector on a mesh with cut-overlap
-  boundaries (105/106) is not supported by this version`
+  boundaries (105/106) is not supported by this version: run the sector without the cut, or the cut on a wedge or a
+  planar mesh`
 - `[ERROR] ICE: <cut> line L: format version N, and this version reads CUT 1`
 - `[ERROR] ICE: <cut> line L (CELLS): the cell (block b, cell i j k) is not a cell of the mesh`, and the same of a face
   in FACES, `the face (block b, cell i j k, direction d) is not a face of the mesh`

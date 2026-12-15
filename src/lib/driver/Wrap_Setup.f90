@@ -129,7 +129,8 @@ contains
       do b = 1, sim%domain(1)%nb
         if (sim%domain(1)%blk(b)%sang == 0._R8) cycle
         if (mpi_is_root) write(*,'(A,I0,A)') '[ERROR] ICE: block ', b, ' is a periodic sector (200 on its k faces), '// &
-          'and a periodic sector on a mesh with cut-overlap boundaries (105/106) is not supported by this version'
+          'and a periodic sector on a mesh with cut-overlap boundaries (105/106) is not supported by this version'// &
+          ': run the sector without the cut, or the cut on a wedge or a planar mesh'
         error stop 1
       end do
     end if
