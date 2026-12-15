@@ -227,7 +227,7 @@ contains
   !> |u . n_f| + a(n_f) of that state; with umax, sum_c umax_c |n_f,c|, which bounds |u . n_f| for every velocity
   !> whose components are at most umax_c in magnitude. 2 V over it is the unit's step at cfl 1 (bound_empty_dt).
   !> The loop is cut_dt's rate loop: the two change together; so do the two terms in the swirl of an axisymmetric
-  !> wedge, |w| that of prim, or umax(3).
+  !> wedge, |w| that of prim; with umax there is none, as bound_empty_dt gives an empty whole cell none.
   real(kind=R8) function unit_rate (grid, u, prim, umax) result(rate)
     use ICE_Global_m,         only: ndir
     use ICE_Advanced_Types_m, only: ICE_domain_type
@@ -242,12 +242,8 @@ contains
 
     swirl = 0._R8
     rate  = 0._R8
-    if (ndir == 2 .and. delthe /= 0._R8) then
-      if (present(prim)) then
-        swirl = abs(prim(4))
-      else
-        swirl = umax(3)
-      end if
+    if (ndir == 2 .and. delthe /= 0._R8 .and. present(prim)) then
+      swirl = abs(prim(4))
       cb = grid%cut%unit_c(1,1,u) ; ci = grid%cut%unit_c(2,1,u)
       cj = grid%cut%unit_c(3,1,u) ; ck = grid%cut%unit_c(4,1,u)
       rate = 2._R8*grid%cut%unit_v(u) * swirl*2._R8*sin(0.5_R8*delthe)*norm2(grid%blk(cb)%M(ci,cj,ck)%c(3,:))
@@ -286,7 +282,7 @@ contains
       if (present(prim)) then
         face_rate = (abs(dot_product(prim(2:4), N)) + wavespeed_make(prim, N) + swirl*norm2(N(2:3)))*A
       else
-        face_rate = (sum(umax*abs(N)) + swirl*norm2(N(2:3)))*A
+        face_rate = sum(umax*abs(N))*A
       end if
     end function face_rate
 
