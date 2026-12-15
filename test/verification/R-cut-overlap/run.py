@@ -39,9 +39,15 @@ one of a cut cell: the two members of a group hold one state, so the group count
      4a cloud on 1 kg/m3 at (0.3, 0.4, 0.5) moving (1, 0.5, 0.25), family 2 twice a 4a cloud on 0.5 kg/m3 at (0.7,
      0.5, 0.4) moving (-0.75, 0.3, -0.5), dt-max 2e-3 (it binds: the step is not the families'), 30 steps: each family
      in company bit for bit itself alone; non-vacuity: each family's density in H moved by more than 1e-3
+  R7 the floor's line on a cut-overlap mesh (r = 1, G periodic as R2): 4a, cfl 1.5, far above the stable step, 10
+     steps of forward Euler and of RK2, shell-diter 5: densities floored, and the line "cut-overlap mesh, so far: most
+     negative density before the floor X kg/m3 (family p, block b, cell i j k), mass the floor added Y kg" at the shell
+     cadence and its "over the run" twin once at the end, X below 0, Y above 1e-12 of the cloud's mass; the composite
+     mass's change less Y within 9e-14 of the cloud's mass (the floor's mass enters the later stages of a step as
+     their state does, so with RK2 too)
 
-ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass; ICE_R_LEGS (default "r1 r2 r3 r4 r5 r6") the
-legs."""
+ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/ after a pass; ICE_R_LEGS (default "r1 r2 r3 r4 r5 r6 r7")
+the legs."""
 import math
 import os
 import re
@@ -430,6 +436,40 @@ def r6_alone(rep):
                   '%.2e (non-vacuity > 1e-3)' % (p, ncell, abs(t), ndiff, moved))
 
 
+def floor_lines(d):
+    """the floor's lines in the log of the run in d: the count of densities floored over the run (0 without its line),
+    and the cut-overlap mesh's lines {'so far': [(X, Y)], 'over the run': [(X, Y)]}"""
+    log = (d / 'log').read_text(errors='replace')
+    m = re.search(r'negative densities floored after an update over the run: (\d+)', log)
+    out = {'so far': [], 'over the run': []}
+    for c in re.finditer(r'cut-overlap mesh, (so far|over the run): most negative density before the floor\s+(\S+) '
+                         r'kg/m3 \(family \d+, block \d+, cell [ 0-9]+\), mass the floor added\s+(\S+) kg', log):
+        out[c.group(1)].append((float(c.group(2)), float(c.group(3))))
+    return int(m.group(1)) if m else 0, out
+
+
+def r7(rep):
+    pair = cut_pair('box', 1)
+    pair['codes'][1] = {f: (201 if c == 400 else c) for f, c in pair['codes'][1].items()}
+    for scheme in ('euler', 'RK2'):
+        d = WORK / ('r7-floor-' + scheme)
+        ic = write_cut_case(d, pair, cloud_4a, 10, 1e30, scheme=scheme, cfl=1.5, comment=COMMENT,
+                            ini={'ICE-IO': {'shell-diter': 5}})
+        if try_run(rep, run, d) is None:
+            continue
+        sol, _ = solution(d, 'field.tec')
+        m0, m1 = totals(pair, ic)[0], totals(pair, sol)[0]
+        n, lines = floor_lines(d)
+        x, y = lines['over the run'][0] if len(lines['over the run']) == 1 else (None, None)
+        off = abs(m1 - m0 - (y or 0.0)) / m0
+        rep.check(n > 0 and len(lines['so far']) > 0 and x is not None and x < 0.0 and y > 1e-12 * m0 and off <= 9e-14,
+                  'R7 %s, cfl 1.5, 10 steps: %d densities floored; the cut-overlap line %d time(s) so far, %d time(s) '
+                  'over the run: the most negative density before the floor %s kg/m3, the floor added %s kg (%s of the '
+                  'cloud\'s mass, above 1e-12); the composite mass %.15e -> %.15e, its change less the floor\'s %.2e of '
+                  'it (bound 9e-14)' % (scheme, n, len(lines['so far']), len(lines['over the run']), x, y,
+                                        '%.2e' % (y / m0) if y else '-', m0, m1, off))
+
+
 def run_ice_threads(d, threads):
     run_ice(d, threads)
     return True
@@ -438,8 +478,8 @@ def run_ice_threads(d, threads):
 def main():
     rep = Report('R-cut-overlap')
     WORK.mkdir(parents=True, exist_ok=True)
-    legs = {'r1': r1, 'r2': r2, 'r3': r3, 'r4': r4, 'r5': r5, 'r6': r6}
-    for name in os.environ.get('ICE_R_LEGS', 'r1 r2 r3 r4 r5 r6').split():
+    legs = {'r1': r1, 'r2': r2, 'r3': r3, 'r4': r4, 'r5': r5, 'r6': r6, 'r7': r7}
+    for name in os.environ.get('ICE_R_LEGS', 'r1 r2 r3 r4 r5 r6 r7').split():
         legs[name](rep)
     rep.close(WORK)
 

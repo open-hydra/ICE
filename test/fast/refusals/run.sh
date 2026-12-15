@@ -714,6 +714,7 @@ refuse NoExchange/MK "emissivity: negative" "sed -i 's/^emissivity .*/emissivity
 accept Doisneau/MK "negative density after the update: warned, run goes on" \
        "sed -i 's/^cfl .*/cfl = 1.5/; s/^iter-threshold .*/iter-threshold = 20/' input.ini && sed -i '/^\[ICE-Numerics\]/a dt-max = 1e-3' input.ini" \
        "negative density after the update, floored;negative densities floored after an update so far;negative densities floored after an update over the run"
+logged "negative density after the update: warned, run goes on" "cut-overlap mesh" 0
 refuse Refuse/MK   "divergence caught after the update" ":" \
        "invalid state after the update"
 
