@@ -14,12 +14,12 @@ common.write_cut_case writes them).
      over i and k) of rho, v and the closure's pressures at most 1e-13: what the mirror symmetry of the band's
      least-squares stencils (the images of the cells across the walls, at edges and corners too) and of its wall
      faces (the same face state on both sides whether a normal velocity of round-off size mirrors the ghost or copies
-     it) leaves at round-off. Measured 1.8e-16 and 1.1e-15 at most.
+     it) leaves at round-off. Measured 1.3e-16 and 1.0e-15 at most.
   S2 S1 on the 2-D pair common.cut_pair('flat', 1, thin=True) whose faces across x are extrapolation faces (400) of
      both blocks: the band meets them along its sides, where its cut cells' and groups' states at a face lie off their
      cell's average. Kept to round-off only if a 400 ghost of the band stands at its cell's image across the face (it
      copies the cell, a cut cell's open part too) and both sides of such a face take the band's state there, as a
-     copied ghost gives ICE's MUSCL. Measured 2.0e-16 and 1.1e-15 at most; RED with the ghost at its own whole-cell
+     copied ghost gives ICE's MUSCL. Measured 1.8e-16 and 6.7e-16 at most; RED with the ghost at its own whole-cell
      centroid (MK row spreads 1.3e-3 and 1.5e-3, IG and AG |u| up to 6.5e-3) and with the cell's average on the
      ghost's side of the face (IG and AG |u| up to 5.4e-6, spreads up to 1.6e-5; MK passes). 2-D because in 3-D the
      band is one-sided across an edge of two 400 faces (only mirror faces give the cell across an edge), which breaks
@@ -27,11 +27,11 @@ common.write_cut_case writes them).
   S3 S2 with the faces across x inlets (402) of zero mass flux, of both blocks: their ghosts mirror the cell, as a
      wall's would (u = 0). G's records at rows 1 to 3 are on retired cells (inside H): the units of row 4 read those
      ghosts as points across a face of the block. Kept to round-off only if an inlet ghost that mirrors or copies its
-     cell stands at its cell's image, as a 400 or a wall ghost does. Measured 2.0e-16 and 1.1e-15 at most; RED with
+     cell stands at its cell's image, as a 400 or a wall ghost does. Measured 1.6e-16 and 6.7e-16 at most; RED with
      the ghost on the face's centre (MK row spreads 2.2e-3 and 2.8e-3, IG and AG |u| up to 1.3e-3, spreads up to
      4.3e-3).
   S4 S2 with a stream u = U4 = 0.5 m/s across: face 1 of both blocks 400, face 2 an inlet (402) of zero mass flux that
-     the drops leave by (its ghost copies the cell); |u - U4| in place of |u|. Measured 5.0e-16 and 1.3e-15 at most
+     the drops leave by (its ghost copies the cell); |u - U4| in place of |u|. Measured 4.4e-16 and 1.1e-15 at most
      (as with face 2 a 400 face); RED with the ghost on the face's centre (MK row spreads 1.5e-3 and 1.8e-3, IG and AG
      |u - U4| up to 1.45e-3, spreads up to 2.8e-3). An inlet with a mass flux keeps its ghost on the face's centre,
      where the state it injects stands, also while the drops leave through it and its ghost copies the cell: S4 with a

@@ -14,6 +14,13 @@ test/
 │   ├── IG-split4/             # Four blocks joined by connections (ATLAS 101)
 │   └── plot_vv.py             # Regenerates the V&V figures from the case outputs
 ├── NoExchange/MK/             # Coupled slab with drag = NoDrag, heat-transfer = NoHeat: state kept bit for bit
+├── Cut/                       # Stored cut-overlap pairs (codes 105, 106 and INPUT/cut.txt), written in closed form
+│   ├── MK-box/  MK-periodic/  # The owner H inside the cut block G, every face of H a 105 face (G periodic)
+│   ├── MK-side/  MK-thin/     # The blocks overlapping between walls, G's 106 face inside H; the 2-D pair
+│   ├── MK-aligned/  MK-wedge/ # H's faces on G's node planes; a one-degree wedge about x
+│   ├── make_pairs.py          # Writes them (common.write_cut_pair) and the readers' expected values
+│   ├── families.py            # A pair made a case of several families (refusal rows)
+│   └── sector.py              # A pair with a periodic sector beside it (refusal row)
 ├── Axis/                      # One-degree wedge about x: side faces 200, axis face 300
 │   ├── MK/                    # Pressureless cloud along x: stationary field, boundary census
 │   └── IG/  AG/               # Uniform cloud at rest in a closed wedge: stays at rest (hoop pressure)
@@ -43,11 +50,14 @@ test/
 │   ├── K-properties-table/    # Property table: interpolation, range, saturation, a varying cp
 │   ├── L-materials/           # Several materials: table zones, model tokens, inlet records per family
 │   ├── N-solid-cooling/       # Solidification in a closed cell: supercooling, plateau, solid, melting
-│   └── O-solid-advection/     # Solidification in a steady stream: recursion, closed form, leak, no lock
+│   ├── O-solid-advection/     # Solidification in a steady stream: recursion, closed form, leak, no lock
+│   ├── R-cut-overlap/         # Cut-overlap pairs at first order: free stream, conservation, positivity, the floor's line
+│   ├── S-cut-symmetry/        # Second order next to the cut: a field of one coordinate kept so between walls
+│   └── T-cut-second-order/    # A cloud at second order across the cut against the cut block alone
 ├── fast/                      # Short invariant checks, no stored references
 │   ├── common.sh              # Shared helpers (short run, compare byte for byte)
 │   ├── openmp-equiv/          # 1 vs 4 threads bit-identical
-│   ├── refusals/              # Broken inputs and a diverging run must exit non-zero
+│   ├── refusals/              # Broken inputs and a diverging run must exit non-zero (ranks rows: RefusalsMPI)
 │   ├── ini-error/             # input.ini edited mid-run with an error: warn keeps every value, stop stops
 │   ├── mirror-modes/          # Components odd across mirror faces one cell apart stay zero
 │   ├── symmetry-outflow/      # Drops onto a symmetry face stay, onto a dispersed-phase wall (301) leave
@@ -59,6 +69,9 @@ test/
 │   └── mpi-equiv/             # 1 vs 2 ranks bit-identical (connection and chimera)
 └── unit/                      # Programs linked against the library, no solver run
     ├── test_boiling_zgr.f90   # boiling = ZGR: the heat-fed rate, alpha_s, the flash, the boiling temperature
+    ├── test_cut_reader.f90    # The cut file of a cut-overlap mesh read and stored as the stored pairs say
+    ├── test_cut_exchange.f90  # A cut-overlap mesh's exchange with a coupler, its steps and its pieces' fluxes
+    ├── test_centroid24.f90    # The 24-tetrahedron centroid a cell stands for in the band least squares
     ├── test_liquid_p2t.f90    # liquid-conduction = P2T: the surface balance through the cell source
     ├── test_properties.f90    # Property table: grammar, checks, loading, lookup, energy, Psat
     ├── test_radiation.f90     # Radiative exchange in the cell source against its closed form
@@ -84,7 +97,16 @@ of the run. The `Axis/` run scripts keep the solver's log in `logfile`, which th
 `verify.py` reads.
 
 The fast tests own no data: they copy one of the `Doisneau` cases, shorten it to 200
-iterations, and run it twice under different parallel settings.
+iterations, and run it twice under different parallel settings. The refusal rows of the
+cut-overlap meshes copy a pair of `Cut/` and break one thing in it.
+
+The pairs under `Cut/` are cases ICE runs (a uniform MK cloud at rest), written by
+`make_pairs.py` through `common.write_cut_pair` as ATLAS's BCB writes a cut-overlap mesh:
+`INPUT/bc.txt` with the 105 and 106 records and their donors, `INPUT/cut.txt` with the
+classes, open volumes, faces, pieces and retired cells, computed in closed form for
+axis-aligned blocks. Their `unit/` files are what `CutReaderUnit` and `CutExchangeUnit`
+read and expect. The verification cases `R-`, `S-` and `T-` generate their pairs the
+same way (`common.cut_pair`) at the sizes they need.
 
 The unit tests call the library's routines directly and run no case. Each writes the
 small files it reads into its own directory in the build tree, `build/test/unit/<name>/`,
@@ -120,7 +142,7 @@ running `./ICE.sh solve` by hand does.
 | `tecio` | Needs a TecIO build; registered only when `USE_TECIO=ON` |
 | `debug` | Needs a `DEBUG` build (array bounds checked); registered only there, run with `ctest --test-dir build-debug -L debug`; not in CI |
 | `sources`, `transport`, `implementation` | What part of the solver a case covers |
-| `MK`, `IG`, `AG`, `chimera`, `connection`, `1D`, `2D` | What configuration it covers |
+| `MK`, `IG`, `AG`, `chimera`, `connection`, `cut`, `1D`, `2D`, `3D` | What configuration it covers (`cut`: a cut-overlap mesh, codes 105 and 106) |
 
 Labels combine, so `ctest -L AG` runs every case touching the anisotropic Gaussian
 closure whatever its tier, and `ctest -L fast` is what the pre-push hook runs.

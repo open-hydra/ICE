@@ -15,9 +15,10 @@ change an input or a build.
   between a retired cell and an active or cut one listed, closed), the donors of the ghost cells and of the retired
   cells (none of them retired, nor a ghost cell of a cut or retired cell: chained pairs); the volumes and faces of the
   cut cells are replaced by those of their open part. A file that does not fit stops the setup, naming the file, the
-  line or the record, and the cell; so do more than one grid level or MPI rank, and a BC file holding both chimera
-  (`102`) and cut-overlap records. The unit test `CutReaderUnit`, rows of the `Refusals` test, and stored pairs in
-  `test/Cut` written by `make_pairs.py`
+  line or the record, and the cell; so do more than one grid level or MPI rank, a BC file holding both chimera
+  (`102`) and cut-overlap records, and a mesh holding a periodic sector (`200` on the k faces of a 3-D block). The
+  unit test `CutReaderUnit`, rows of the `Refusals` test (the one of more than one rank in `RefusalsMPI`, registered
+  with an MPI build only), and stored pairs in `test/Cut` written by `make_pairs.py`
   (`write_cut_pair` in `test/verification/common.py`). The `BCmix` line of the timers names `105` and `106`.
 - Such a mesh is solved at first order: one flux per piece between the owner's cell and the cut cell, the retired
   cells filled from the owner and never updated, the ghosts that read them filled again after them, one residual, step
@@ -32,8 +33,11 @@ change an input or a build.
   retired on either side or on both, or whose face the cut file lists (the cut region of
   a cut block may not reach a connection or periodic face of that block in this version), a `106` record on a cell
   neither cut nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106`
-  records. The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and AG
-  closures, no density floored, a steady run, a one-way drag relaxation, two families through the cut), the unit test
+  records. A density floored after an update on such a mesh adds a line after the floor's count, at the shell
+  cadence and at the end: the most negative density before the floor, its cell, and the mass the floor added.
+  The verification case `CutOverlap` (free stream and conservation across the cut with the MK, IG and AG
+  closures, stage by stage too, no density floored with MK and IG, a steady run, a one-way drag relaxation, two
+  families through the cut, the floor's line), the unit test
   `CutExchangeUnit` (the exchange, the step of cut cells against their whole cells' on a 2-D and a wedge pair, and the
   coupled paths: sources, step bounds, a steady burn-out that takes a group as one cell, generated mass and births),
   the legs `Equiv3DCutThreads`, `Equiv3DCutGroups`, the `cut-box`, `cut-side` legs of `RestartExact` and the `cut-irs`
@@ -44,13 +48,16 @@ change an input or a build.
   the centroids of their open faces and pieces, the density kept in [0, 2 rho]; the ghost of a mirror or extrapolation
   face, or of an inlet of no mass flux, at its cell's image across the face, that of any other inlet on the face; at a
   wall or inlet face whose ghost copies the cell, and at an extrapolation face, both sides of the face take that state;
-  the owner's cell takes its state at a piece from its own MUSCL slopes through its metric. A state there that the
+  the owner's cell takes its state at a piece from its own MUSCL slopes through its metric; at a mirror face only the
+  momentum (with AG the tensor) crosses, as at any mirror face. A state there that the
   closure refuses (a negative density or pressure) has its slopes halved until it is accepted, as at any face; no other
   bound applies (a bound on the owner's density gradient at its pieces and a rule that gives an empty side no velocity
   were measured and not taken). The positions are the cut file's and the 24-tetrahedron centroid of every other cell (`cell_centroid24`,
   `ICE_Mod_Metrics`, which also makes `compute_metrics` public). The unit test `CentroidUnit`, the verification case
-  `CutSymmetry`, the legs `Equiv3DCutThreadsMUSCL`, `Equiv3DCutGroupsMUSCL` and `cut-box-muscl` of `RestartExact`,
-  and accept rows of `Refusals` that solve the stored pairs with MUSCL.
+  `CutSymmetry`, the verification case `CutSecondOrderCloud` (a cloud translated across the cut at second order, its
+  error at most 1.02 of the cut block's alone and below the first order's ratio), the legs `Equiv3DCutThreadsMUSCL`,
+  `Equiv3DCutGroupsMUSCL` and `cut-box-muscl` of `RestartExact`, and accept rows of `Refusals` that solve the stored
+  pairs with MUSCL.
 
 ## [3.0.0] - 2026-12-14
 

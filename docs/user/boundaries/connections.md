@@ -55,7 +55,43 @@ not reach a connection or periodic face (`101`, `201`) of that block: such a rec
 whose cell is retired on either side or on both, stops ICE at setup. So does a `106` record whose cell is neither cut
 nor retired, and a BC file with one copy per family whose copies do not hold family 1's `105` and `106` records.
 Chained pairs are not read either: a donor of a `106` record or of a retired cell that is a ghost cell of a cut or
-retired cell (its block the cut block of another pair) stops ICE at setup, as ATLAS refuses that layout.
+retired cell (its block the cut block of another pair) stops ICE at setup, as ATLAS refuses that layout. Nor is a
+mesh that holds a periodic sector (`200` on the k faces of a 3-D block), whatever block it is.
+
+A shock standing on the cut is not treated: nothing at the cut sharpens or damps it, and an overshoot of 2.5 to 6 %
+was measured for such a shock in tests of the method. Keep a standing shock off the overlap.
+
+A density that an update leaves negative is floored, as on any mesh; on a cut-overlap mesh the count's line is
+followed by `[WARNING] [ICE::state_update] cut-overlap mesh, so far: most negative density before the floor X kg/m3
+(family p, block b, cell i j k), mass the floor added Y kg` (at the shell cadence, so that a coupled run shows it
+too, and `over the run` at the end), Y the mass the floor left in the solution.
+
+The set-up stops (`error stop 1`) with one of these lines, `<bc>` and `<cut>` the files `INPUT/<prefix>bc.txt` and
+`INPUT/<prefix>cut.txt`:
+
+- `[ERROR] ICE: [ICE-Multigrid] levels = N with cut-overlap boundaries (105/106): a cut-overlap mesh runs on one grid
+  level (set levels = 1)`
+- `[ERROR] ICE: cut-overlap boundaries (105/106) run on one MPI rank, and this run has N ranks`
+- `[ERROR] ICE: <bc> holds cut-overlap records (105/106) but <cut> is missing`, and `[ERROR] ICE: <cut> is present but
+  <bc> holds no cut-overlap record (105/106)`
+- `[ERROR] ICE: <bc> holds both chimera (102) and cut-overlap (105/106) records`
+- `[ERROR] ICE: block b is a periodic sector (200 on its k faces), and a periodic sector on a mesh with cut-overlap
+  boundaries (105/106) is not supported by this version`
+- `[ERROR] ICE: <cut> line L: format version N, and this version reads CUT 1`
+- `[ERROR] ICE: <cut> line L (CELLS): the cell (block b, cell i j k) is not a cell of the mesh`, and the same of a face
+  in FACES, `the face (block b, cell i j k, direction d) is not a face of the mesh`
+- `[ERROR] ICE: <cut>: cut cell (block b, cell i j k) does not close: |open faces - pieces| = X h^2 > 1e-9 h^2`
+- `[ERROR] ICE: <cut>: cut cell (block b, cell i j k): open volume X, not positive`, or `open volume X above the
+  volume of the cell, V, by Z of it, more than 1e-9`
+- `[ERROR] ICE: <cut>: group G is not two face neighbours with one small cut cell`
+- `[ERROR] ICE: <bc> record R (code 105): donor (block b, cell i j k) is a retired cell, or a group member that is not
+  its holder`
+- `[ERROR] ICE: <bc> record R (code 106): donor (block b, cell i j k) is neither an interior cell of block b nor a
+  ghost cell of its first layer across one face, the only ghost cells ICE fills`, and the same of a donor of a
+  retired cell, `<cut> RETIRED cell (block b, cell i j k): donor ...`
+
+Every other line of the cut file that does not fit the mesh or the BC file stops it as well, naming the file, the line
+or the record, and the cell.
 
 At second order, the band's least squares takes the cell across an edge or a corner of the block only between mirror
 faces (`200`, `300`, `301`). Where a connection or periodic face (`101`, `201`), or a face of any other kind, meets
