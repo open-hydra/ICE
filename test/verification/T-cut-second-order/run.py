@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""T: a cloud at second order on a cut-overlap pair (MUSCL, minmod: the band reconstruction next to the cut), against
-the same cloud on the cut block alone (G's grid, its 105/106 faces 400: the control).
+"""T: clouds at second order on a cut-overlap pair (MUSCL, minmod: the band reconstruction next to the cut), against
+the same clouds on the cut block alone (G's grid, its 105/106 faces 400: the control).
 
 The pair is common.cut_pair('box', 2): G = [-0.25, 1] x [0, 1]^2 of cells 1/24, H = [0.27, 0.27 + 8/15] x [0.29,
-0.69] x [0.31, 0.71] of cells 0.8 of G's, every face of H a 105 face, G's faces 400. Volumes are those ICE holds
-(H's cells and G's cells but the retired ones, a cut cell's open volume, a group once), as in R. The most negative
-density before the floor is the one ICE's line on a cut-overlap mesh gives ("cut-overlap mesh, over the run: most
-negative density before the floor X kg/m3 ..., mass the floor added Y kg", R7); a run that floors nothing prints
+0.69] x [0.31, 0.71] of cells 0.8 of G's, every face of H a 105 face, G's faces 400 (201 in T2). Volumes are those
+ICE holds (H's cells and G's cells but the retired ones, a cut cell's open volume, a group once), as in R. The most
+negative density before the floor is the one ICE's line on a cut-overlap mesh gives ("cut-overlap mesh, over the run:
+most negative density before the floor X kg/m3 ..., mass the floor added Y kg", R7); a run that floors nothing prints
 none.
 
   T1 the second-order cloud (CutSecondOrderCloud): cloud 4a of R (rho = (1 - r^2/R^2)^2, R = 0.14, centred at (0.3,
@@ -19,6 +19,16 @@ none.
      first order, gives 0.994, below 1.02 but above 0.975); the error per region printed (G outside the cut, G's cut
      cells and groups, H). The dilute cloud, 4a of peak 1e-5 kg/m3, printed
      only: the ratio and the mass left at or below rho_empty (1e-6 kg/m3) on the pair and on G alone.
+  T2 the collision (CutCollision): cloud 4b of R (two clouds of R = 0.12 at (0.02, 0.45, 0.5), u = (1, 0, 0), and
+     (0.52, 0.45, 0.5), u = (-1, 0, 0)) until t = 0.4, RK2 cfl 0.4, the pair's G periodic (its outer faces 201: the
+     pair is closed): the pair completes; its most negative density before the floor at least -1.1e-15; its composite
+     mass at the end within 9e-14 of its start, relative, once the mass the floor added is taken off; the largest |u|
+     over its cells above rho_empty at most 1 + 1e-12 (the clouds' own speed: an upwind pressureless update keeps a
+     mass-weighted mean of its cells' and its inflow faces' velocities); G alone (its outer faces 400) printed.
+     Through 400 outer faces the pair would lose mass that ICE conserves: the first-order and minmod tails of the
+     cloud moving +x cross the cut where H's finer cells hold a thinner tail of the other one, pass through H and
+     leave through G's face x = 1 (4.6e-9 of the mass by t = 0.4 with minmod, 8.4e-8 at first order); on G alone the
+     two clouds share their columns and nothing leaves.
 
 ICE_BIN selects the binary; ICE_KEEP_WORK keeps work/<legs>/ after a pass; ICE_T_LEGS (default "t1") the legs."""
 import importlib.util
@@ -210,10 +220,59 @@ def t1(rep):
         rep.check(False, 'T1 4a: no ratio (a run failed)')
 
 
+def t2(rep):
+    pair = cut_pair('box', 2)
+    # G periodic on the pair: what leaves through one of its outer faces enters through the opposite one (R2); G alone
+    # keeps its outer faces 400 (write_cut_case writes no connection for one block)
+    pair['codes'][1] = {f: (201 if c == 400 else c) for f, c in pair['codes'][1].items()}
+    res = {}
+    for one in (False, True):
+        d = WORK / ('t2-4b-%s' % ('one' if one else 'pair'))
+        ic = write_cut_case(d, pair, R.cloud_4b, 10 ** 6, 0.4, scheme='RK2', cfl=0.4, one_block=one, comment=COMMENT,
+                            ini=MUSCL)
+        if try_run(rep, run, d) is None:
+            continue
+        blocks = ('G',) if one else ('G', 'H')
+        sol, t = R.solution(d, 'field.tec', blocks=blocks)
+        if one:
+            vols = {'G': [v for _, _, v in cut_pair_cells(pair, 'G')]}
+        else:
+            vols = {b: R.volumes(pair, b) for b in blocks}
+        m0 = sum(v * r for b in blocks for v, r in zip(vols[b], ic[b][0]))
+        m1 = sum(v * r for b in blocks for v, r in zip(vols[b], sol[b][0]))
+        umax, at = 0.0, None
+        for b in blocks:
+            for q, v in enumerate(vols[b]):
+                if v == 0.0 or not sol[b][0][q] > RHO_EMPTY:
+                    continue
+                u = max(abs(sol[b][1 + a][q]) for a in range(3))
+                if u > umax:
+                    umax, at = u, (b, q)
+        n, low, add = floor_line(d)
+        res[one] = (t, m0, m1, umax, at, n, low, add)
+        print('   ---- T2 4b, %s: t = %.4f, %d densities floored, the most negative before the floor %s, the floor '
+              'added %s kg; mass %.15e -> %.15e (drift %.3e of it); max |u| above rho_empty %.15f at %s'
+              % ('G alone' if one else 'the pair', abs(t), n, low, add, m0, m1, (m1 - m0) / m0, umax, at))
+    if False not in res:
+        rep.check(False, 'T2 4b, the pair: no result (the run failed)')
+        return
+    t, m0, m1, umax, at, n, low, add = res[False]
+    rep.check(n == 0 or (low is not None and low >= MIN_BOUND),
+              'T2 4b, the pair: %s' % ('no density floored' if n == 0 else
+                                       '%d densities floored, the most negative before the floor %s (bound %.1e)'
+                                       % (n, low, MIN_BOUND)))
+    drift = abs(m1 - m0 - (add or 0.0)) / m0
+    rep.check(add is not None and drift <= 9e-14,
+              'T2 4b, the pair: composite mass at t = %.3f within %.2e of its start once the floor\'s %s kg are taken '
+              'off (bound 9e-14)' % (abs(t), drift, add))
+    rep.check(umax <= 1.0 + 1e-12, 'T2 4b, the pair: max |u| over the cells above rho_empty %.15f (bound 1 + 1e-12; '
+              'G alone %s)' % (umax, '%.15f' % res[True][3] if True in res else '-'))
+
+
 def main():
     rep = Report('T-cut-second-order')
     WORK.mkdir(parents=True, exist_ok=True)
-    legs = {'t1': t1}
+    legs = {'t1': t1, 't2': t2}
     for name in LEGS:
         legs[name](rep)
     rep.close(WORK)

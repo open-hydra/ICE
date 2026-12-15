@@ -168,6 +168,11 @@ ice_add_verification(CutOverlap        R-cut-overlap       "fast;verification;tr
 ice_add_verification(CutSecondOrderCloud T-cut-second-order "fast;verification;transport;cut;3D")
 set_tests_properties(CutSecondOrderCloud PROPERTIES ENVIRONMENT "${_ICE_TEST_ENV};ICE_T_LEGS=t1")
 
+# Two clouds colliding on a cut-overlap pair at second order (the cut block periodic: the domain closed): the run
+# completes, its composite mass kept, its velocities within the clouds' own
+ice_add_verification(CutCollision      T-cut-second-order  "fast;verification;transport;cut;3D")
+set_tests_properties(CutCollision PROPERTIES ENVIRONMENT "${_ICE_TEST_ENV};ICE_T_LEGS=t2")
+
 # A coupled slab with drag = NoDrag and heat-transfer = NoHeat: the particles must keep
 # their initial state bit for bit although the gas moves and is hotter.
 ice_add_case(NAME NoExchangeMK DIR NoExchange/MK LABELS "fast;verification;MK;sources;2D")
