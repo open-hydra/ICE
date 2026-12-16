@@ -501,7 +501,7 @@ set_tests_properties(InjectionStopUnit PROPERTIES
 # independent reference (Re, Ma, gamma and Tr all active) to 1e-9; the cost of a call
 ice_add_unit_test(InjectionRatioUnit unit/test_injection_ratio.f90 "fast;unit;implementation")
 
-# drag = Henderson against the correlation as published, typed from its printings: the continuum and free-molecule
+# drag = Henderson against the correlation as published (Henderson 1976, eqs. 1-3): the continuum and free-molecule
 # limits of the supersonic fit, the fit over Ma 1.75-10 and Ma/Re 1e-4-1e2, the bridge, the subsonic fit; the form with
 # -1/S^4 outside its bracket fails every point
 ice_add_unit_test(DragHendersonUnit unit/test_drag_henderson.f90 "fast;unit;verification;sources")

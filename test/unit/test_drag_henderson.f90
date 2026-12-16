@@ -1,6 +1,6 @@
-!> Unit test of drag = Henderson (ICE_Lib_Drag's drag) against the correlation as Henderson published it, typed from
-!> its printings (Palmer et al., NASA GBK drag assessment 2022, eqs. 8 and 10; Palmer and Sahai, NTRS 20220018430,
-!> eqs. 9, 11, 12; Singh et al., arXiv 2012.04813, eq. B1; Capecelatro, arXiv 2109.02523, App. A.2),
+!> Unit test of drag = Henderson (ICE_Lib_Drag's drag) against the correlation as Henderson published it (AIAA J.
+!> 14(6), 1976, pp. 707-708, eqs. 1-3; the same form in Palmer et al., NASA GBK drag assessment 2022, eqs. 8 and 10,
+!> Palmer and Sahai, NTRS 20220018430, eq. 12, and Singh et al., arXiv 2012.04813, eq. B1),
 !> S = Ma sqrt(gamma/2), r = 1.86 sqrt(Ma/Re):
 !>   supersonic, Ma >= 1.75: Cd = [0.9 + 0.34/Ma^2 + r (2 + 2/S^2 + 1.058 sqrt(Tr)/S - 1/S^4)] / (1 + r)
 !>   bridge, 1 < Ma < 1.75:  Cd = Cd(1) + 4/3 (Ma - 1) (Cd(1.75) - Cd(1))
@@ -144,7 +144,7 @@ program test_drag_henderson
 
 contains
 
-  !> Supersonic fit, Palmer eq. 10 and Singh eq. B1: -1/S^4 inside the bracket
+  !> Supersonic fit, Henderson eq. 2: -1/S^4 inside the bracket
   pure function sup_pub(Re, Ma, g, Tr) result(cd)
     real(R8), intent(in) :: Re, Ma, g, Tr
     real(R8) :: cd, s, r
@@ -164,7 +164,7 @@ contains
   end function sup_outside
 
 
-  !> Subsonic fit, Palmer eq. 8 and Singh eq. B1
+  !> Subsonic fit, Henderson eq. 1
   pure function sub_pub(Re, Ma, g, Tr) result(cd)
     real(R8), intent(in) :: Re, Ma, g, Tr
     real(R8) :: cd, s, q
@@ -176,7 +176,7 @@ contains
   end function sub_pub
 
 
-  !> Linear bridge, Palmer and Sahai eq. 12 and Singh eq. B1, given the supersonic fit at Ma 1.75
+  !> Linear bridge, Henderson eq. 3, given the supersonic fit at Ma 1.75
   pure function bridge(Re, Ma, g, Tr, cd175) result(cd)
     real(R8), intent(in) :: Re, Ma, g, Tr, cd175
     real(R8) :: cd, cd1

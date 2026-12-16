@@ -234,7 +234,7 @@ contains
     real(R8), parameter :: toll=1e-20
     real(R8) :: Cd
 
-    ! -1/S^4 inside the 1.86 sqrt(Ma/Re) bracket (Palmer 2022 eq.10, Singh 2020 eq.B1); Shimada2006 eq.20 misplaces it
+    ! -1/S^4 inside the 1.86 sqrt(Ma/Re) bracket (Henderson 1976 eq.2); Shimada2006 eq.20 misplaces it
     Cd = (0.9_R8 + 0.34_R8/(Ma**2._R8+toll) + 1.86_R8*(Ma/(Re+toll))**0.5_R8*(2._R8 + 2._R8/(Ma**2*0.5_R8*G+toll) + (1.058_R8/ &
           (Ma*(0.5_R8*G)**0.5_R8+toll))*Tr**0.5_R8 - 1_R8/(Ma**4._R8*G**2._R8*0.25_R8+toll))) / (1._R8 + 1.86_R8*(Ma/(Re+toll))&
           **0.5_R8)
