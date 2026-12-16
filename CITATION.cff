@@ -13,8 +13,8 @@ abstract: >-
   Runge-Kutta step, on planar, axisymmetric and periodic-sector meshes,
   with OpenMP and MPI parallelism.
 type: software
-version: 3.0.0
-date-released: 2026-12-14
+version: 3.0.1
+date-released: 2026-12-16
 authors:
   - family-names: Cocirla
     given-names: Gianluca
