@@ -6,6 +6,13 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Fixed
+
+- `drag = Henderson` above Mach 1: the term `-1/S^4` of the supersonic fit is inside the bracket multiplied by
+  `1.86 sqrt(Ma/Re)`, as the correlation is published. Outside it, C_d was low by up to 21.5 % at Mach 1.75 in dense
+  flow (29 % with gamma 1.2) and high by up to 9 % in rarefied flow; the bridge between Mach 1 and 1.75 carried the
+  error. See [Drag](docs/theory/physics/exchange/drag.md).
+
 ## [3.0.0] - 2026-12-14
 
 Boundary codes `300` and `200` change meaning: check the faces of existing decks.
