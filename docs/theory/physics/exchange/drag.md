@@ -31,6 +31,20 @@ With $C_d = 24/Re$ the relaxation time is exactly Stokes's, $\rho_{al}d_p^2/(18\
 | `Hermsen` | Same structure as Crowe with a rational $Re$ function | |
 | `NoDrag` | $0$ | No momentum exchange; the relaxation time is infinite |
 
+!!! note "Henderson's supersonic fit"
+    For $Ma \ge 1.75$, with $S = Ma\sqrt{\gamma/2}$,
+
+    $$
+    C_d = \frac{0.9 + \dfrac{0.34}{Ma^2} + 1.86\sqrt{\dfrac{Ma}{Re}}\left(2 + \dfrac{2}{S^2}
+          + \dfrac{1.058}{S}\sqrt{T_r} - \dfrac{1}{S^4}\right)}{1 + 1.86\sqrt{Ma/Re}},
+    $$
+
+    which tends to $0.9 + 0.34/Ma^2$ in the continuum ($Re \to \infty$) and to the bracket in free-molecule flow
+    ($Re \to 0$). Over $1 < Ma < 1.75$, $C_d = C_d(1) + \frac{4}{3}(Ma - 1)\left[C_d(1.75) - C_d(1)\right]$. These are
+    eqs. (2) and (3) of Henderson (AIAA Journal 14(6), 1976), who gives Mach 6 as the upper end of the fit; Shimada
+    (2006, eq. 20) places $-1/S^4$ outside the bracket, and prints $3/4$ for $4/3$ in its eq. 22.
+
 Verification: [case A](../../../vv/verification/exchange.md#a-relaxation-under-stokes-drag) checks the Stokes limit, and
 [case D](../../../vv/verification/exchange.md#d-every-drag-correlation) checks every correlation, including transonic and
-supersonic slip for the four with a compressible branch.
+supersonic slip for the four with a compressible branch. The unit test `DragHendersonUnit` checks `Henderson` against
+the form above, typed from the paper, and against its two limits.

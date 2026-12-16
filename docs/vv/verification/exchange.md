@@ -190,7 +190,9 @@ continuity at $Ma = 1.75$, and both joins are continuous to $2\times10^{-9}$.
     It catches a law that is mis-wired, mis-selected, divergent, or integrated incorrectly by
     the solver. It cannot catch a correlation written wrongly in the same way in ICE and in the
     reference: only the low-slip limits above, and a reading against the original
-    publications, can do that.
+    publications, can do that. For `Henderson` that reading is the unit test
+    `DragHendersonUnit`: the correlation against its printed form, its continuum and
+    free-molecule limits, and the bridge between its two fits.
 
 ## E. Every Nusselt correlation
 
