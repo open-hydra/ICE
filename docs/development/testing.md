@@ -49,6 +49,7 @@ test/
 │   ├── openmp-equiv/          # 1 vs 4 threads bit-identical
 │   ├── refusals/              # Broken inputs and a diverging run must exit non-zero
 │   ├── ini-error/             # input.ini edited mid-run with an error: warn keeps every value, stop stops
+│   ├── atomic-output/         # A failed output warns and keeps the old file; false in place; leftovers removed
 │   ├── mirror-modes/          # Components odd across mirror faces one cell apart stay zero
 │   ├── symmetry-outflow/      # Drops onto a symmetry face stay, onto a dispersed-phase wall (301) leave
 │   ├── mirror-turned/         # Drops driven into a turned symmetry face stay: MK, IG, AG, turned and control

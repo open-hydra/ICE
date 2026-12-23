@@ -103,6 +103,8 @@ line() { printf 'condensed-dispersed phase\nA 1 %s\n' "$1" > INPUT/phase.txt; }
 
 refuse Doisneau/MK "unknown flux limiter"        "sed -i 's/^flux-limiter .*/flux-limiter = Bogus/' input.ini" \
        "flux-limiter must be one of;superbee"
+refuse Doisneau/MK "unknown atomic-output"       "put ICE-IO 'atomic-output = maybe'" \
+       "atomic-output must be one of: true, nosync, false"
 refuse Refuse/MK   "unknown drag model"          "sed -i 's/^drag .*/drag = Bogus/' input.ini" \
        "drag must be one of;Schiller-Naumann"
 refuse Refuse/MK   "drag not set (coupled run)"  "sed -i '/^drag /d' input.ini" \

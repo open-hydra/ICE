@@ -15,6 +15,7 @@ In `[ICE-IO]`:
 | `shell-diter` | 10 | print a progress line every that many iterations |
 | `res-diter` | 10 | append to the residual history every that many iterations |
 | `timers` | `false` | report the cost of each iteration, split into sources, fluxes, halo and collectives |
+| `atomic-output` | `true` | how a file replaces the previous one: `true`, `nosync` or `false` ([below](#how-a-file-is-replaced)) |
 
 [Probes](#probes) write single cells at their own frequency.
 
@@ -40,6 +41,32 @@ instead.
 
 The file also records the simulation time and the counters a restart needs. In
 steady-state mode the time is replaced by the iteration count, as a negative number.
+
+## How a file is replaced
+
+A solution or diagnostic file is never seen half written. With `atomic-output = true`,
+the default, ICE writes it under a temporary name, `OUTPUT/field.part.tec` for
+`OUTPUT/field.tec`, forces it to the disk and renames it over the previous file: a copy
+or a reader that opens the file during the write, a run killed during it, a full disk or
+a crash of the machine finds the previous file or the new one, complete. The VTK block
+files go in two sets in turn, `OUTPUT/vtk/fieldBlock1.vts` and
+`OUTPUT/vtk/fieldBlock1.b.vts`: the set the `.vtm` does not list is written first, then
+the `.vtm` is replaced, then the old set is removed. Open a solution through its `.vtm`,
+not through a block file name.
+
+| `atomic-output` | The write |
+|---|---|
+| `true` | temporary file, forced to the disk, renamed over the previous one |
+| `nosync` | the same without forcing it to the disk: only a crash of the machine may leave a file whose data had not reached the disk |
+| `false` | the file is written in its place: no room for a second copy is needed, and an interrupted write leaves it broken |
+
+A write that fails (a full disk, a directory that cannot be written) does not stop the
+run: ICE prints `[WARNING] OUTPUT/field.tec was not written (status N)`, the previous
+file stays and the run goes on. The temporary files that a killed run leaves are
+removed at the start of the next run and at the normal end of a run.
+
+In a coupled run, a solver whose input does not give `atomic-output` takes the value of
+the coupler.
 
 ## The residual history
 

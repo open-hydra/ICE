@@ -134,8 +134,8 @@ contains
     use ICE_Advanced_Types_m
     use ICE_Global_m
     use ICE_Config_Types_m,     only: obj_io
-    use ICE_IO_Solution,        only: io_extension
-    use ICE_Mod_MPI,            only: mpi_is_root, mpi_abort_all
+    use ICE_IO_Solution,        only: io_extension, warn_not_written
+    use ICE_Mod_MPI,            only: mpi_is_root
     use ICE_Mod_GhostExchange,  only: gather_diagnostic_to_root, mpi_io_barrier
     use IR_Precision,           only: str
     use strings,                only: parse
@@ -148,7 +148,7 @@ contains
     ! Local
     character(len=llen) :: path, localpath_vtk, written
     character(len=clen) :: format(2)
-    character(len=hlen) :: varnames, vtknames, what
+    character(len=hlen) :: varnames, vtknames
     character(len=8)    :: f
     real(R8), allocatable :: full(:,:,:,:)
     integer(kind=I4)    :: E_IO, b, p, c, nstart, nend, ndiag, nfield
@@ -213,22 +213,20 @@ contains
         E_IO = vtk_write_structured_multiblock(orion=IOfield,            &
                  vtspath=trim(localpath_vtk)//trim(file),                &
                  vtmpath=trim(path)//trim(file),                         &
-                 varnames=vtknames, time=IOfield%solutiontime)
+                 varnames=vtknames, time=IOfield%solutiontime,           &
+                 mode=trim(obj_io%atomic_output))
         call keep_columns(nfield)
       case('tecplot')
         IOfield%tec%format = trim(format(2))
         written = trim(path)//trim(file)//io_extension(format)
         E_IO = tec_write_structured_multiblock(orion=IOfield,            &
                  varnames=varnames, Nvars=ndiag,                         &
-                 filename=trim(written))
+                 filename=trim(written), mode=trim(obj_io%atomic_output))
       end select
 
-      ! A write that the library refuses or that fails stops the run, with the
-      ! file (as the solution's, write_vtk_tec)
-      if (E_IO /= 0) then
-        write(what,'(A,I0,A)') 'cannot write '//trim(written)//' (error ', E_IO, ' of the writer)'
-        call mpi_abort_all(trim(what))
-      end if
+      ! A write that the library refuses or that fails leaves the previous file:
+      ! the run goes on, with a warning (as the solution's, write_vtk_tec)
+      if (E_IO /= 0) call warn_not_written(written, E_IO)
 
     end if
 
