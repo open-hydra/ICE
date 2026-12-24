@@ -514,6 +514,28 @@ if(USE_MPI)
         ENVIRONMENT "${_ICE_TEST_ENV};ICE_FAST_CASE=Doisneau/IG-split4"
         RESOURCE_LOCK fast-mpi-equiv-work)
 
+    # A host program's partition through ICE%setup (owner): the driver test/unit/setup_owner.f90 sets up the
+    # four-block case on 2 ranks with the map 1 0 1 0 (ICE's own is 0 1 0 1) and checks that the map reached the
+    # thread groups and the halo; the run then writes the field of ICE's own run on one rank, byte for byte, with one
+    # thread and with two thread groups per rank; a map of the wrong size or naming a rank the run does not have
+    # stops every rank.
+    add_executable(setup_owner unit/setup_owner.f90)
+    set_target_properties(setup_owner PROPERTIES LINKER_LANGUAGE Fortran
+                          RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/unit/setup_owner")
+    target_link_libraries(setup_owner PRIVATE ICEL FiNeR::FiNeR MPI::MPI_Fortran)
+    target_include_directories(setup_owner PRIVATE $<BUILD_INTERFACE:${CMAKE_Fortran_MODULE_DIRECTORY}>)
+    target_compile_definitions(setup_owner PRIVATE USE_MPI)
+    if(USE_TECIO)
+        target_link_libraries(setup_owner PRIVATE -pthread)
+    endif()
+    if(USE_OPENMP)
+        target_link_libraries(setup_owner PRIVATE OpenMP::OpenMP_Fortran)
+    endif()
+    ice_add_fast_script(SetupOwnerMap fast/setup-owner "fast;implementation;needs-mpi")
+    set_tests_properties(SetupOwnerMap PROPERTIES
+        ENVIRONMENT "${_ICE_TEST_ENV};ICE_SETUP_OWNER_BIN=$<TARGET_FILE:setup_owner>"
+        RESOURCE_LOCK fast-setup-owner-work)
+
     # The same with the shock detector on: a connection face whose two cells lie on two ranks
     # takes the smaller of their weights, which the partner cell's rank sends to the owner's
     # (exchange_conn_beta); with the detector off every weight is 1 and nothing would show it.

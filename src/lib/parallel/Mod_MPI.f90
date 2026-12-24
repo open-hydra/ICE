@@ -106,19 +106,42 @@ contains
   !> blk_ncells(b) = total number of cells in block b.
   !> Blocks are walked largest-first (LPT), so the balance depends only on the cell
   !> counts and not on the order the blocks appear in the mesh file.
-  subroutine partition_blocks(nb, blk_ncells, quiet)
+  !> owner, when given, is the rank of every block, a host program's partition: it
+  !> replaces the LPT, and must give each of the nb blocks a rank of the run.
+  subroutine partition_blocks(nb, blk_ncells, quiet, owner)
     integer, intent(in) :: nb
     integer, intent(in) :: blk_ncells(nb)
     logical, intent(in), optional :: quiet   !< no balance report (an early call; the report comes with the later one)
+    integer, intent(in), optional :: owner(:) !< owner(b) = rank of block b, given by a host program
     ! Local
     integer :: b, nloc
     integer, allocatable :: rank_load(:)
+    character(len=160) :: msg
 
     if (allocated(block_owner)) deallocate(block_owner)
     allocate(block_owner(nb))
     allocate(rank_load(0:mpi_size_-1))
 
-    call lpt_assign(nb, blk_ncells, mpi_size_, block_owner, rank_load)
+    if (present(owner)) then
+      if (size(owner) /= nb) then
+        write(msg,'(A,I0,A,I0,A)') 'partition_blocks: the owner map has ', size(owner), ' entries for ', nb, ' blocks'
+        call mpi_abort_all(trim(msg))
+      end if
+      do b = 1, nb
+        if (owner(b) < 0 .or. owner(b) >= mpi_size_) then
+          write(msg,'(A,I0,A,I0,A,I0)') 'partition_blocks: the owner map gives block ', b, ' to rank ', owner(b), &
+            ', outside 0 to ', mpi_size_ - 1
+          call mpi_abort_all(trim(msg))
+        end if
+      end do
+      block_owner = owner
+      rank_load = 0
+      do b = 1, nb
+        rank_load(block_owner(b)) = rank_load(block_owner(b)) + blk_ncells(b)
+      end do
+    else
+      call lpt_assign(nb, blk_ncells, mpi_size_, block_owner, rank_load)
+    end if
 
     if (.not. present(quiet)) then
       call report_partition_balance(nb, blk_ncells, rank_load)
