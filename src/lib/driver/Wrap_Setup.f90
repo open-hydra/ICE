@@ -6,7 +6,7 @@ module ICE_Wrap_Setup
 
 contains
 
-  subroutine ICE_setup(sim, IOgas)
+  subroutine ICE_setup(sim, IOgas, owner)
     use Lib_ORION_data
     use ICE_Advanced_Types_m,  only: ICE_simulation_type
     use ICE_Config_Types_m
@@ -34,6 +34,9 @@ contains
     implicit none
     type(ICE_simulation_type), intent(inout)  :: sim
     type(orion_data), intent(inout), optional :: IOgas
+    !> The rank of every block, when a host program partitions the blocks itself (hydra: MOSE's partition); absent,
+    !> ICE's own. Given to both partitions below: the thread groups take the first, the halo the second.
+    integer, intent(in), optional :: owner(:)
     !> The time of a steady run, which has none: a value no time-based test
     !> reaches, written in the residual rows, the same in a new run and in a
     !> restart
@@ -84,9 +87,9 @@ contains
     ! (ICE_THREAD_GROUPS, default one group: every block over the whole team), decided
     ! before anything is allocated: with several groups a block's fields are first
     ! touched by its own group's threads. partition_blocks runs again below, with the
-    ! same result and its report.
+    ! same result and its report. A host's partition (owner) goes to both.
     call partition_blocks(size(sim%ODP(1)%block), [(sim%ODP(1)%block(b)%Ni * sim%ODP(1)%block(b)%Nj * &
-                          sim%ODP(1)%block(b)%Nk, b = 1, size(sim%ODP(1)%block))], quiet=.true.)
+                          sim%ODP(1)%block(b)%Nk, b = 1, size(sim%ODP(1)%block))], quiet=.true., owner=owner)
     call setup_thread_groups(size(sim%ODP(1)%block), [(sim%ODP(1)%block(b)%Ni * sim%ODP(1)%block(b)%Nj * &
                              sim%ODP(1)%block(b)%Nk, b = 1, size(sim%ODP(1)%block))])
 
@@ -106,7 +109,7 @@ contains
     ! Distribute the blocks over the MPI ranks (every rank keeps the whole domain but
     ! updates only its own blocks) and build the halo exchange for the ghost fill
     call partition_blocks(sim%domain(1)%nb, &
-                          [(product(sim%domain(1)%blk(b)%dim), b = 1, sim%domain(1)%nb)])
+                          [(product(sim%domain(1)%blk(b)%dim), b = 1, sim%domain(1)%nb)], owner=owner)
     call build_ghost_schedule(sim%domain(1), 1)
     call build_local_bc_index(sim%domain(1))
 

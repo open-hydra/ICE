@@ -6,6 +6,13 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Added
+
+- `ICE%setup` takes an optional `owner(:)`, the rank of every block, from a host program that partitions the blocks
+  itself (hydra-MI2: MOSE's partition). ICE's thread groups and halo follow it; a map that does not give each block a
+  rank of the run stops every rank. Without it, ICE partitions as before. See
+  [Coupling Interface](docs/development/coupling.md#set-up).
+
 ## [3.0.1] - 2026-12-16
 
 ### Fixed
