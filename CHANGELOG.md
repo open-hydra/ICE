@@ -6,6 +6,21 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Added
+
+- `[ICE-IO] atomic-output` (`true`, `nosync`, `false`; default `true`): a solution or diagnostic file replaces the
+  previous one only when it is complete, written under a temporary name (`field.part.tec`), forced to the disk and
+  renamed over it; `nosync` does not force it, `false` writes in place. VTK block files go in two sets in turn,
+  `<block>.vts` and `<block>.b.vts`. A program that runs ICE gives its own value through `ICE_atomic_default`
+  (`ICE_Config_Types_m`), taken when input.ini does not set the key.
+  See [Output & Probes](docs/user/configure/output.md#how-a-file-is-replaced).
+- The temporary files that a killed run left are removed at the set-up and at the normal end of a run.
+
+### Changed
+
+- A solution or diagnostic file that cannot be written no longer stops the run: ICE prints
+  `[WARNING] <file> was not written (status N)`, keeps the previous file and goes on.
+
 ## [3.0.1] - 2026-12-16
 
 ### Fixed

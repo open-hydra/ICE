@@ -50,6 +50,9 @@ contains
     ! Post-read: assign solvers, compute ncond, detect coupling
     call Assign_Setup()
 
+    ! The temporary files that a killed run left for the outputs, which carry the phase's name
+    if (mpi_is_root) call clean_output_parts()
+
     ! The materials of the phase file, their models, and the property table
     call Setup_Materials()
 

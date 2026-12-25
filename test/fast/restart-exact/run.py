@@ -2,7 +2,9 @@
 
 Each leg runs a case twice: A, 2N iterations in one go; B, N iterations, then a restart (newrun = false) of N more.
 The OUTPUT directories of A and B must hold the same files with the same bytes: the final solution and the numbered
-series of sol-overwrite = false, the diagnostic files, the residual history and the probe rows. The legs reach every
+series of sol-overwrite = false, the diagnostic files, the residual history and the probe rows. A vtk solution is
+compared in whichever of the two sets of block files (<block>.vts, <block>.b.vts) the writer used, which depends on
+how many times it was written (normalised; checked first on hand-made trees, normalised_selftest). The legs reach every
 counter that a solution stores for its restart (CYCLE, ICE_ITERATION, ICE_OUTPUT_NUMBER, ICE_GRID_LEVEL,
 ICE_LAST_OUTPUT_TIME, ICE_RES_REFERENCE): the restart falls inside the CFL ramp (cfl-rise-threshold), between two
 numbered solutions and on a residual row (res-diter divides N: every run writes a row at its last iteration).
@@ -62,6 +64,7 @@ again, measures res-threshold against its own first residual, and from a vtk sol
 import importlib.util
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -312,9 +315,71 @@ def rows(case_dir):
 
 
 def tree(d):
-    """{relative path: bytes} of every file under d/OUTPUT."""
+    """{relative path: bytes} of every file under d/OUTPUT, as normalised gives them."""
     out = d / 'OUTPUT'
-    return {str(p.relative_to(out)): p.read_bytes() for p in sorted(out.rglob('*')) if p.is_file()}
+    return normalised({str(p.relative_to(out)): p.read_bytes() for p in sorted(out.rglob('*')) if p.is_file()})
+
+
+# A DataSet of a .vtm that lists a block file of the second set: <file>.b.vts and the name of its block
+SECOND_SET = re.compile(rb'(<DataSet index="[0-9]+" file=")([^"]*)\.b\.vts" name="([^"]*)"/>')
+
+
+def normalised(files):
+    """files {relative path: bytes} with a vtk solution in either of the two sets of block files that the writer
+    uses in turn under the names of the first one: a DataSet of a .vtm that lists <dir>/<stem><block>.b.vts with
+    the name <block> (stem: that of the .vtm) as the DataSet of <dir>/<stem><block>.vts, which carries no name, and
+    the block file it lists under the name <block>.vts. Anything else keeps its name and bytes: a block file of the
+    second set that no .vtm lists so, or whose first-set name is taken too, a DataSet whose name is not its
+    block's."""
+    out, renamed = {}, set()
+    for name in sorted(files):
+        if not name.endswith('.vtm'):
+            continue
+        stem, where = os.path.basename(name)[:-len('.vtm')].encode(), os.path.dirname(name)
+
+        def first_set(m, stem=stem, where=where):
+            listed, block = m.group(2), m.group(3)
+            if os.path.basename(listed) != stem + block:
+                return m.group(0)
+            renamed.add(os.path.normpath(os.path.join(where, listed.decode() + '.b.vts')))
+            return m.group(1) + listed + b'.vts"/>'
+        out[name] = SECOND_SET.sub(first_set, files[name])
+    for name in sorted(files):
+        if name.endswith('.vtm'):
+            continue
+        key = name
+        if name in renamed and name[:-len('.b.vts')] + '.vts' not in files:
+            key = name[:-len('.b.vts')] + '.vts'
+        out[key] = files[name]
+    return out
+
+
+def normalised_selftest():
+    """normalised against hand-made trees: the two sets of one solution compare equal, and every difference that is
+    not the set stays a difference (block bytes, a block name, a .vtm listing the other set, both sets on disk)."""
+    def vtm(listed, name=None):
+        attr = b'' if name is None else b' name="' + name + b'"'
+        return (b'<VTKFile type="vtkMultiBlockDataSet">\n  <vtkMultiBlockDataSet>\n    <Block index="0">\n'
+                b'      <DataSet index="0" file="vtk/' + listed + b'"' + attr + b'/>\n    </Block>\n'
+                b'  </vtkMultiBlockDataSet>\n</VTKFile>\n')
+    a = {'field.vtm': vtm(b'fieldBlock1.vts'), 'vtk/fieldBlock1.vts': b'block'}
+    cases = [
+        ('the second set', {'field.vtm': vtm(b'fieldBlock1.b.vts', b'Block1'), 'vtk/fieldBlock1.b.vts': b'block'},
+         True),
+        ('a byte of the block', {'field.vtm': vtm(b'fieldBlock1.b.vts', b'Block1'),
+                                 'vtk/fieldBlock1.b.vts': b'blocK'}, False),
+        ('another block name', {'field.vtm': vtm(b'fieldBlock1.b.vts', b'Block2'),
+                                'vtk/fieldBlock1.b.vts': b'block'}, False),
+        ('the .vtm lists the other set', {'field.vtm': vtm(b'fieldBlock1.vts'), 'vtk/fieldBlock1.b.vts': b'block'},
+         False),
+        ('both sets on disk', {'field.vtm': vtm(b'fieldBlock1.b.vts', b'Block1'), 'vtk/fieldBlock1.b.vts': b'block',
+                               'vtk/fieldBlock1.vts': b'block'}, False),
+        ('another solution\'s block', {'field.vtm': vtm(b'field2Block1.b.vts', b'Block1'),
+                                       'vtk/field2Block1.b.vts': b'block'}, False),
+    ]
+    bad = [label for label, b, same in cases if (normalised(a) == normalised(b)) != same]
+    return report('normalised', not bad, '%d hand-made trees, %s' % (len(cases), 'each as expected' if not bad else
+                                                                      'WRONG on ' + ', '.join(bad)))
 
 
 def report(name, ok, detail):
@@ -460,7 +525,7 @@ def main():
         sys.exit(binary_main())
     if FORMATS:
         sys.exit('[fast] FAIL: unknown ICE_RESTART_FORMATS=%s (binary, or unset for the default legs)' % FORMATS)
-    fails = 0
+    fails = normalised_selftest()
     fails += leg('steady-tecplot', lambda w: stream(w, True, 'tecplot ascii'))
     fails += leg('steady-vtk', lambda w: stream(w, True, 'vtk raw'))
     fails += leg('transient-tecplot', lambda w: stream(w, False, 'tecplot ascii'))
