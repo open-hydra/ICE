@@ -81,6 +81,7 @@ module ICE_Config_Types_m
     character(len=clen) :: sol_fmt(2)        ! Parsed: (writer, mode), set by Assign_Setup
     character(8)        :: extension  ! '.tec', '.vtm' or '.szplt' -- 4 truncated the last
     character(len=hlen) :: gaspath           ! Gas-phase solution path (restart/coupling)
+    character(len=llen) :: atomic_output = 'true' ! How an output replaces the previous file: true, nosync or false
     integer             :: init              ! Initialisation flag
     ! Useful variables
     character(len=hlen) :: Ovarnames
@@ -304,5 +305,9 @@ module ICE_Config_Types_m
   type(space_scheme_t),            public :: obj_space_scheme
   type(multigrid_t),               public :: obj_multigrid
   type(condensed_phase_t), allocatable, public :: obj_condensed(:)  ! one per material
+
+  !> The value of [ICE-IO] atomic-output when input.ini does not give it: a program that runs ICE sets its own before
+  !> ICE's set-up
+  character(len=8), public :: ICE_atomic_default = 'true'
 
 end module ICE_Config_Types_m

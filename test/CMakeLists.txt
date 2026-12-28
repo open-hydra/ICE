@@ -231,6 +231,11 @@ ice_add_fast_script(ResThreshold fast/res-threshold "fast;implementation")
 # taken and the run keeps every value it had, with ini-error = stop it stops
 ice_add_fast_script(IniError fast/ini-error "fast;implementation")
 
+# An output takes the place of the previous file only when it is complete: a write that fails warns and keeps the
+# previous file, atomic-output = false writes in place, the temporary files of a killed run go at the set-up and at
+# the normal end
+ice_add_fast_script(AtomicOutput fast/atomic-output "fast;implementation")
+
 # An inlet on a face whose normal points out of the domain injects into it: `normal` along the
 # inward normal, a 401's speed signed by the gas entering, one `normal` with one number refused
 ice_add_fast_script(InletDirection fast/inlet-direction "fast;implementation;bc")
@@ -279,8 +284,8 @@ ice_add_fast_script(SectorPeriodic fast/sector-periodic "fast;implementation;bc;
 # the solution time), Tecplot ASCII and vtk raw, a time-accurate one from the TIME of a vtk solution
 ice_add_fast_script(RestartTime fast/restart "fast;implementation")
 
-# A run of 2N iterations and one of N restarted for N more write the same OUTPUT, byte for byte: the
-# counters of a solution (CFL ramp, numbering and clock of the outputs, grid level, unit of
+# A run of 2N iterations and one of N restarted for N more write the same OUTPUT, byte for byte (a vtk solution in
+# either set of block files): the counters of a solution (CFL ramp, numbering and clock of the outputs, grid level, unit of
 # res-threshold) and the probe rows; steady and time-accurate, Tecplot ASCII and vtk raw, a multigrid ring
 ice_add_fast_script(RestartExact fast/restart-exact "fast;implementation")
 

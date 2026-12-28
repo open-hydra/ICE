@@ -83,6 +83,33 @@ contains
   end function io_extension
 
 
+  !> The warning of an output that was not written, printed by the process that
+  !  writes it: the run goes on, and the previous file stays in its place.
+  subroutine warn_not_written(file, status)
+    use, intrinsic :: iso_fortran_env, only: output_unit
+    implicit none
+    character(len=*), intent(in) :: file
+    integer(kind=I4), intent(in) :: status
+
+    write(*,'(A,I0,A)') ' [WARNING] '//trim(file)//' was not written (status ', status, ')'
+    flush(output_unit)
+
+  end subroutine warn_not_written
+
+
+  !> Remove the temporary files that a killed run left for the outputs of ICE,
+  !  OUTPUT/<phase>-field* and OUTPUT/<phase>-residuals*. Called by one process,
+  !  at the set-up and at the normal end of a run, when no output is written.
+  subroutine clean_output_parts()
+    use Lib_AtomicFile, only: atomic_clean
+    implicit none
+
+    call atomic_clean('OUTPUT/'//trim(ICE_phase_prefix)//'field')
+    call atomic_clean('OUTPUT/'//trim(ICE_phase_prefix)//'residuals')
+
+  end subroutine clean_output_parts
+
+
   !> Initial setup: wires procedure pointers and resolves initial condition paths.
   subroutine input_solution_setup()
     use ICE_Config_Types_m, only: obj_io, obj_sim_param
@@ -200,7 +227,7 @@ contains
     use Lib_Tecplot
     use ICE_Advanced_Types_m
     use ICE_Config_Types_m, only: obj_io, obj_sim_param, obj_multigrid
-    use ICE_Mod_MPI,           only: mpi_is_root, mpi_abort_all
+    use ICE_Mod_MPI,           only: mpi_is_root
     use ICE_Mod_GhostExchange, only: gather_prim_to_root, mpi_io_barrier
     implicit none
     type(ICE_domain_type), intent(inout)        :: grid
@@ -208,7 +235,6 @@ contains
     character(len=*),      intent(in)           :: file
     character(len=*),      intent(in), optional :: format(2)
     character(len=llen) :: path, localpath_vtk, written
-    character(len=hlen) :: what
     character(len=len(obj_io%Ovarnames)) :: vtknames
     integer(kind=I4)    :: b, p, c, nstart, nend, E_IO
     real(R8P)           :: counters(size(restart_counter_names))
@@ -262,23 +288,21 @@ contains
         E_IO = vtk_write_structured_multiblock(orion=IOfield, &
                  vtspath=trim(localpath_vtk)//trim(file), &
                  vtmpath=trim(path)//trim(file), varnames=vtknames, time=IOfield%solutiontime, &
-                 cycle=int(obj_sim_param%iter_general, I4P), fldnames=restart_counter_names, fldvalues=counters)
+                 cycle=int(obj_sim_param%iter_general, I4P), fldnames=restart_counter_names, fldvalues=counters, &
+                 mode=trim(obj_io%atomic_output))
       case ('tecplot')
         IOfield%tec%format = format(2)
         written = trim(path)//trim(file)//io_extension(format)
         !> CYCLE and the counters as data set auxiliary data
         E_IO = tec_write_structured_multiblock(orion=IOfield, varnames=obj_io%Ovarnames, &
                  filename=trim(written), cycle=int(obj_sim_param%iter_general, I4P), &
-                 fldnames=restart_counter_names, fldvalues=counters)
+                 fldnames=restart_counter_names, fldvalues=counters, mode=trim(obj_io%atomic_output))
       end select
 
       !> A write that the library refuses or that fails returns a non-zero
-      !  value, and may leave no file: the run stops on it, with the file. The
-      !  other ranks wait in the barrier below; MPI_ABORT ends them.
-      if (E_IO /= 0) then
-        write(what,'(A,I0,A)') 'cannot write '//trim(written)//' (error ', E_IO, ' of the writer)'
-        call mpi_abort_all(trim(what))
-      end if
+      !  value and leaves the previous file (atomic-output = true or nosync):
+      !  the run goes on, with a warning. The other ranks wait in the barrier.
+      if (E_IO /= 0) call warn_not_written(written, E_IO)
 
     end if
 

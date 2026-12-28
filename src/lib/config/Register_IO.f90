@@ -51,6 +51,11 @@ contains
                  'false',      'Report wall-clock and core-cycle cost per iteration, '// &
                  'split into source, flux, halo and collective terms', 'true, false', .false.)
 
+    call reg%add(section, 'atomic-output', obj_io%atomic_output, &
+                 'true',       'How a solution or diagnostic file replaces the previous one: true, a temporary '// &
+                 'file forced to the disk and renamed over it; nosync, the same not forced; false, written in '// &
+                 'place. Not given in a coupled run: the value of the coupler', 'true, nosync, false', .false.)
+
   end subroutine Register_IO_Fields
 
 

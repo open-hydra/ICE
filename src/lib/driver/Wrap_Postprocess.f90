@@ -130,6 +130,9 @@ contains
       if (.not. obj_time_scheme%time_accurate) &
         call Write_Diagnostic(simulation%domain(level), simulation%ODP(level), dgsfile)
 
+      ! The temporary files of the outputs that a write could not remove
+      if (mpi_is_root) call clean_output_parts()
+
       call timer_summary()
 
       ! The history files hold their last rows: close them here, before MPI is

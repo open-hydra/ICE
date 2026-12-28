@@ -30,6 +30,7 @@ Required column says otherwise, and omitting one selects the default.
 | `ini-error` | warn | warn, stop |  no | input.ini read again with an error: warn and keep every value held before the reading, or stop (at set-up every error stops) |
 | `gas-path` | INPUT/ |  |  no | Directory holding the coupling gas field, named gas.tec, gas.szplt or gas.vtm according to ic-format, on a restart too |
 | `timers` | false | true, false |  no | Report wall-clock and core-cycle cost per iteration, split into source, flux, halo and collective terms |
+| `atomic-output` | true | true, nosync, false |  no | How a solution or diagnostic file replaces the previous one: true, a temporary file forced to the disk and renamed over it; nosync, the same not forced; false, written in place. Not given in a coupled run: the value of the coupler |
 
 ## [ICE-Probes]
 

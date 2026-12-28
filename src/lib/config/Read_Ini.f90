@@ -14,7 +14,8 @@ contains
     use ICE_Backend_INI,     only: Open_Ini, Load_Ini, Scan_Ini, Check_Unknown_Keys
     use ICE_Input_Registry
     use ICE_Global_m,        only: ngroups
-    use ICE_Parameters_m,    only: clen
+    use ICE_Parameters_m,    only: clen, codename
+    use ICE_Config_Types_m,  only: obj_io, ICE_atomic_default
     implicit none
     type(file_ini)                   :: fini
     character(len=1024)              :: out
@@ -40,6 +41,9 @@ contains
       write(*, '(A)') trim(out)
       error stop 1
     end if
+
+    ! atomic-output left out: the value of the program that runs ICE
+    if (len_trim(param_text(trim(codename)//'-IO', 'atomic-output')) == 0) obj_io%atomic_output = ICE_atomic_default
 
   end subroutine Read_Inifile
 
