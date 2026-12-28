@@ -20,6 +20,7 @@ change an input or a build.
 
 - A solution or diagnostic file that cannot be written no longer stops the run: ICE prints
   `[WARNING] <file> was not written (status N)`, keeps the previous file and goes on.
+- ORION is required from release 2.3.0 on, whose writers replace a file only with a complete one (`Lib_AtomicFile`).
 
 ## [3.1.0] - 2026-12-25
 
