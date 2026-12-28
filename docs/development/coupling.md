@@ -54,6 +54,19 @@ Before ICE's own set-up, a coupler that owns the gas sets two switches:
 | `obj_sim_param%twcoupled = .true.` | `ICE_Config_Types_m` | ICE computes its sources, and over a step of several stages keeps the step's rates for `exchange_rate` |
 | `ICE_gas_by_coupler = .true.` | `ICE_Global_m` | ICE reads no gas phase file; the coupler gives the gas state and the species of the burnt mass |
 
+Under MPI, a coupler that partitions the blocks itself initialises MPI, then calls ICE's `mpi_init_env()` (ICE then
+runs on `MPI_COMM_WORLD` and leaves MPI to the coupler), and passes its partition to the set-up:
+
+```fortran
+call ICE%setup(sim, IOgas, owner=block_owner)   ! block_owner(b) = the rank of block b, on every rank alike
+```
+
+ICE takes the map as it is, for its thread groups and its halo alike. A map that does not give each block a rank of
+the run stops every rank. Without `owner`, ICE partitions the blocks itself (largest first, to the least-loaded rank).
+Every rank allocates every block and updates only its own: read ICE's fields, sources and stores of the blocks the rank
+owns (`is_local_block`). `gas_relaxation_step` returns the minimum over the rank's own blocks; `next_step` reduces it
+over the ranks.
+
 After ICE's set-up and before its first step, the coupler declares the generated mass, if any:
 
 ```fortran

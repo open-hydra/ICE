@@ -21,6 +21,15 @@ change an input or a build.
 - A solution or diagnostic file that cannot be written no longer stops the run: ICE prints
   `[WARNING] <file> was not written (status N)`, keeps the previous file and goes on.
 
+## [3.1.0] - 2026-12-25
+
+### Added
+
+- `ICE%setup` takes an optional `owner(:)`, the rank of every block, from a host program that partitions the blocks
+  itself (hydra-MI2: MOSE's partition). ICE's thread groups and halo follow it; a map that does not give each block a
+  rank of the run stops every rank. Without it, ICE partitions as before. See
+  [Coupling Interface](docs/development/coupling.md#set-up).
+
 ## [3.0.1] - 2026-12-16
 
 ### Fixed
@@ -171,7 +180,8 @@ First public release. See the [README](README.md) for the features.
 - Restart that resumes the counters, and residual history per family.
 - Tecplot (ASCII and binary) and VTK output; point probes.
 
-[Unreleased]: https://github.com/open-hydra/ICE/compare/v3.0.1...HEAD
+[Unreleased]: https://github.com/open-hydra/ICE/compare/v3.1.0...HEAD
+[3.1.0]: https://github.com/open-hydra/ICE/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/open-hydra/ICE/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/open-hydra/ICE/compare/v2.0.2...v3.0.0
 [2.0.2]: https://github.com/open-hydra/ICE/compare/v2.0.1...v2.0.2

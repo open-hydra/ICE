@@ -22,12 +22,15 @@ program test_step
   use ICE_Mod_Sources,      only: gas_relaxation_step
   use ICE_Lib_Drag,         only: assign_drag
   use ICE_Lib_Heat,         only: assign_heat
+  use ICE_Mod_MPI,          only: mpi_init_env, mpi_finalize_env
   implicit none
   type(ICE_domain_type) :: grid
   real(R8), parameter   :: dx = 1.e-3_R8, cfl = 0.4_R8, umax = 100._R8
   character(len=:), allocatable :: why
   real(R8) :: full, dt, dt2, bad(4), p0(6,4,1,1)
   integer  :: nfail = 0, i
+
+  call mpi_init_env()   ! next_step reduces over the ranks: an MPI build needs MPI started
 
   ngroups = 1
   ndir    = 1
@@ -107,6 +110,7 @@ program test_step
 
   call relaxation()
 
+  call mpi_finalize_env()
   if (nfail > 0) error stop 1
   write(*,'(A)') ' test_step: all passed'
 

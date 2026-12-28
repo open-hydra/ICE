@@ -36,7 +36,7 @@ ice_fast_detector() {
   local d
   [[ -z ${ICE_FAST_SD:-} || ${ICE_FAST_SD} == none ]] && return 0
   for d in "$@"; do
-    if ! grep -q "Shock *--> *$ICE_FAST_SD detector" "$d/log"; then
+    if ! grep -qE "Shock detector[[:space:]]+$ICE_FAST_SD\b" "$d/log"; then
       echo "[fast] FAIL: ICE_FAST_SD=$ICE_FAST_SD, but the banner of $d/log reports no $ICE_FAST_SD detector"
       exit 1
     fi

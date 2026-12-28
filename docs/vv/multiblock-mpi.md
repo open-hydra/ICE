@@ -28,6 +28,7 @@ input for the connections.
 |---|---|
 | Four blocks vs single block, max difference relative to each variable's maximum | $1 \times 10^{-13}$ (round-off) |
 | 2, 3 and 4 MPI ranks vs 1 rank | Bit-identical output |
+| 2 ranks with a host's partition (`owner`) that moves every block, vs 1 rank | Bit-identical output |
 | [Chimera case](chimera.md) (two blocks) on 2 ranks vs 1 rank | Bit-identical output |
 | Single-block cases on 2 ranks (one rank idle) vs serial | Bit-identical output |
 
@@ -70,4 +71,5 @@ ctest --test-dir build -R DoisneauSplit4 --output-on-failure
 The case compares its fields against a stored reference. In an MPI build, the
 implementation tests `MPIEquivConnection` and `MPIEquivConnectionSD` (the shock detector on)
 rerun it on several ranks and require the serial output; `MPIEquivChimera` does the same for
-the [chimera case](chimera.md).
+the [chimera case](chimera.md). `SetupOwnerMap` sets the case up on two ranks with a partition given by a host
+program (`owner`) that moves every block, and requires the serial output too.
