@@ -6,6 +6,8 @@ change an input or a build.
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-28
+
 ### Added
 
 - `[ICE-IO] atomic-output` (`true`, `nosync`, `false`; default `true`): a solution or diagnostic file replaces the
@@ -181,7 +183,8 @@ First public release. See the [README](README.md) for the features.
 - Restart that resumes the counters, and residual history per family.
 - Tecplot (ASCII and binary) and VTK output; point probes.
 
-[Unreleased]: https://github.com/open-hydra/ICE/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/open-hydra/ICE/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/open-hydra/ICE/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/open-hydra/ICE/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/open-hydra/ICE/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/open-hydra/ICE/compare/v2.0.2...v3.0.0
