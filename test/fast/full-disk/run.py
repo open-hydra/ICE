@@ -10,9 +10,9 @@ OUTPUT/field.part.tec, made a directory makes it unwritable. Each leg runs in a 
   two         outputs at 3 and 6 and the end at 8, none written: exit 0
   in-between  every third output of a vtk run is written (a mkdir put first on the PATH, which ICE calls before each vtk
               output, makes and removes the directory): exit 0
-  rows        the size of the files limited to 3000 bytes, less than the rows take: exit 0; the residual history and the
-              probe hold the first rows of a run without the limit, whole, with one warning each and the number of the
-              rows lost
+  rows        the size of the files limited, once the run has written its first rows, to 1000 bytes above them (an MPI
+              library makes files of its own when it starts): exit 0; the residual history and the probe hold the first
+              rows of a run without the limit, whole, with one warning each and the number of the rows lost
   driver      test/unit/rows_check.f90 (ICE_ROWS_BIN): the same rows when the space comes back, byte for byte
 """
 import importlib.util
@@ -22,6 +22,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,7 +33,6 @@ _spec.loader.exec_module(ao)
 WORK = HERE / 'work'
 FIELD = ' [WARNING] OUTPUT/field.%s was not written (status '
 STOP = 'STOP: 3 solution outputs in a row were not written'
-LIMIT = 3000
 FAILED = []
 
 
@@ -91,25 +91,42 @@ exit 0
           'exit %d, %d of %d solutions not written, last iteration %d' % (rc, n, calls, last))
 
 
-def limit_files():
-    """In the child: the limit on the size of its files, its signal held back (it would end the run)."""
-    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGXFSZ])
-    resource.setrlimit(resource.RLIMIT_FSIZE, (LIMIT, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
+def run_limited(d, files):
+    """Run ICE in d, held while the limit on the size of its files is set, once files have their first rows; (exit, log)."""
+    def mask():
+        # the signal of the limit would end the run
+        signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGXFSZ])
+
+    def size(f):
+        return f.stat().st_size if f.is_file() else 0
+
+    env = dict(os.environ, OMP_NUM_THREADS='1', KMP_STACKSIZE='100M', OMP_STACKSIZE='100M')
+    # the log goes through a pipe, which has no size limit
+    p = subprocess.Popen([str(ao.ICE_BIN)], cwd=str(d), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                         preexec_fn=mask)
+    while not all(size(f) > 0 for f in files) and not (d / 'OUTPUT' / 'field.tec').is_file():
+        if p.poll() is not None:
+            return -1, 'the run ended before its first rows:\n' + p.communicate()[0].decode(errors='replace')[-600:]
+        time.sleep(0.001)
+    p.send_signal(signal.SIGSTOP)
+    if not os.WIFSTOPPED(os.waitpid(p.pid, os.WUNTRACED)[1]):
+        return -1, 'the run ended before the limit was set'
+    resource.prlimit(p.pid, resource.RLIMIT_FSIZE,
+                     (max(size(f) for f in files) + 1000, resource.getrlimit(resource.RLIMIT_FSIZE)[1]))
+    p.send_signal(signal.SIGCONT)
+    log = p.communicate()[0].decode(errors='replace')
+    return p.returncode, log
 
 
 def rows():
     dirs = {}
     for name in ('rows-whole', 'rows'):
-        dirs[name] = d = ao.build(WORK / name, 60, {'sol-diter': 1000})
+        dirs[name] = d = ao.build(WORK / name, 400, {'sol-diter': 1000})
         with open(str(d / 'input.ini'), 'a') as f:
             f.write('\n[ICE-Probes]\nprobe1 = mid\n\n[mid]\nvariables = rho_p1 u_p1 v_p1 T_p1\nditer = 1\n'
                     'index-position = 1 50 1 1\n')
-    rc0, log0 = ao.run(dirs['rows-whole'])
-    env = dict(os.environ, OMP_NUM_THREADS='1', KMP_STACKSIZE='100M', OMP_STACKSIZE='100M')
-    # the log goes through a pipe, which has no size limit
-    p = subprocess.run([str(ao.ICE_BIN)], cwd=str(dirs['rows']), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                       env=env, preexec_fn=limit_files)
-    log = p.stdout.decode(errors='replace')
+    rc0, _ = ao.run(dirs['rows-whole'])
+    rc, log = run_limited(dirs['rows'], [dirs['rows'] / 'OUTPUT' / f for f in ('residual-history.dat', 'mid.txt')])
     (dirs['rows'] / 'log').write_text(log)
     for name in ('residual-history.dat', 'mid.txt'):
         a, b = ((dirs[k] / 'OUTPUT' / name) for k in ('rows-whole', 'rows'))
@@ -117,9 +134,9 @@ def rows():
         whole = 0 < len(b) < len(a) and a.startswith(b) and b.endswith(b'\n')
         warned = log.count(' [WARNING] a row of OUTPUT/%s was not written (status ' % name)
         lost = log.count(' row(s) of OUTPUT/%s lost' % name)
-        check('rows', rc0 == 0 and p.returncode == 0 and whole and warned == 1 and lost == 1,
+        check('rows', rc0 == 0 and rc == 0 and whole and warned == 1 and lost == 1,
               '%s: exit %d/%d, %d of %d lines, whole rows %s, %d warning, %d number of rows lost'
-              % (name, rc0, p.returncode, b.count(b'\n'), a.count(b'\n'), whole, warned, lost))
+              % (name, rc0, rc, b.count(b'\n'), a.count(b'\n'), whole, warned, lost))
 
 
 def driver():
