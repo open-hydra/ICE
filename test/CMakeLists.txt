@@ -236,6 +236,10 @@ ice_add_fast_script(IniError fast/ini-error "fast;implementation")
 # the normal end
 ice_add_fast_script(AtomicOutput fast/atomic-output "fast;implementation")
 
+# A full disk: the third solution in a row not written stops the run; a row of the residual history or of a probe that
+# cannot be written is lost whole, and the file goes on when there is space (the driver unit/rows_check.f90)
+ice_add_fast_script(FullDisk fast/full-disk "fast;implementation")
+
 # An inlet on a face whose normal points out of the domain injects into it: `normal` along the
 # inward normal, a 401's speed signed by the gas entering, one `normal` with one number refused
 ice_add_fast_script(InletDirection fast/inlet-direction "fast;implementation;bc")
@@ -451,6 +455,19 @@ endif()
 # The rows of a history file that a restart drops (Drop_Rows_After), on files written for it: a run gone past its
 # solution, a file whose count started again, a solution older than every row, a row cut short, time rows
 ice_add_unit_test(DropRowsUnit unit/test_drop_rows.f90 "fast;unit;implementation")
+
+# The driver of FullDisk: rows written while the size of the files is limited; found through ICE_ROWS_BIN
+add_executable(rows_check unit/rows_check.f90 unit/file_limit.c)
+set_target_properties(rows_check PROPERTIES LINKER_LANGUAGE Fortran)
+target_link_libraries(rows_check PRIVATE ICEL FiNeR::FiNeR)
+target_include_directories(rows_check PRIVATE $<BUILD_INTERFACE:${CMAKE_Fortran_MODULE_DIRECTORY}>)
+if(USE_TECIO)
+    target_link_libraries(rows_check PRIVATE -pthread)
+endif()
+if(USE_OPENMP)
+    target_link_libraries(rows_check PRIVATE OpenMP::OpenMP_Fortran)
+endif()
+set_property(TEST FullDisk APPEND PROPERTY ENVIRONMENT "ICE_ROWS_BIN=$<TARGET_FILE:rows_check>")
 
 # The dispersion cap of near-empty IG/AG cells: P = rho theta_cap at or below rho_empty, a denser cell untouched,
 # the AG tensor scaled by one factor (off-diagonals too), T from the conservative variables, a NaN kept, rho < 0

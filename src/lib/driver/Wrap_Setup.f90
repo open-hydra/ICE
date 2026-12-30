@@ -19,6 +19,7 @@ contains
     use ICE_IO_BC,          only: Setup_BC
     use ICE_Setup_Materials, only: Setup_Materials
     use ICE_Lib_Heat,       only: heat_formula
+    use ICE_IO_Rows,        only: Rows_Start, residual_rows
     use ICE_IO_Probes,      only: Setup_Probes, Restart_Probes
     use ICE_Mod_BC_Fluxes
     use ICE_Mod_Phase
@@ -160,6 +161,8 @@ contains
       open(newunit=obj_io%unitRES, &
            file='OUTPUT/'//trim(ICE_phase_prefix)//'residual-history.dat', &
            status='unknown', form='formatted')
+    if (mpi_is_root) call Rows_Start(residual_rows, 'OUTPUT/'//trim(ICE_phase_prefix)//'residual-history.dat', &
+                                     fresh=obj_sim_param%newrun)
 
     if (.not. obj_sim_param%newrun) then
       if (mpi_is_root) then
