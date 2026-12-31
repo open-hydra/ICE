@@ -3,15 +3,12 @@ file(GLOB_RECURSE ICE_SRC
     ${CMAKE_CURRENT_SOURCE_DIR}/*.f90
 )
 
-# The cycle counter is the only C in the tree; it needs perf_event_open, which
-# has no Fortran binding. It compiles to a no-op away from Linux, and is left
-# out entirely when no C compiler was found (see the top-level CMakeLists).
-set(ICE_SRC_C)
+# C: the size and the cut of the files written row by row (IO_Rows.f90), and the
+# cycle counter, which needs perf_event_open, without a Fortran binding: a no-op
+# away from Linux, left out with -DICE_CYCLES=OFF (see the top-level CMakeLists).
+set(ICE_SRC_C ${CMAKE_CURRENT_SOURCE_DIR}/io/ice_rows.c)
 IF(ICE_HAVE_CYCLES)
-    file(GLOB_RECURSE ICE_SRC_C
-        CONFIGURE_DEPENDS
-        ${CMAKE_CURRENT_SOURCE_DIR}/*.c
-    )
+    list(APPEND ICE_SRC_C ${CMAKE_CURRENT_SOURCE_DIR}/diagnostic/ice_cycles.c)
 ENDIF()
 
 add_library(ICEL ${ICE_SRC} ${ICE_SRC_C})

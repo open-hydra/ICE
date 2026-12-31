@@ -6,6 +6,22 @@ change an input or a build.
 
 ## [Unreleased]
 
+### Changed
+
+- A run that cannot write its solution three times in a row (a full disk, a quota, a permission) stops with an error, every
+  MPI rank together, and the message `3 solution outputs in a row were not written`: it went on to its end, and could
+  compute for days and save nothing. One or two failed outputs are a warning, as before, and one that is written starts
+  the count again. The diagnostic file does not count.
+  See [Output & Probes](docs/user/configure/output.md#when-the-disk-is-full).
+- A C compiler is required, as ORION requires one: `-DICE_CYCLES=OFF` only leaves out the core-cycle counter.
+
+### Fixed
+
+- A row of `residual-history.dat` or of a probe file that cannot be written (a full disk, a quota) is lost with a warning,
+  the file keeps whole rows only and the run goes on; the number of the rows lost is printed when a row is written again
+  and at the end. Built with ifx the run stopped; built with gfortran nothing was said, and the file could be left with
+  NUL characters in place of rows.
+
 ## [3.2.0] - 2026-12-28
 
 ### Added

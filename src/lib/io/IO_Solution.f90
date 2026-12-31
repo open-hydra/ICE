@@ -31,6 +31,14 @@ module ICE_IO_Solution
   !> finite, or a count out of range): check_ic stops the run with it
   character(len=llen) :: restart_bad_counter = ''
 
+  !> Solution outputs that fail one after the other before the run stops
+  !> (stop_on_failed_outputs)
+  integer(kind=I4), parameter, public :: max_failed_outputs = 3
+  !> Outputs failed since the last one written; a solution was written, or
+  !> tried, since the last count; one of its files was not written (root)
+  integer(kind=I4), private :: failed_outputs = 0
+  logical, private :: output_tried = .false., output_failed = .false.
+
   !> Concrete procedure pointing to one of the subroutine realizations
   procedure(r_solution_if), pointer, public :: read_ic
   procedure(w_solution_if), pointer, public :: write_solution
@@ -95,6 +103,38 @@ contains
     flush(output_unit)
 
   end subroutine warn_not_written
+
+
+  !> Count the solution outputs that fail one after the other (the files written
+  !> since the last call are one output) and stop the run, every rank together,
+  !> at max_failed_outputs: the solution is then in memory only, and a run that
+  !> goes on may compute to its end and save nothing. Fewer are a warning: the
+  !> disk may be freed before the next output.
+  subroutine stop_on_failed_outputs()
+    use ICE_Mod_MPI,           only: mpi_is_root, mpi_bcast_logical, mpi_abort_all
+    use ICE_Mod_GhostExchange, only: mpi_io_barrier
+    use, intrinsic :: iso_fortran_env, only: output_unit
+    implicit none
+    character(len=100) :: message
+
+    if (.not. output_tried) return
+    call mpi_bcast_logical(output_failed)
+    failed_outputs = merge(failed_outputs + 1, 0, output_failed)
+    output_tried  = .false.
+    output_failed = .false.
+    if (failed_outputs == 0) return
+    if (failed_outputs < max_failed_outputs) then
+      if (mpi_is_root) write(*,'(A,I0,A,I0,A)') ' [WARNING] solution outputs not written in a row: ', failed_outputs, &
+        ' (the run stops at ', max_failed_outputs, ')'
+      return
+    end if
+    write(message,'(I0,A)') failed_outputs, ' solution outputs in a row were not written: a full disk, a quota, a permission?'
+    if (mpi_is_root) write(*,'(A)') ' STOP: '//trim(message)
+    flush(output_unit)
+    call mpi_io_barrier()
+    call mpi_abort_all(trim(message))
+
+  end subroutine stop_on_failed_outputs
 
 
   !> Remove the temporary files that a killed run left for the outputs of ICE,
@@ -303,8 +343,10 @@ contains
       !  value and leaves the previous file (atomic-output = true or nosync):
       !  the run goes on, with a warning. The other ranks wait in the barrier.
       if (E_IO /= 0) call warn_not_written(written, E_IO)
+      if (E_IO /= 0) output_failed = .true.
 
     end if
+    output_tried = .true.
 
     call mpi_io_barrier()
 

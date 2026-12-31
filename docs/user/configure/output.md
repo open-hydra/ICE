@@ -62,11 +62,25 @@ not through a block file name.
 
 A write that fails (a full disk, a directory that cannot be written) does not stop the
 run: ICE prints `[WARNING] OUTPUT/field.tec was not written (status N)`, the previous
-file stays and the run goes on. The temporary files that a killed run leaves are
+file stays and the run goes on, up to three solutions in a row ([below](#when-the-disk-is-full)). The temporary files that a killed run leaves are
 removed at the start of the next run and at the normal end of a run.
 
 In a coupled run, a solver whose input does not give `atomic-output` takes the value of
 the coupler.
+
+### When the disk is full
+
+- **A solution that cannot be written** is a warning and the run goes on: the solution is still
+  in memory, and the next output may find space. The third solution output in a row that is not
+  written stops the run with an error, every MPI rank together. The diagnostic file does not
+  count, and the output at the end of a run stops nothing.
+- **A row of `residual-history.dat` or of a probe file that cannot be written** is lost with a
+  warning, and the run goes on. The file keeps whole rows only. ICE prints how many rows were
+  lost when it writes the next one, and at the end of the run.
+
+With ORION 2.3.0 and gfortran, a text Tecplot or a vtk file cut by a full disk can pass for a
+whole one: it is then neither a warning nor counted. A run built with ifx stops when the file
+that takes its standard output is on the full disk.
 
 ## The residual history
 

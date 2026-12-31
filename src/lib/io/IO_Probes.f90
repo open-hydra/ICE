@@ -4,6 +4,7 @@ module ICE_IO_Probes
   use ICE_Base_Types_m,     only: ICE_vector_3D_type
   use ICE_Config_Types_m,   only: obj_io_probes, obj_sim_param
   use ICE_Advanced_Types_m, only: ICE_domain_type
+  use ICE_IO_Rows,          only: ICE_rows_type, Rows_Start, Row_Done, Rows_Close
 
   implicit none
   private
@@ -28,6 +29,7 @@ module ICE_IO_Probes
     integer                           :: ntime = 1   !< next multiple of dtime with a time-based row
     integer                           :: diter
     integer                           :: unit
+    type(ICE_rows_type)               :: rows        !< what is written of its file
   contains
     private
     procedure, pass(self) :: Place
@@ -112,6 +114,7 @@ contains
              status='REPLACE', iostat=error)
       end if
       if (error /= 0) call mpi_abort_all('cannot open probe file '//trim(probe(i)%file))
+      call Rows_Start(probe(i)%rows, probe(i)%file, fresh=obj_sim_param%newrun)
 
     end do
 
@@ -343,6 +346,7 @@ contains
       open(newunit=probe(i)%unit, file=trim(probe(i)%file), &
            status='UNKNOWN', position='APPEND', action='WRITE', iostat=error)
       if (error /= 0) call mpi_abort_all('cannot open probe file '//trim(probe(i)%file))
+      call Rows_Start(probe(i)%rows, probe(i)%file, fresh=.false.)
     end do
 
   end subroutine Drop_Probe_Rows
@@ -451,6 +455,7 @@ contains
   !> The probe rows due at this iteration, each passed to the file system when
   !> it is written: a run stopped before its end (killed, at the time limit of
   !> a queue) keeps every row it wrote, which the buffer of the unit would lose.
+  !> A row that cannot be written is lost with a warning (Row_Done).
   subroutine Write_Probes_Data(iter, time, domain)
 #ifdef USE_MPI
     use ICE_Mod_MPI, only: is_local_block
@@ -459,7 +464,7 @@ contains
     integer, intent(in) :: iter
     real(R8), intent(in) :: time
     type(ICE_domain_type), intent(in) :: domain
-    integer :: i, v
+    integer :: i, v, ios
 
     do i = 1, nprobes
 #ifdef USE_MPI
@@ -468,14 +473,14 @@ contains
       if (mod(iter, probe(i)%diter) == 0 .or. time >= probe(i)%dtime * probe(i)%ntime) &
         call Surface_Temperatures(probe(i), domain)
       if (mod(iter, probe(i)%diter) == 0) then
-        write(probe(i)%unit,*) iter, (probe(i)%variables(v)%p, v=1,probe(i)%nvar)
-        flush(probe(i)%unit)
+        write(probe(i)%unit,*,iostat=ios) iter, (probe(i)%variables(v)%p, v=1,probe(i)%nvar)
+        call Row_Done(probe(i)%rows, probe(i)%unit, probe(i)%file, ios)
       end if
       ! A time row at the first step at or past each multiple of dtime, at a step
       ! that writes an iteration row too, one row for a step past several
       if (time >= probe(i)%dtime * probe(i)%ntime) then
-        write(probe(i)%unit,*) time, (probe(i)%variables(v)%p, v=1,probe(i)%nvar)
-        flush(probe(i)%unit)
+        write(probe(i)%unit,*,iostat=ios) time, (probe(i)%variables(v)%p, v=1,probe(i)%nvar)
+        call Row_Done(probe(i)%rows, probe(i)%unit, probe(i)%file, ios)
         call Next_Time_Row(probe(i), time)
       end if
     end do
@@ -529,7 +534,7 @@ contains
 #ifdef USE_MPI
       if (.not. is_local_block(probe(i)%ilocation(1))) cycle
 #endif
-      close(probe(i)%unit)
+      call Rows_Close(probe(i)%rows, probe(i)%unit, probe(i)%file)
     end do
 
   end subroutine Close_Probes

@@ -112,5 +112,5 @@ That effect is large: on the benchmark node, one busy core runs at 3.87 GHz and
 eighty at 2.61 GHz, so a full node loses a third of its speed per core to the chip's
 power management, not to ICE.
 
-The counter needs a C compiler at configure time (`ICE_CYCLES`, on by default).
+The counter is built by default; `-DICE_CYCLES=OFF` leaves it out.
 Without it the `ICE Cycles` line is missing and the timers report seconds only.

@@ -21,6 +21,7 @@ contains
     use ICE_Config_Types_m
     use ICE_IO_Solution
     use ICE_IO_Probes,         only: Write_Probes_Data, Close_Probes, nprobes
+    use ICE_IO_Rows,           only: Rows_Close, residual_rows
     use ICE_Mod_Diagnostic
     use ICE_Mod_Multigrid,     only: Prolongation
     use ICE_Read_Ini,          only: Read_Inifile_Runtime
@@ -138,7 +139,8 @@ contains
       ! The history files hold their last rows: close them here, before MPI is
       ! finalized, not at the end of the process.
       call Close_Probes()
-      if (mpi_is_root) close(obj_io%unitRES)
+      if (mpi_is_root) call Rows_Close(residual_rows, obj_io%unitRES, &
+                                       'OUTPUT/'//trim(ICE_phase_prefix)//'residual-history.dat')
 
     ! INTERMEDIATE SOLUTION EVALUATION
     elseif (obj_sim_param%TODO == 2) then
@@ -268,6 +270,10 @@ contains
         end if
       end block
     end if
+
+    ! A run that cannot save its solution ends (collective); at its end it has
+    ! nothing more to compute
+    if (obj_sim_param%TODO /= 3) call stop_on_failed_outputs()
 
   end subroutine ICE_postprocess
 

@@ -82,22 +82,26 @@ contains
   end function residual_columns
 
 
-  !> One row of residual-history.dat, flushed: the global iteration, the time and
-  !> the norms (residual_columns). The root writes it.
+  !> One row of residual-history.dat, passed to the file system: the global
+  !> iteration, the time and the norms (residual_columns). The root writes it. A
+  !> row that cannot be written is lost with a warning (Row_Done).
   subroutine write_residual_row(unit, fmt, iter, time)
-    use ICE_Global_m,       only: ngroups
+    use ICE_Global_m,       only: ngroups, ICE_phase_prefix
     use ICE_Config_Types_m, only: obj_sim_param
+    use ICE_IO_Rows,        only: Row_Done, residual_rows
     implicit none
-    integer,          intent(in) :: unit, iter
-    character(len=*), intent(in) :: fmt
-    real(R8),         intent(in) :: time
+    integer,          intent(inout) :: unit
+    integer,          intent(in)    :: iter
+    character(len=*), intent(in)    :: fmt
+    real(R8),         intent(in)    :: time
+    integer :: ios
 
     if (ngroups > 1) then
-      write(unit, fmt) iter, time, obj_sim_param%residuotot, obj_sim_param%residuofam
+      write(unit, fmt, iostat=ios) iter, time, obj_sim_param%residuotot, obj_sim_param%residuofam
     else
-      write(unit, fmt) iter, time, obj_sim_param%residuotot
+      write(unit, fmt, iostat=ios) iter, time, obj_sim_param%residuotot
     end if
-    flush(unit)
+    call Row_Done(residual_rows, unit, 'OUTPUT/'//trim(ICE_phase_prefix)//'residual-history.dat', ios)
 
   end subroutine write_residual_row
 

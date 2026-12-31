@@ -6,21 +6,13 @@ set(solver ICE)
 project (${solver} LANGUAGES Fortran)
 include(CTest)
 
-# The core-cycle counter (src/lib/diagnostic/ice_cycles.c) is the only C in the tree. It is optional, because a toolchain that cannot link a C program must still be able to build ICE -- the timers then report wall-clock only. 
+# C: ORION needs it, and so do the files written row by row (src/lib/io/ice_rows.c).
+enable_language(C)
+
+# The core-cycle counter (src/lib/diagnostic/ice_cycles.c) is optional: without it the timers report wall-clock only.
 # Configure with -DICE_CYCLES=OFF to skip it deliberately.
 OPTION(ICE_CYCLES "Count core-cycles per iteration (needs a working C compiler)" ON)
-set(ICE_HAVE_CYCLES OFF)
-IF(ICE_CYCLES)
-  include(CheckLanguage)
-  check_language(C)
-  IF(CMAKE_C_COMPILER)
-    enable_language(C)
-    set(ICE_HAVE_CYCLES ON)
-  ELSE()
-    message(STATUS "No working C compiler: core-cycle counting disabled, "
-                   "timers will report wall-clock only")
-  ENDIF()
-ENDIF()
+set(ICE_HAVE_CYCLES ${ICE_CYCLES})
 
 # Libraries requirements
 # - ORION. 
